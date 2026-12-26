@@ -134,12 +134,14 @@ use function array_values;
 use function base64_encode;
 use function bin2hex;
 use function count;
+use function function_exists;
 use function get_class;
 use function implode;
 use function in_array;
 use function is_string;
 use function json_encode;
 use function ord;
+use function packetbatch_decode;
 use function random_bytes;
 use function spl_object_id;
 use function str_split;
@@ -409,53 +411,96 @@ class NetworkSession{
 			return;
 		}
 
-		Timings::$playerNetworkReceive->startTiming();
+		$timingsEnabled = TimingsHandler::isEnabled();
+		if($timingsEnabled){
+			Timings::$playerNetworkReceive->startTiming();
+		}
 		try{
 			$this->packetBatchLimiter->decrement();
 
-			if($this->cipher !== null){
-				Timings::$playerNetworkReceiveDecrypt->startTiming();
+			if(
+				function_exists('packetbatch_decode') &&
+				$this->compressor instanceof ZlibCompressor &&
+				($this->cipher === null || $this->cipher->getNativeDecryptor() !== null)
+			){
 				try{
-					$payload = $this->cipher->decrypt($payload);
-				}catch(DecryptionException $e){
-					$this->logger->debug("Encrypted packet: " . base64_encode($payload));
-					throw PacketHandlingException::wrap($e, "Packet decryption error");
-				}finally{
-					Timings::$playerNetworkReceiveDecrypt->stopTiming();
-				}
-			}
-
-			if(strlen($payload) < 1){
-				throw new PacketHandlingException("No bytes in payload");
-			}
-
-			if($this->enableCompression){
-				$compressionTypeId = ord($payload[0]);
-				$compressionType = CompressionAlgorithm::tryFrom($compressionTypeId);
-				$compressed = substr($payload, 1);
-				if($compressionType === CompressionAlgorithm::NONE){
-					$decompressed = $compressed;
-				}elseif($compressionType === $this->compressor->getNetworkType()){
-					Timings::$playerNetworkReceiveDecompress->startTiming();
-					try{
-						$decompressed = $this->compressor->decompress($compressed);
-					}catch(DecompressionException $e){
-						$this->logger->debug("Failed to decompress packet: " . base64_encode($compressed));
-						throw PacketHandlingException::wrap($e, "Compressed packet batch decode error");
-					}finally{
-						Timings::$playerNetworkReceiveDecompress->stopTiming();
+					$buffers = packetbatch_decode(
+						$payload,
+						$this->cipher?->getNativeDecryptor(),
+						$this->enableCompression,
+						$this->compressor->getNetworkType()->value,
+						$this->compressor->getMaxDecompressionSize(),
+						self::INCOMING_PACKET_BATCH_HARD_LIMIT
+					);
+				}catch(\Exception $e){
+					switch($e->getCode()){
+						case 1:
+							$this->logger->debug("Encrypted packet: " . base64_encode($payload));
+							throw PacketHandlingException::wrap(new DecryptionException($e->getMessage(), 0, $e), "Packet decryption error");
+						case 4:
+							throw PacketHandlingException::wrap(new DecompressionException($e->getMessage(), 0, $e), "Compressed packet batch decode error");
+						case 6:
+							$decodeEx = new PacketDecodeException($e->getMessage(), 0, $e);
+							$this->logger->logException($decodeEx);
+							throw PacketHandlingException::wrap($decodeEx, "Packet batch decode error");
+						default:
+							throw new PacketHandlingException($e->getMessage(), 0, $e);
 					}
-				}else{
-					throw new PacketHandlingException("Packet compressed with unexpected compression type $compressionTypeId");
 				}
 			}else{
-				$decompressed = $payload;
+				if($this->cipher !== null){
+					if($timingsEnabled){
+						Timings::$playerNetworkReceiveDecrypt->startTiming();
+					}
+					try{
+						$payload = $this->cipher->decrypt($payload);
+					}catch(DecryptionException $e){
+						$this->logger->debug("Encrypted packet: " . base64_encode($payload));
+						throw PacketHandlingException::wrap($e, "Packet decryption error");
+					}finally{
+						if($timingsEnabled){
+							Timings::$playerNetworkReceiveDecrypt->stopTiming();
+						}
+					}
+				}
+
+				if(strlen($payload) < 1){
+					throw new PacketHandlingException("No bytes in payload");
+				}
+
+				if($this->enableCompression){
+					$compressionTypeId = ord($payload[0]);
+					$compressionType = CompressionAlgorithm::tryFrom($compressionTypeId);
+					$compressed = substr($payload, 1);
+					if($compressionType === CompressionAlgorithm::NONE){
+						$decompressed = $compressed;
+					}elseif($compressionType === $this->compressor->getNetworkType()){
+						if($timingsEnabled){
+							Timings::$playerNetworkReceiveDecompress->startTiming();
+						}
+						try{
+							$decompressed = $this->compressor->decompress($compressed);
+						}catch(DecompressionException $e){
+							$this->logger->debug("Failed to decompress packet: " . base64_encode($compressed));
+							throw PacketHandlingException::wrap($e, "Compressed packet batch decode error");
+						}finally{
+							if($timingsEnabled){
+								Timings::$playerNetworkReceiveDecompress->stopTiming();
+							}
+						}
+					}else{
+						throw new PacketHandlingException("Packet compressed with unexpected compression type $compressionTypeId");
+					}
+				}else{
+					$decompressed = $payload;
+				}
+
+				$buffers = PacketBatch::decodeRaw(new ByteBufferReader($decompressed));
 			}
 
 			$count = 0;
 			try{
-				$stream = new ByteBufferReader($decompressed);
-				foreach(PacketBatch::decodeRaw($stream) as $buffer){
+				foreach($buffers as $buffer){
 					if(++$count >= self::INCOMING_PACKET_BATCH_HARD_LIMIT){
 						//this should be well more than enough; under normal conditions the game packet rate limiter
 						//will kick in well before this. This is only here to make sure we can't get huge batches of
@@ -492,7 +537,9 @@ class NetworkSession{
 				throw PacketHandlingException::wrap($e, "Packet batch decode error");
 			}
 		}finally{
-			Timings::$playerNetworkReceive->stopTiming();
+			if($timingsEnabled){
+				Timings::$playerNetworkReceive->stopTiming();
+			}
 		}
 	}
 

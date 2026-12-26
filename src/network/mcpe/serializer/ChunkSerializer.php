@@ -40,8 +40,11 @@ use pocketmine\world\format\io\FastChunkSerializer;
 use pocketmine\world\format\PalettedBlockArray;
 use pocketmine\world\format\SubChunk;
 use function count;
+use function function_exists;
+use function nbt_write;
 use function str_repeat;
 use function unpack;
+use const NBT_FORMAT_NETWORK;
 
 final class ChunkSerializer{
 	private function __construct(){
@@ -214,7 +217,8 @@ final class ChunkSerializer{
 				VarInt::writeSignedInt($stream, count($palette)); //yes, this is intentionally zigzag
 			}
 			if($persistentBlockStates){
-				$nbtSerializer = new NetworkNbtSerializer();
+				$useNativeNbt = function_exists('nbt_write');
+				$nbtSerializer = $useNativeNbt ? null : new NetworkNbtSerializer();
 				foreach($palette as $p){
 					//TODO: introduce a binary cache for this
 					$state = $blockStateDictionary->generateDataFromStateId($blockTranslator->internalIdToNetworkId($p));
@@ -222,7 +226,8 @@ final class ChunkSerializer{
 						$state = $blockTranslator->getFallbackStateData();
 					}
 
-					$stream->writeByteArray($nbtSerializer->write(new TreeRoot($state->toNbt())));
+					$root = new TreeRoot($state->toNbt());
+					$stream->writeByteArray($nbtSerializer !== null ? $nbtSerializer->write($root) : nbt_write($root, NBT_FORMAT_NETWORK));
 				}
 			}else{
 				//we would use writeSignedIntArray() here, but the gains of writing in batch are negated by the cost of

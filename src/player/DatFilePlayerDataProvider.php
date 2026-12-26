@@ -32,10 +32,14 @@ use pocketmine\utils\Filesystem;
 use pocketmine\utils\Utils;
 use Symfony\Component\Filesystem\Path;
 use function file_exists;
+use function function_exists;
+use function nbt_read;
+use function nbt_write;
 use function rename;
 use function strtolower;
 use function zlib_decode;
 use function zlib_encode;
+use const NBT_FORMAT_BIG_ENDIAN;
 use const ZLIB_ENCODING_GZIP;
 
 /**
@@ -81,7 +85,10 @@ final class DatFilePlayerDataProvider implements PlayerDataProvider{
 		}
 
 		try{
-			return (new BigEndianNbtSerializer())->read($decompressed)->mustGetCompoundTag();
+			return (function_exists('nbt_read') ?
+				nbt_read($decompressed, NBT_FORMAT_BIG_ENDIAN) :
+				(new BigEndianNbtSerializer())->read($decompressed)
+			)->mustGetCompoundTag();
 		}catch(NbtDataException $e){ //corrupt data
 			$this->handleCorruptedPlayerData($name);
 			throw new PlayerDataLoadException("Failed to decode NBT data for \"$name\": " . $e->getMessage(), 0, $e);
@@ -89,8 +96,11 @@ final class DatFilePlayerDataProvider implements PlayerDataProvider{
 	}
 
 	public function saveData(string $name, CompoundTag $data) : void{
-		$nbt = new BigEndianNbtSerializer();
-		$contents = Utils::assumeNotFalse(zlib_encode($nbt->write(new TreeRoot($data)), ZLIB_ENCODING_GZIP), "zlib_encode() failed unexpectedly");
+		$root = new TreeRoot($data);
+		$encoded = function_exists('nbt_write') ?
+			nbt_write($root, NBT_FORMAT_BIG_ENDIAN) :
+			(new BigEndianNbtSerializer())->write($root);
+		$contents = Utils::assumeNotFalse(zlib_encode($encoded, ZLIB_ENCODING_GZIP), "zlib_encode() failed unexpectedly");
 		try{
 			Filesystem::safeFilePutContents($this->getPlayerDataPath($name), $contents);
 		}catch(\RuntimeException $e){

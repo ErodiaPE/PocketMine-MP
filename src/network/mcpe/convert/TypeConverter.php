@@ -24,7 +24,6 @@ declare(strict_types=1);
 namespace pocketmine\network\mcpe\convert;
 
 use pmmp\encoding\ByteBufferReader;
-use pmmp\encoding\ByteBufferWriter;
 use pocketmine\block\tile\Container;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\crafting\ExactRecipeIngredient;
@@ -39,12 +38,14 @@ use pocketmine\item\Item;
 use pocketmine\item\VanillaItems;
 use pocketmine\nbt\LittleEndianNbtSerializer;
 use pocketmine\nbt\NBT;
+use pocketmine\nbt\NbtDataException;
 use pocketmine\nbt\NbtException;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\ListTag;
 use pocketmine\nbt\tag\Tag;
 use pocketmine\nbt\TreeRoot;
 use pocketmine\nbt\UnexpectedTagTypeException;
+use pocketmine\network\mcpe\protocol\PacketDecodeException;
 use pocketmine\network\mcpe\protocol\serializer\ItemTypeDictionary;
 use pocketmine\network\mcpe\protocol\types\GameMode as ProtocolGameMode;
 use pocketmine\network\mcpe\protocol\types\inventory\ItemStack;
@@ -59,8 +60,14 @@ use pocketmine\utils\Filesystem;
 use pocketmine\utils\SingletonTrait;
 use pocketmine\world\format\io\GlobalBlockStateHandlers;
 use pocketmine\world\format\io\GlobalItemDataHandlers;
+use function function_exists;
 use function get_class;
 use function hash;
+use function nbt_read;
+use function nbt_write;
+use function strlen;
+use function substr;
+use const NBT_FORMAT_LITTLE_ENDIAN;
 
 class TypeConverter{
 	use SingletonTrait;
@@ -256,7 +263,10 @@ class TypeConverter{
 	 * NBT but different server-side NBT.
 	 */
 	protected function hashNBT(Tag $tag) : string{
-		$encoded = ($this->nbtSerializer ??= new LittleEndianNbtSerializer())->write(new TreeRoot($tag));
+		$root = new TreeRoot($tag);
+		$encoded = function_exists('nbt_write') ?
+			nbt_write($root, NBT_FORMAT_LITTLE_ENDIAN) :
+			($this->nbtSerializer ??= new LittleEndianNbtSerializer())->write($root);
 		return hash('sha256', $encoded, binary: true);
 	}
 
@@ -313,18 +323,27 @@ class TypeConverter{
 			[$id, $meta, $blockRuntimeId] = $idMeta;
 		}
 
-		$extraData = $id === $this->shieldRuntimeId ?
-			new ItemStackExtraDataShield($nbt, canPlaceOn: [], canDestroy: [], blockingTick: 0) :
-			new ItemStackExtraData($nbt, canPlaceOn: [], canDestroy: []);
-		$extraDataSerializer = new ByteBufferWriter();
-		$extraData->write($extraDataSerializer);
+		$isShield = $id === $this->shieldRuntimeId;
+		if($nbt === null){
+			$rawExtraData = $isShield ?
+				"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" :
+				"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+		}else{
+			$root = new TreeRoot($nbt);
+			$encodedNbt = function_exists('nbt_write') ?
+				nbt_write($root, NBT_FORMAT_LITTLE_ENDIAN) :
+				($this->nbtSerializer ??= new LittleEndianNbtSerializer())->write($root);
+			$rawExtraData = "\xff\xff\x01" . $encodedNbt . ($isShield ?
+				"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" :
+				"\x00\x00\x00\x00\x00\x00\x00\x00");
+		}
 
 		return new ItemStack(
 			$id,
 			$meta,
 			$itemStack->getCount(),
 			$blockRuntimeId ?? ItemTranslator::NO_BLOCK_RUNTIME_ID,
-			$extraDataSerializer->getData(),
+			$rawExtraData,
 		);
 	}
 
@@ -363,6 +382,20 @@ class TypeConverter{
 	}
 
 	public function deserializeItemStackExtraData(string $extraData, int $id) : ItemStackExtraData{
+		if($id !== $this->shieldRuntimeId && $extraData === "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"){
+			return new ItemStackExtraData(null, [], []);
+		}
+		if(function_exists('nbt_read') && strlen($extraData) >= 11 && $extraData[0] === "\xff" && $extraData[1] === "\xff" && $extraData[2] === "\x01"){
+			$offset = 3;
+			try{
+				$compound = nbt_read($extraData, NBT_FORMAT_LITTLE_ENDIAN, $offset, 512)->mustGetCompoundTag();
+			}catch(NbtDataException $e){
+				throw PacketDecodeException::wrap($e, "Failed decoding NBT root");
+			}
+			if($id !== $this->shieldRuntimeId && strlen($extraData) - $offset === 8 && substr($extraData, $offset, 8) === "\x00\x00\x00\x00\x00\x00\x00\x00"){
+				return new ItemStackExtraData($compound, [], []);
+			}
+		}
 		$extraDataDeserializer = new ByteBufferReader($extraData);
 		return $id === $this->shieldRuntimeId ?
 			ItemStackExtraDataShield::read($extraDataDeserializer) :

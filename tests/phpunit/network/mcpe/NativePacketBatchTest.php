@@ -39,7 +39,9 @@ use pocketmine\timings\Timings;
 use pocketmine\utils\ObjectSet;
 use pocketmine\utils\Random;
 use function count;
+use function function_exists;
 use function max;
+use function packetbatch_decode;
 use function random_bytes;
 use function str_repeat;
 use function substr;
@@ -261,5 +263,32 @@ final class NativePacketBatchTest extends TestCase{
 
 	public function testEncryptorCannotBeCloned() : void{
 		self::assertFalse((new \ReflectionClass(\PacketBatchEncryptor::class))->isCloneable());
+	}
+
+	public function testNativeDecryptAndPacketBatchDecodeMatchesPhp() : void{
+		if(!function_exists('packetbatch_decode')){
+			self::markTestSkipped("packetbatch_decode requires ext-packetbatch >= 0.3.0");
+		}
+		self::assertFalse((new \ReflectionClass(\PacketBatchDecryptor::class))->isCloneable());
+
+		$key = random_bytes(32);
+		$phpSender = self::phpEncryption($key);
+		$nativeReceiver = EncryptionContext::fakeGCM($key);
+		$decryptor = $nativeReceiver->getNativeDecryptor();
+		self::assertNotNull($decryptor);
+
+		$compressor = new ZlibCompressor(7, 16, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE);
+		$packets = ["\x01hello", str_repeat("bedrock-packet!", 20), "\x90" . random_bytes(32)];
+		$writer = new ByteBufferWriter();
+		PacketBatch::encodeRaw($writer, $packets);
+		$compressed = "\x00" . $compressor->compress($writer->getData());
+		$encrypted = $phpSender->encrypt($compressed);
+
+		$decoded = packetbatch_decode($encrypted, $decryptor, true, $compressor->getNetworkType()->value, $compressor->getMaxDecompressionSize(), 500);
+		self::assertSame($packets, $decoded);
+
+		// Also verify EncryptionContext::decrypt() stays in sync with the incremented counter.
+		$secondPlain = "\xff\x04test";
+		self::assertSame($secondPlain, $nativeReceiver->decrypt($phpSender->encrypt($secondPlain)));
 	}
 }

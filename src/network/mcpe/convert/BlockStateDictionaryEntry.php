@@ -31,8 +31,12 @@ use pocketmine\nbt\TreeRoot;
 use pocketmine\utils\Binary;
 use pocketmine\utils\Utils;
 use function count;
+use function function_exists;
 use function hash;
 use function ksort;
+use function nbt_read;
+use function nbt_write;
+use const NBT_FORMAT_LITTLE_ENDIAN;
 use const SORT_STRING;
 
 final class BlockStateDictionaryEntry{
@@ -100,7 +104,10 @@ final class BlockStateDictionaryEntry{
 		$stateNbt = CompoundTag::create()
 			->setString(BlockStateData::TAG_NAME, $stateName)
 			->setTag(BlockStateData::TAG_STATES, $statesTag);
-		$encodedState = (new LittleEndianNbtSerializer())->write(new TreeRoot($stateNbt));
+		$root = new TreeRoot($stateNbt);
+		$encodedState = function_exists('nbt_write') ?
+			nbt_write($root, NBT_FORMAT_LITTLE_ENDIAN) :
+			(new LittleEndianNbtSerializer())->write($root);
 
 		return Binary::readInt(hash('fnv1a32', $encodedState, binary: true));
 	}
@@ -112,7 +119,10 @@ final class BlockStateDictionaryEntry{
 		if($rawProperties === ""){
 			return [];
 		}
-		return (new LittleEndianNbtSerializer())->read($rawProperties)->mustGetCompoundTag()->getValue();
+		$root = function_exists('nbt_read') ?
+			nbt_read($rawProperties, NBT_FORMAT_LITTLE_ENDIAN) :
+			(new LittleEndianNbtSerializer())->read($rawProperties);
+		return $root->mustGetCompoundTag()->getValue();
 	}
 
 	/**
@@ -129,6 +139,9 @@ final class BlockStateDictionaryEntry{
 		foreach(Utils::stringifyKeys($properties) as $k => $v){
 			$tag->setTag($k, $v);
 		}
-		return (new LittleEndianNbtSerializer())->write(new TreeRoot($tag));
+		$root = new TreeRoot($tag);
+		return function_exists('nbt_write') ?
+			nbt_write($root, NBT_FORMAT_LITTLE_ENDIAN) :
+			(new LittleEndianNbtSerializer())->write($root);
 	}
 }

@@ -61,17 +61,25 @@ use function count;
 use function defined;
 use function extension_loaded;
 use function file_exists;
+use function function_exists;
 use function implode;
 use function is_dir;
 use function mkdir;
+use function nbt_read;
+use function nbt_read_multiple;
+use function nbt_write;
+use function nbt_write_multiple;
 use function ord;
+use function phpversion;
 use function str_repeat;
 use function strlen;
 use function substr;
 use function substr_compare;
 use function trim;
 use function unpack;
+use function version_compare;
 use const LEVELDB_ZLIB_RAW_COMPRESSION;
+use const NBT_FORMAT_LITTLE_ENDIAN;
 
 class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 
@@ -102,6 +110,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	/** @var array<int, string> */
 	private array $blockStateWriteCache = [];
 	private ?LittleEndianNbtSerializer $nbtSerializer = null;
+	private bool $supportsAsyncWrite = false;
 
 	protected \LevelDB $db;
 
@@ -142,6 +151,8 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 			//we can't tell the difference between errors caused by bad permissions and actual corruption :(
 			throw new CorruptedWorldException(trim($e->getMessage()), 0, $e);
 		}
+		$leveldbVersion = phpversion('leveldb');
+		$this->supportsAsyncWrite = $leveldbVersion !== false && version_compare($leveldbVersion, '0.4.0', '>=');
 	}
 
 	protected function loadLevelData() : WorldData{
@@ -258,7 +269,10 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 			if($blockStateNbt === null){
 				try{
 					$offset = $start;
-					$blockStateNbt = ($this->nbtSerializer ??= new LittleEndianNbtSerializer())->read($buffer, $offset)->mustGetCompoundTag();
+					$blockStateNbt = (function_exists('nbt_read') ?
+						nbt_read($buffer, NBT_FORMAT_LITTLE_ENDIAN, $offset) :
+						($this->nbtSerializer ??= new LittleEndianNbtSerializer())->read($buffer, $offset)
+					)->mustGetCompoundTag();
 					$stream->setOffset($offset);
 				}catch(NbtDataException $e){
 					throw new CorruptedChunkException("Invalid blockstate NBT at offset $i in paletted storage: " . $e->getMessage(), 0, $e);
@@ -318,7 +332,10 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 		foreach($palette as $p){
 			$bytes = $this->blockStateWriteCache[$p] ?? null;
 			if($bytes === null){
-				$bytes = ($this->nbtSerializer ??= new LittleEndianNbtSerializer())->write(new TreeRoot($this->blockStateSerializer->serialize($p)->toNbt()));
+				$root = new TreeRoot($this->blockStateSerializer->serialize($p)->toNbt());
+				$bytes = function_exists('nbt_write') ?
+					nbt_write($root, NBT_FORMAT_LITTLE_ENDIAN) :
+					($this->nbtSerializer ??= new LittleEndianNbtSerializer())->write($root);
 				// A subclass can replace its serializer at any time.
 				if($this::class === self::class &&
 					count($this->blockStateWriteCache) < self::BLOCK_STATE_WRITE_MAX_ENTRIES &&
@@ -802,12 +819,14 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 				throw new CorruptedChunkException("don't know how to decode chunk format version $chunkVersion");
 		}
 
-		$nbt = $this->nbtSerializer ??= new LittleEndianNbtSerializer();
+		$useNativeNbt = function_exists('nbt_read_multiple');
+		$nbt = $useNativeNbt ? null : ($this->nbtSerializer ??= new LittleEndianNbtSerializer());
 
 		$entities = [];
 		if(($entityData = $this->db->get($index . ChunkDataKey::ENTITIES)) !== false && $entityData !== ""){
 			try{
-				$entities = array_map(fn(TreeRoot $root) => $root->mustGetCompoundTag(), $nbt->readMultiple($entityData));
+				$roots = $nbt !== null ? $nbt->readMultiple($entityData) : nbt_read_multiple($entityData, NBT_FORMAT_LITTLE_ENDIAN);
+				$entities = array_map(fn(TreeRoot $root) => $root->mustGetCompoundTag(), $roots);
 			}catch(NbtDataException $e){
 				throw new CorruptedChunkException($e->getMessage(), 0, $e);
 			}
@@ -816,7 +835,8 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 		$tiles = [];
 		if(($tileData = $this->db->get($index . ChunkDataKey::BLOCK_ENTITIES)) !== false && $tileData !== ""){
 			try{
-				$tiles = array_map(fn(TreeRoot $root) => $root->mustGetCompoundTag(), $nbt->readMultiple($tileData));
+				$roots = $nbt !== null ? $nbt->readMultiple($tileData) : nbt_read_multiple($tileData, NBT_FORMAT_LITTLE_ENDIAN);
+				$tiles = array_map(fn(TreeRoot $root) => $root->mustGetCompoundTag(), $roots);
 			}catch(NbtDataException $e){
 				throw new CorruptedChunkException($e->getMessage(), 0, $e);
 			}
@@ -893,7 +913,12 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 		$write->delete($index . ChunkDataKey::LEGACY_TERRAIN);
 
 		unset($this->savedEmptyTags[$index]);
-		$this->db->write($write);
+		if($this->supportsAsyncWrite){
+			// @phpstan-ignore method.notFound
+			$this->db->writeAsync($write, [], true);
+		}else{
+			$this->db->write($write);
+		}
 		if($this->savedEmptyTags !== null && $emptyTags){
 			// Bound memory even when exploring continuously without unloading the world.
 			if(count($this->savedEmptyTags) >= 16384){
@@ -908,8 +933,11 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	 */
 	private function writeTags(array $targets, string $index, \LevelDBWriteBatch $write) : void{
 		if(count($targets) > 0){
-			$nbt = $this->nbtSerializer ??= new LittleEndianNbtSerializer();
-			$write->put($index, $nbt->writeMultiple(array_map(fn(CompoundTag $tag) => new TreeRoot($tag), $targets)));
+			$roots = array_map(fn(CompoundTag $tag) => new TreeRoot($tag), $targets);
+			$encoded = function_exists('nbt_write_multiple') ?
+				nbt_write_multiple($roots, NBT_FORMAT_LITTLE_ENDIAN) :
+				($this->nbtSerializer ??= new LittleEndianNbtSerializer())->writeMultiple($roots);
+			$write->put($index, $encoded);
 		}else{
 			$write->delete($index);
 		}
@@ -930,6 +958,10 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	}
 
 	public function close() : void{
+		if($this->supportsAsyncWrite){
+			// @phpstan-ignore method.notFound
+			$this->db->flushAsync();
+		}
 		unset($this->db);
 	}
 

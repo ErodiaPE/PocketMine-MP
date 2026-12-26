@@ -47,6 +47,8 @@ class EncryptionContext{
 
 	/** Owns the encryption state instead of $encryptCipher if set. */
 	private ?\PacketBatchEncryptor $nativeEncryptor = null;
+	/** Owns the decryption state instead of $decryptCipher if set. */
+	private ?\PacketBatchDecryptor $nativeDecryptor = null;
 
 	public function __construct(string $encryptionKey, string $algorithm, string $iv){
 		$this->key = $encryptionKey;
@@ -78,6 +80,9 @@ class EncryptionContext{
 		if(class_exists(\PacketBatchEncryptor::class, false)){
 			$result->nativeEncryptor = new \PacketBatchEncryptor($encryptionKey, $iv);
 		}
+		if(class_exists(\PacketBatchDecryptor::class, false)){
+			$result->nativeDecryptor = new \PacketBatchDecryptor($encryptionKey, $iv);
+		}
 		return $result;
 	}
 
@@ -93,6 +98,13 @@ class EncryptionContext{
 	 * @throws DecryptionException
 	 */
 	public function decrypt(string $encrypted) : string{
+		if($this->nativeDecryptor !== null){
+			try{
+				return $this->nativeDecryptor->decrypt($encrypted);
+			}catch(\Exception $e){
+				throw new DecryptionException($e->getMessage(), 0, $e);
+			}
+		}
 		if(strlen($encrypted) < 9){
 			throw new DecryptionException("Payload is too short");
 		}
@@ -112,6 +124,11 @@ class EncryptionContext{
 	 * @internal
 	 */
 	public function getNativeEncryptor() : ?\PacketBatchEncryptor{ return $this->nativeEncryptor; }
+
+	/**
+	 * @internal
+	 */
+	public function getNativeDecryptor() : ?\PacketBatchDecryptor{ return $this->nativeDecryptor; }
 
 	public function encrypt(string $payload) : string{
 		if($this->nativeEncryptor !== null){

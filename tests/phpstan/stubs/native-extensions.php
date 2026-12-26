@@ -34,12 +34,44 @@ final class PacketBatchEncryptor{
 	public function encrypt(string $payload) : string{}
 }
 
+final class PacketBatchDecryptor{
+	public function __construct(string $key, string $iv){}
+	public function decrypt(string $payload) : string{}
+}
+
 /**
  * @param array<int, list<string>>              $batches
  * @param array<int, PacketBatchEncryptor|null> $encryptors
  * @return array<int, string>
  */
 function packetbatch_encode(array $batches, array $encryptors, int $level, ?int $threshold) : array{}
+
+/**
+ * @return list<string>
+ */
+function packetbatch_decode(string $payload, ?PacketBatchDecryptor $decryptor, bool $enableCompression, int $expectedCompressionType, int $maxDecompressionSize, int $maxPackets) : array{}
+
+const NBT_FORMAT_LITTLE_ENDIAN = 0;
+const NBT_FORMAT_NETWORK = 1;
+const NBT_FORMAT_BIG_ENDIAN = 2;
+
+function nbt_read(string $buffer, int $format = 0, int &$offset = 0, int $maxDepth = 0) : pocketmine\nbt\TreeRoot{}
+
+/**
+ * @return list<pocketmine\nbt\TreeRoot>
+ */
+function nbt_read_multiple(string $buffer, int $format = 0, int $maxDepth = 0) : array{}
+
+function nbt_read_headless(string $buffer, int $format, int $rootType, int &$offset = 0, int $maxDepth = 0) : pocketmine\nbt\tag\Tag{}
+
+function nbt_write(pocketmine\nbt\TreeRoot $root, int $format = 0) : string{}
+
+/**
+ * @param pocketmine\nbt\TreeRoot[] $roots
+ */
+function nbt_write_multiple(array $roots, int $format = 0) : string{}
+
+function nbt_write_headless(pocketmine\nbt\tag\Tag $tag, int $format = 0) : string{}
 
 /**
  * @param array<int, int>  $lightFilters
