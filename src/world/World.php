@@ -30,6 +30,7 @@ use pocketmine\block\Air;
 use pocketmine\block\Block;
 use pocketmine\block\BlockTypeIds;
 use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\tile\Container;
 use pocketmine\block\tile\Spawnable;
 use pocketmine\block\tile\Tile;
 use pocketmine\block\tile\TileFactory;
@@ -67,6 +68,7 @@ use pocketmine\lang\KnownTranslationFactory;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
+use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\network\mcpe\convert\TypeConverter;
@@ -118,6 +120,7 @@ use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_sum;
+use function array_values;
 use function assert;
 use function cos;
 use function count;
@@ -172,8 +175,7 @@ class World implements ChunkManager{
 
 	public const DEFAULT_TICKED_BLOCKS_PER_SUBCHUNK_PER_TICK = 3;
 
-	//TODO: this could probably do with being a lot bigger
-	private const BLOCK_CACHE_SIZE_CAP = 2048;
+	private const BLOCK_CACHE_SIZE_CAP = 16384;
 
 	/**
 	 * @var Player[] entity runtime ID => Player
@@ -210,6 +212,11 @@ class World implements ChunkManager{
 	 * @phpstan-var array<ChunkPosHash, Chunk>
 	 */
 	private array $unconfirmedChunks = [];
+	/**
+	 * @var array[][] chunkHash => save states of the tiles, only for chunks which had no entities when they were saved
+	 * @phpstan-var array<int, list<array{CompoundTag, ?int}>>
+	 */
+	private array $savedTileStates = [];
 
 	/**
 	 * @var Entity[] entity runtime ID => Entity
@@ -1522,7 +1529,32 @@ class World implements ChunkManager{
 		$timings->stopTiming();
 	}
 
-	private function writeChunk(int $x, int $z, Chunk $chunk) : void{
+	/**
+	 * @param array[] $old
+	 * @param array[] $new
+	 * @phpstan-param list<array{CompoundTag, ?int}> $old
+	 * @phpstan-param list<array{CompoundTag, ?int}> $new
+	 */
+	private static function tileStatesEqual(array $old, array $new) : bool{
+		if(count($old) !== count($new)){
+			return false;
+		}
+		foreach($new as $k => [$nbt, $contentsRevision]){
+			if($old[$k][1] !== $contentsRevision || !$old[$k][0]->equals($nbt)){
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Returns the states of the tiles written, which can be stored in savedTileStates once the write is successful, or
+	 * null if the chunk must always be written again the next time.
+	 *
+	 * @return array[]|null
+	 * @phpstan-return list<array{CompoundTag, ?int}>|null
+	 */
+	private function writeChunk(int $x, int $z, Chunk $chunk) : ?array{
 		$subChunks = $chunk->getSubChunks();
 		$populated = $chunk->isPopulated();
 		$entities = [];
@@ -1536,11 +1568,26 @@ class World implements ChunkManager{
 		foreach($entities as $entity){
 			$entityNBT[] = $entity->saveNBT();
 		}
-		$tileNBT = [];
-		foreach($chunk->getTiles() as $tile){
-			$tileNBT[] = $tile->saveNBT();
+		$tiles = array_values($chunk->getTiles());
+		$tileStates = null;
+		//shortcut: chunks with entities are always written, track entity changes too if those autosaves become a problem
+		if(count($entities) === 0){
+			$tileStates = array_map(fn(Tile $tile) => $tile->getSaveState(), $tiles);
+			$savedTileStates = $this->savedTileStates[World::chunkHash($x, $z)] ?? null;
+			if(count($tiles) > 0 && !$chunk->isTerrainDirty() && $savedTileStates !== null && self::tileStatesEqual($savedTileStates, $tileStates)){
+				return $savedTileStates;
+			}
 		}
+		$tileNBT = [];
+		foreach($tiles as $k => $tile){
+			$state = $tileStates[$k] ?? null;
+			$tileNBT[] = $state !== null && $state[1] === null ? $state[0] : $tile->saveNBT();
+		}
+		//if anything fails from now on, we don't know what's on the disk
+		unset($this->savedTileStates[World::chunkHash($x, $z)]);
 		$this->provider->saveChunk($x, $z, new ChunkData($subChunks, $populated, $entityNBT, $tileNBT, $chunk->getUnsavedSubChunks()), $chunk->getTerrainDirtyFlags());
+		//tiles could still modify the tags they gave us, which would hide the change from the next comparison
+		return $tileStates === null ? null : array_map(fn(array $state) => [clone $state[0], $state[1]], $tileStates);
 	}
 
 	public function saveChunks() : void{
@@ -1558,13 +1605,17 @@ class World implements ChunkManager{
 			foreach($this->chunks as $chunkHash => $chunk){
 				self::getXZ($chunkHash, $chunkX, $chunkZ);
 				$revisions = $chunk->getBlockRevisions();
-				$this->writeChunk($chunkX, $chunkZ, $chunk);
-				$savedChunks[$chunkHash] = [$chunk, $revisions];
+				$savedChunks[$chunkHash] = [$chunk, $revisions, $this->writeChunk($chunkX, $chunkZ, $chunk)];
 			}
 			$confirmed = !$this->provider instanceof LevelDB || $this->provider->flushAsyncWrites($waitForDisk);
-			foreach($savedChunks as $chunkHash => [$chunk, $revisions]){
-				if(!$confirmed && $chunk->isTerrainDirty()){
+			foreach($savedChunks as $chunkHash => [$chunk, $revisions, $tileStates]){
+				if(!$confirmed && ($chunk->isTerrainDirty() || count($chunk->getTiles()) > 0)){
 					$this->unconfirmedChunks[$chunkHash] = $chunk;
+				}
+				if($tileStates !== null){
+					$this->savedTileStates[$chunkHash] = $tileStates;
+				}else{
+					unset($this->savedTileStates[$chunkHash]);
 				}
 				$chunk->clearTerrainDirtyFlags();
 				$chunk->setSavedBlockRevisions($revisions);
@@ -3187,6 +3238,21 @@ class World implements ChunkManager{
 
 		$this->initChunk($x, $z, $chunkData, $chunk);
 
+		$tiles = array_values($chunk->getTiles());
+		if(!$chunk->isTerrainDirty() && count($tiles) > 0 && count($tiles) === count($chunkData->getTileNBT()) && count($chunkData->getEntityNBT()) === 0){
+			$tileStates = [];
+			foreach($tiles as $tile){
+				//other tiles may have changed their own data while loading it, so those need to be saved at least once
+				if(!$tile instanceof Container || ($state = $tile->getSaveState())[1] === null){
+					break;
+				}
+				$tileStates[] = $state;
+			}
+			if(count($tileStates) === count($tiles)){
+				$this->savedTileStates[$chunkHash] = $tileStates;
+			}
+		}
+
 		if(ChunkLoadEvent::hasHandlers()){
 			(new ChunkLoadEvent($this, $x, $z, $this->chunks[$chunkHash], false))->call();
 		}
@@ -3365,6 +3431,7 @@ class World implements ChunkManager{
 		}
 
 		unset($this->chunks[$chunkHash]);
+		unset($this->savedTileStates[$chunkHash]);
 		$this->blockCacheSize -= count($this->blockCache[$chunkHash] ?? []);
 		unset($this->blockCache[$chunkHash]);
 		unset($this->blockCollisionBoxCache[$chunkHash]);

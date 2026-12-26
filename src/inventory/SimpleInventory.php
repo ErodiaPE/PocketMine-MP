@@ -36,6 +36,9 @@ class SimpleInventory extends BaseInventory{
 	 */
 	protected \SplFixedArray $slots;
 
+	private static int $nextContentsRevision = 1;
+	private int $contentsRevision = 0;
+
 	public function __construct(int $size){
 		$this->slots = new \SplFixedArray($size);
 		parent::__construct();
@@ -52,7 +55,17 @@ class SimpleInventory extends BaseInventory{
 		return $this->slots[$index] !== null ? clone $this->slots[$index] : VanillaItems::AIR();
 	}
 
+	/**
+	 * Returns a number which changes every time the contents are changed. It's unique to this inventory, unless its
+	 * contents were never changed, in which case it's 0.
+	 * @internal
+	 */
+	final public function getContentsRevision() : int{
+		return $this->contentsRevision;
+	}
+
 	protected function internalSetItem(int $index, Item $item) : void{
+		$this->contentsRevision = self::$nextContentsRevision++;
 		$this->slots[$index] = $item->isNull() ? null : $item;
 	}
 
@@ -75,6 +88,7 @@ class SimpleInventory extends BaseInventory{
 	}
 
 	protected function internalSetContents(array $items) : void{
+		$this->contentsRevision = self::$nextContentsRevision++;
 		for($i = 0, $size = $this->getSize(); $i < $size; ++$i){
 			if(!isset($items[$i]) || $items[$i]->isNull()){
 				$this->slots[$i] = null;

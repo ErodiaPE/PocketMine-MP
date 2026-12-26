@@ -121,7 +121,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	 */
 	private array $pendingWrites = [];
 	/** @var bool[] Used for every read of the chunk which is being loaded. */
-	private array $readOptions = [];
+	private array $readOptions = ["fill_cache" => true];
 
 	/** @var array<string, bool>|null Last successful tag-free writes by chunk index, or null after raw database access. */
 	private ?array $savedEmptyTags = [];
@@ -761,8 +761,8 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 
 		//no need to wait for the writes of other chunks, unless external code can write to the database too
 		$this->readOptions = $this->supportsBackgroundReads && $this->savedEmptyTags !== null && !isset($this->pendingWrites[$index]) ?
-			["wait_async" => false] :
-			[];
+			["fill_cache" => true, "wait_async" => false] :
+			["fill_cache" => true]; //the extension doesn't cache blocks by default if any options are given
 		$chunkVersion = $this->readVersion($chunkX, $chunkZ);
 		if($chunkVersion === null){
 			//TODO: this might be a slightly-corrupted chunk with a missing version field

@@ -27,6 +27,7 @@ use pocketmine\block\Block;
 use pocketmine\math\Facing;
 use pocketmine\world\World;
 use function array_fill_keys;
+use function count;
 use function intdiv;
 use function min;
 
@@ -51,48 +52,53 @@ final class MinimumCostFlowCalculator{
 		private \Closure $canFlowInto
 	){}
 
-	private function calculateFlowCost(int $blockX, int $blockY, int $blockZ, int $accumulatedCost, int $maxCost, int $originOpposite, int $lastOpposite) : int{
-		$cost = 1000;
+	/**
+	 * Returns the distance to the closest block which the liquid can fall into. This is a breadth-first search, so every
+	 * block is looked at only once, no matter how many paths lead to it.
+	 */
+	private function calculateFlowCost(int $blockX, int $blockY, int $blockZ, int $maxCost, int $originOpposite) : int{
+		$queue = [[$blockX, $blockZ]];
+		$queued = [World::blockHash($blockX, $blockY, $blockZ) => true];
 
-		foreach(Facing::HORIZONTAL as $j){
-			if($j === $originOpposite || $j === $lastOpposite){
-				continue;
-			}
-			[$dx, $dy, $dz] = Facing::OFFSET[$j];
-			$x = $blockX + $dx;
-			$y = $blockY + $dy;
-			$z = $blockZ + $dz;
+		for($cost = 1; $cost <= $maxCost && count($queue) > 0; ++$cost){
+			$nextQueue = [];
+			foreach($queue as [$currentX, $currentZ]){
+				foreach(Facing::HORIZONTAL as $j){
+					if($j === $originOpposite){
+						continue;
+					}
+					[$dx, , $dz] = Facing::OFFSET[$j];
+					$x = $currentX + $dx;
+					$z = $currentZ + $dz;
+					$hash = World::blockHash($x, $blockY, $z);
+					if(isset($queued[$hash])){
+						continue;
+					}
+					$queued[$hash] = true;
 
-			if(!isset($this->flowCostVisited[$hash = World::blockHash($x, $y, $z)])){
-				if(!$this->world->isInWorld($x, $y, $z) || !$this->canFlowInto($this->world->getBlockAt($x, $y, $z))){
-					$this->flowCostVisited[$hash] = self::BLOCKED;
-				}elseif($this->world->getBlockAt($x, $y - 1, $z)->canBeFlowedInto()){
-					$this->flowCostVisited[$hash] = self::CAN_FLOW_DOWN;
-				}else{
-					$this->flowCostVisited[$hash] = self::CAN_FLOW;
+					if(!isset($this->flowCostVisited[$hash])){
+						if(!$this->world->isInWorld($x, $blockY, $z) || !$this->canFlowInto($this->world->getBlockAt($x, $blockY, $z))){
+							$this->flowCostVisited[$hash] = self::BLOCKED;
+						}elseif($this->world->getBlockAt($x, $blockY - 1, $z)->canBeFlowedInto()){
+							$this->flowCostVisited[$hash] = self::CAN_FLOW_DOWN;
+						}else{
+							$this->flowCostVisited[$hash] = self::CAN_FLOW;
+						}
+					}
+
+					$status = $this->flowCostVisited[$hash];
+					if($status === self::CAN_FLOW_DOWN){
+						return $cost;
+					}
+					if($status === self::CAN_FLOW){
+						$nextQueue[] = [$x, $z];
+					}
 				}
 			}
-
-			$status = $this->flowCostVisited[$hash];
-
-			if($status === self::BLOCKED){
-				continue;
-			}elseif($status === self::CAN_FLOW_DOWN){
-				return $accumulatedCost;
-			}
-
-			if($accumulatedCost >= $maxCost){
-				continue;
-			}
-
-			$realCost = $this->calculateFlowCost($x, $y, $z, $accumulatedCost + 1, $maxCost, $originOpposite, Facing::opposite($j));
-
-			if($realCost < $cost){
-				$cost = $realCost;
-			}
+			$queue = $nextQueue;
 		}
 
-		return $cost;
+		return 1000;
 	}
 
 	/**
@@ -114,8 +120,7 @@ final class MinimumCostFlowCalculator{
 				$flowCost[$j] = $maxCost = 0;
 			}elseif($maxCost > 0){
 				$this->flowCostVisited[World::blockHash($x, $y, $z)] = self::CAN_FLOW;
-				$opposite = Facing::opposite($j);
-				$flowCost[$j] = $this->calculateFlowCost($x, $y, $z, 1, $maxCost, $opposite, $opposite);
+				$flowCost[$j] = $this->calculateFlowCost($x, $y, $z, $maxCost, Facing::opposite($j));
 				$maxCost = min($maxCost, $flowCost[$j]);
 			}
 		}

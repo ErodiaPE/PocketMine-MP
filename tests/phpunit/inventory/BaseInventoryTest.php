@@ -48,6 +48,18 @@ class BaseInventoryTest extends TestCase{
 		self::assertNotEmpty($inv->addItem($item1));
 	}
 
+	public function testGetAddableItemQuantity() : void{
+		$inventory = new SimpleInventory(3);
+		$item = VanillaItems::APPLE()->setCustomName("TEST")->setCount(64);
+		$inventory->setContents([$item, $item, $item]);
+		self::assertSame(0, $inventory->getAddableItemQuantity($item));
+		$inventory->setItem(1, (clone $item)->setCount(54));
+		self::assertSame(10, $inventory->getAddableItemQuantity($item));
+		self::assertSame(0, $inventory->getAddableItemQuantity(VanillaItems::APPLE()));
+		$inventory->clear(2);
+		self::assertSame(64, $inventory->getAddableItemQuantity($item));
+	}
+
 	/**
 	 * @return Item[]
 	 */

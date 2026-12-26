@@ -27,6 +27,7 @@ use pocketmine\block\inventory\BarrelInventory;
 use pocketmine\block\inventory\ChestInventory;
 use pocketmine\data\bedrock\item\SavedItemStackData;
 use pocketmine\inventory\Inventory;
+use pocketmine\inventory\SimpleInventory;
 use pocketmine\item\Item;
 use pocketmine\nbt\NBT;
 use pocketmine\nbt\tag\CompoundTag;
@@ -34,6 +35,8 @@ use pocketmine\nbt\tag\ListTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\nbt\UnexpectedTagTypeException;
 use pocketmine\world\Position;
+use function str_contains;
+use function str_starts_with;
 
 /**
  * This trait implements most methods in the {@link Container} interface. It should only be used by Tiles.
@@ -41,6 +44,7 @@ use pocketmine\world\Position;
 trait ContainerTrait{
 	/** @var string|null */
 	private $lock = null;
+	private bool $omitItemsFromSave = false;
 
 	abstract public function getRealInventory() : Inventory;
 
@@ -79,13 +83,39 @@ trait ContainerTrait{
 		}
 	}
 
-	protected function saveItems(CompoundTag $tag) : void{
-		$items = [];
-		foreach($this->getRealInventory()->getContents() as $slot => $item){
-			$items[] = $item->nbtSerialize($slot);
+	/**
+	 * @see Tile::getSaveState()
+	 * @internal
+	 *
+	 * @phpstan-return array{CompoundTag, ?int}
+	 */
+	public function getSaveState() : array{
+		$contentsRevision = self::getContentsRevision($this->getRealInventory());
+		//plugin tiles may save the items in their own way
+		if($contentsRevision === null || !str_starts_with(static::class, __NAMESPACE__ . "\\") || str_contains(static::class, "@anonymous")){
+			return [$this->saveNBT(), null];
 		}
+		$this->omitItemsFromSave = true;
+		try{
+			return [$this->saveNBT(), $contentsRevision];
+		}finally{
+			$this->omitItemsFromSave = false;
+		}
+	}
 
-		$tag->setTag(Container::TAG_ITEMS, new ListTag($items, NBT::TAG_Compound));
+	private static function getContentsRevision(Inventory $inventory) : ?int{
+		return $inventory instanceof SimpleInventory ? $inventory->getContentsRevision() : null;
+	}
+
+	protected function saveItems(CompoundTag $tag) : void{
+		if(!$this->omitItemsFromSave){
+			$items = [];
+			foreach($this->getRealInventory()->getContents() as $slot => $item){
+				$items[] = $item->nbtSerialize($slot);
+			}
+
+			$tag->setTag(Container::TAG_ITEMS, new ListTag($items, NBT::TAG_Compound));
+		}
 
 		if($this->lock !== null){
 			$tag->setString(Container::TAG_LOCK, $this->lock);

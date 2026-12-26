@@ -28,6 +28,7 @@ use pocketmine\nbt\BigEndianNbtSerializer;
 use pocketmine\nbt\NbtDataException;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\TreeRoot;
+use pocketmine\scheduler\AsyncPool;
 use pocketmine\utils\Filesystem;
 use pocketmine\utils\Utils;
 use Symfony\Component\Filesystem\Path;
@@ -47,8 +48,21 @@ use const ZLIB_ENCODING_GZIP;
  */
 final class DatFilePlayerDataProvider implements PlayerDataProvider{
 
+	/**
+	 * @var array[] lowercase name => encoded data and the task writing them
+	 * @phpstan-var array<string, array{string, PlayerDataSaveTask}>
+	 */
+	private array $pendingWrites = [];
+
+	/**
+	 * @param AsyncPool|null $asyncPool    If given, files are written in the background
+	 * @param \Closure|null  $onAsyncError Called with the player name and error message if a background write failed
+	 * @phpstan-param (\Closure(string $name, string $error) : void)|null $onAsyncError
+	 */
 	public function __construct(
-		private string $path
+		private string $path,
+		private ?AsyncPool $asyncPool = null,
+		private ?\Closure $onAsyncError = null
 	){}
 
 	private function getPlayerDataPath(string $username) : string{
@@ -61,11 +75,14 @@ final class DatFilePlayerDataProvider implements PlayerDataProvider{
 	}
 
 	public function hasData(string $name) : bool{
-		return file_exists($this->getPlayerDataPath($name));
+		return isset($this->pendingWrites[strtolower($name)]) || file_exists($this->getPlayerDataPath($name));
 	}
 
 	public function loadData(string $name) : ?CompoundTag{
 		$name = strtolower($name);
+		if(isset($this->pendingWrites[$name])){
+			return $this->decode($this->pendingWrites[$name][0]);
+		}
 		$path = $this->getPlayerDataPath($name);
 
 		if(!file_exists($path)){
@@ -85,14 +102,21 @@ final class DatFilePlayerDataProvider implements PlayerDataProvider{
 		}
 
 		try{
-			return (function_exists('nbt_read') ?
-				nbt_read($decompressed, NBT_FORMAT_BIG_ENDIAN) :
-				(new BigEndianNbtSerializer())->read($decompressed)
-			)->mustGetCompoundTag();
+			return $this->decode($decompressed);
 		}catch(NbtDataException $e){ //corrupt data
 			$this->handleCorruptedPlayerData($name);
 			throw new PlayerDataLoadException("Failed to decode NBT data for \"$name\": " . $e->getMessage(), 0, $e);
 		}
+	}
+
+	/**
+	 * @throws NbtDataException
+	 */
+	private function decode(string $encoded) : CompoundTag{
+		return (function_exists('nbt_read') ?
+			nbt_read($encoded, NBT_FORMAT_BIG_ENDIAN) :
+			(new BigEndianNbtSerializer())->read($encoded)
+		)->mustGetCompoundTag();
 	}
 
 	public function saveData(string $name, CompoundTag $data) : void{
@@ -100,6 +124,52 @@ final class DatFilePlayerDataProvider implements PlayerDataProvider{
 		$encoded = function_exists('nbt_write') ?
 			nbt_write($root, NBT_FORMAT_BIG_ENDIAN) :
 			(new BigEndianNbtSerializer())->write($root);
+		if($this->asyncPool === null){
+			$this->write($name, $encoded);
+			return;
+		}
+
+		$name = strtolower($name);
+		if(isset($this->pendingWrites[$name])){
+			$this->pendingWrites[$name][1]->cancel(); //tasks may run in any order, this one must not overwrite newer data
+		}
+		$task = new PlayerDataSaveTask($this->getPlayerDataPath($name), $encoded, function(PlayerDataSaveTask $task, ?string $error) use ($name) : void{
+			if(($this->pendingWrites[$name][1] ?? null) === $task){
+				unset($this->pendingWrites[$name]);
+				if($error !== null && $this->onAsyncError !== null){
+					($this->onAsyncError)($name, $error);
+				}
+			}
+		});
+		$this->pendingWrites[$name] = [$encoded, $task];
+		$this->asyncPool->submitTask($task);
+	}
+
+	/**
+	 * Writes everything which wasn't written yet, and makes all future saves write the files directly.
+	 * This doesn't need the async workers to be working.
+	 * @internal
+	 */
+	public function stopAsyncWrites() : void{
+		$this->asyncPool = null;
+		foreach(Utils::promoteKeys($this->pendingWrites) as $name => [$encoded, $task]){
+			if(!$task->cancel()){
+				try{
+					$this->write((string) $name, $encoded);
+				}catch(PlayerDataSaveException $e){
+					if($this->onAsyncError !== null){
+						($this->onAsyncError)((string) $name, $e->getMessage());
+					}
+				}
+			}
+		}
+		$this->pendingWrites = [];
+	}
+
+	/**
+	 * @throws PlayerDataSaveException
+	 */
+	private function write(string $name, string $encoded) : void{
 		$contents = Utils::assumeNotFalse(zlib_encode($encoded, ZLIB_ENCODING_GZIP), "zlib_encode() failed unexpectedly");
 		try{
 			Filesystem::safeFilePutContents($this->getPlayerDataPath($name), $contents);

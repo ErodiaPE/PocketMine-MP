@@ -162,6 +162,12 @@ class NetworkSession{
 
 	private const INCOMING_PACKET_BATCH_HARD_LIMIT = 300;
 
+	/**
+	 * @var \WeakMap|null packet => [copy of the packet when it was encoded, encoded packet]
+	 * @phpstan-var \WeakMap<ClientboundPacket, array{ClientboundPacket, string}>|null
+	 */
+	private static ?\WeakMap $sharedPacketBuffers = null;
+
 	private PacketRateLimiter $packetBatchLimiter;
 	private PacketRateLimiter $gamePacketLimiter;
 
@@ -694,6 +700,30 @@ class NetworkSession{
 	}
 
 	/**
+	 * Same as {@link self::sendDataPacket()}, but for big packets which are sent to every player and rarely modified.
+	 * They are only encoded again if one of their properties was changed, e.g. by a plugin.
+	 * @internal
+	 */
+	public function sendSharedDataPacket(ClientboundPacket $packet) : void{
+		//event handlers and subclasses can modify the packet
+		if(DataPacketSendEvent::hasHandlers() || !$this->connected || !$this->loggedIn || $this::class !== self::class){
+			$this->sendDataPacket($packet);
+			return;
+		}
+		if(self::$sharedPacketBuffers === null){
+			/** @phpstan-var \WeakMap<ClientboundPacket, array{ClientboundPacket, string}> $buffers */
+			$buffers = new \WeakMap();
+			self::$sharedPacketBuffers = $buffers;
+		}
+		$shared = self::$sharedPacketBuffers[$packet] ?? null;
+		if($shared === null || (array) $shared[0] !== (array) $packet){ //this is fast, the unchanged properties are the same arrays and objects
+			$shared = [clone $packet, self::encodePacketTimed(new ByteBufferWriter(), $packet)];
+			self::$sharedPacketBuffers[$packet] = $shared;
+		}
+		$this->addToSendBuffer($shared[1]);
+	}
+
+	/**
 	 * @phpstan-return Promise<true>
 	 */
 	public function sendDataPacketWithReceipt(ClientboundPacket $packet, bool $immediate = false) : Promise{
@@ -761,11 +791,22 @@ class NetworkSession{
 		}
 	}
 
+	/**
+	 * Returns the maximum length the send buffer could have once the packets are put together in a batch.
+	 */
+	private function getSendBufferLength() : int{
+		$length = 0;
+		foreach($this->sendBuffer as $buffer){
+			$length += strlen($buffer) + 5; //5 = max length of a varint length prefix
+		}
+		return $length;
+	}
+
 	private function canUseNativeBatchFlush() : bool{
 		return $this->compressor instanceof ZlibCompressor &&
 			$this->enableCompression &&
 			!$this->forceAsyncCompression &&
-			!$this->server->isNetworkCompressionAsync() &&
+			(!$this->server->isNetworkCompressionAsync() || $this->getSendBufferLength() < $this->server->getNetworkCompressionAsyncThreshold()) &&
 			$this->compressedQueue->isEmpty() && //must wait for asynchronously compressed chunks
 			($this->cipher === null || $this->cipher->getNativeEncryptor() !== null);
 	}

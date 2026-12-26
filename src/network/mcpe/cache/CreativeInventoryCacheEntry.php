@@ -25,9 +25,15 @@ namespace pocketmine\network\mcpe\cache;
 
 use pocketmine\inventory\CreativeCategory;
 use pocketmine\inventory\CreativeGroup;
+use pocketmine\network\mcpe\protocol\CreativeContentPacket;
 use pocketmine\network\mcpe\protocol\types\inventory\CreativeItemEntry;
 
 final class CreativeInventoryCacheEntry{
+	/**
+	 * @var CreativeContentPacket[] language => packet
+	 * @phpstan-var array<string, CreativeContentPacket>
+	 */
+	public array $packets = [];
 
 	/**
 	 * @param CreativeCategory[]     $categories

@@ -61,7 +61,7 @@ final class EmptyCollisionTest extends TestCase{
 		$size = new \ReflectionProperty(World::class, "blockCacheSize");
 		self::assertSame(1, $size->getValue($world));
 		$cache = new \ReflectionProperty(World::class, "blockCollisionBoxCache");
-		$cache->setValue($world, [0 => array_fill(0, 2048, []), 1 => [[]]]);
+		$cache->setValue($world, [0 => array_fill(0, 16384, []), 1 => [[]]]);
 		$world->clearCache();
 		self::assertSame([1 => [[]]], $cache->getValue($world));
 		$world->clearCache(true);

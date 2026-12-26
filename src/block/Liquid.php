@@ -35,6 +35,7 @@ use pocketmine\math\Vector3;
 use pocketmine\utils\Utils;
 use pocketmine\world\sound\FizzSound;
 use pocketmine\world\sound\Sound;
+use pocketmine\world\World;
 
 abstract class Liquid extends Transparent{
 	public const MAX_DECAY = 7;
@@ -310,7 +311,7 @@ abstract class Liquid extends Transparent{
 				$adjacentDecay = $this->decay + $multiplier;
 			}
 
-			if($adjacentDecay <= self::MAX_DECAY){
+			if($adjacentDecay <= self::MAX_DECAY && $this->canFlowSideways($world, $x, $y, $z)){
 				$calculator = new MinimumCostFlowCalculator($world, $this->getFlowDecayPerBlock(), $this->canFlowInto(...));
 				foreach($calculator->getOptimalFlowDirections($x, $y, $z) as $facing){
 					[$dx, $dy, $dz] = Facing::OFFSET[$facing];
@@ -320,6 +321,21 @@ abstract class Liquid extends Transparent{
 		}
 
 		$this->checkForHarden();
+	}
+
+	/**
+	 * Returns whether {@link self::flowIntoBlock()} could do anything for any of the horizontal sides. If not, there's no
+	 * need for the expensive search for the best direction, e.g. if the block is surrounded by the same liquid.
+	 */
+	private function canFlowSideways(World $world, int $x, int $y, int $z) : bool{
+		foreach(Facing::HORIZONTAL as $facing){
+			[$dx, $dy, $dz] = Facing::OFFSET[$facing];
+			$block = $world->getBlockAt($x + $dx, $y + $dy, $z + $dz);
+			if($block instanceof Liquid ? !$block->hasSameTypeId($this) : $this->canFlowInto($block)){
+				return true;
+			}
+		}
+		return false;
 	}
 
 	protected function flowIntoBlock(Block $block, int $newFlowDecay, bool $falling) : void{

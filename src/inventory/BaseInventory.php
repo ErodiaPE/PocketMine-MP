@@ -196,6 +196,9 @@ abstract class BaseInventory implements Inventory, SlotValidatedInventory{
 			if($this->isSlotEmpty($i)){
 				$count -= $maxStackSize;
 			}else{
+				if($this->getItem($i)->getCount() >= $maxStackSize){
+					continue; //avoid comparing NBT for nothing
+				}
 				$slotCount = $this->getMatchingItemCount($i, $item, true);
 				if($slotCount > 0 && ($diff = $maxStackSize - $slotCount) > 0){
 					$count -= $diff;

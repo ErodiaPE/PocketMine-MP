@@ -111,6 +111,11 @@ final class CreativeInventoryCache{
 		$forceLanguage = $player->getServer()->isLanguageForced();
 		$typeConverter = $session->getTypeConverter();
 		$cachedEntry = $this->getCacheEntry($inventory);
+		//group names are translated by the server, and sessions with custom type converters may need other item data
+		$cacheKey = $typeConverter === TypeConverter::getInstance() ? $language->getLang() . ($forceLanguage ? ":forced" : "") : null;
+		if($cacheKey !== null && isset($cachedEntry->packets[$cacheKey])){
+			return $cachedEntry->packets[$cacheKey];
+		}
 		$translate = function(Translatable|string $translatable) use ($session, $language, $forceLanguage) : string{
 			if(is_string($translatable)){
 				$message = $translatable;
@@ -148,6 +153,10 @@ final class CreativeInventoryCache{
 			}
 		}
 
-		return CreativeContentPacket::create($groupEntries, $cachedEntry->items);
+		$packet = CreativeContentPacket::create($groupEntries, $cachedEntry->items);
+		if($cacheKey !== null){
+			$cachedEntry->packets[$cacheKey] = $packet;
+		}
+		return $packet;
 	}
 }

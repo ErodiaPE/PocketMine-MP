@@ -969,7 +969,7 @@ class Server{
 			}
 			ZlibCompressor::setInstance(new ZlibCompressor($netCompressionLevel, $netCompressionThreshold, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE));
 
-			$this->networkCompressionAsync = $this->configGroup->getPropertyBool(Yml::NETWORK_ASYNC_COMPRESSION, true);
+			$this->networkCompressionAsync = $this->configGroup->getPropertyBool(Yml::NETWORK_ASYNC_COMPRESSION, false);
 			$this->networkCompressionAsyncThreshold = max(
 				$this->configGroup->getPropertyInt(Yml::NETWORK_ASYNC_COMPRESSION_THRESHOLD, self::DEFAULT_ASYNC_COMPRESSION_THRESHOLD),
 				$netCompressionThreshold ?? self::DEFAULT_ASYNC_COMPRESSION_THRESHOLD
@@ -1076,7 +1076,13 @@ class Server{
 
 			$this->queryInfo = new QueryInfo($this);
 
-			$this->playerDataProvider = new DatFilePlayerDataProvider(Path::join($this->dataPath, "players"));
+			$this->playerDataProvider = new DatFilePlayerDataProvider(
+				Path::join($this->dataPath, "players"),
+				$this->asyncPool,
+				function(string $name, string $error) : void{
+					$this->logger->critical($this->language->translate(KnownTranslationFactory::pocketmine_data_saveError($name, $error)));
+				}
+			);
 
 			register_shutdown_function($this->crashDump(...));
 
@@ -1453,6 +1459,11 @@ class Server{
 
 	/**
 	 * @internal
+	 */
+	public function getNetworkCompressionAsyncThreshold() : int{ return $this->networkCompressionAsyncThreshold; }
+
+	/**
+	 * @internal
 	 * Promises to compress the given batch buffer using the selected compressor, optionally on a separate thread.
 	 *
 	 * If the buffer is smaller than the batch-threshold (usually 256), the buffer will be compressed at level 0 if supported
@@ -1573,6 +1584,11 @@ class Server{
 			$this->hasStopped = true;
 
 			$this->shutdown();
+
+			if(isset($this->playerDataProvider) && $this->playerDataProvider instanceof DatFilePlayerDataProvider){
+				//the async workers may not be usable anymore if the server crashed
+				$this->playerDataProvider->stopAsyncWrites();
+			}
 
 			if(isset($this->pluginManager)){
 				$this->logger->debug("Disabling all plugins");

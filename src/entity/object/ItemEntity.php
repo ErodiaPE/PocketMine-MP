@@ -55,6 +55,7 @@ class ItemEntity extends Entity{
 	public static function getNetworkTypeId() : string{ return EntityIds::ITEM; }
 
 	public const MERGE_CHECK_PERIOD = 2; //0.1 seconds
+	private const MERGE_CHECK_PERIOD_SAME_BLOCK = 40; //2 seconds
 	public const DEFAULT_DESPAWN_DELAY = 6000; //5 minutes
 	public const NEVER_DESPAWN = -1;
 	public const MAX_DESPAWN_DELAY = 32767 + self::DEFAULT_DESPAWN_DELAY; //max value storable by mojang NBT :(
@@ -64,6 +65,8 @@ class ItemEntity extends Entity{
 	protected int $pickupDelay = 0;
 	protected int $despawnDelay = self::DEFAULT_DESPAWN_DELAY;
 	protected Item $item;
+
+	private ?Vector3 $lastMergeCheckBlock = null;
 
 	public function __construct(Location $location, Item $item, ?CompoundTag $nbt = null){
 		if($item->isNull()){
@@ -123,7 +126,7 @@ class ItemEntity extends Entity{
 				}
 			}
 
-			if($this->hasMovementUpdate() && $this->isMergeCandidate() && $this->despawnDelay % self::MERGE_CHECK_PERIOD === 0){
+			if($this->shouldCheckMerge()){
 				$mergeable = [$this]; //in case the merge target ends up not being this
 				$mergeTarget = $this;
 				foreach($this->getWorld()->getNearbyEntities($this->boundingBox->expandedCopy(0.5, 0.5, 0.5), $this) as $entity){
@@ -163,6 +166,30 @@ class ItemEntity extends Entity{
 		}finally{
 			Timings::$itemEntityBaseTick->stopTiming();
 		}
+	}
+
+	/**
+	 * Looking for nearby items is expensive if there are lots of entities around, so moving items only do it if they
+	 * reached another block, or once in a while. They also do it when they stop moving.
+	 */
+	private function shouldCheckMerge() : bool{
+		if($this->despawnDelay === self::NEVER_DESPAWN || !$this->isMergeCandidate()){
+			return false;
+		}
+		if(!$this->hasMovementUpdate()){
+			$check = $this->lastMergeCheckBlock !== null;
+			$this->lastMergeCheckBlock = null;
+			return $check;
+		}
+		if($this->despawnDelay % self::MERGE_CHECK_PERIOD !== 0){
+			return false;
+		}
+		$block = $this->location->floor();
+		if($this->lastMergeCheckBlock !== null && $block->equals($this->lastMergeCheckBlock) && $this->despawnDelay % self::MERGE_CHECK_PERIOD_SAME_BLOCK !== 0){
+			return false;
+		}
+		$this->lastMergeCheckBlock = $block;
+		return true;
 	}
 
 	private function isMergeCandidate() : bool{

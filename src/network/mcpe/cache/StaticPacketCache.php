@@ -30,7 +30,9 @@ use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\cache\model\VoxelShapesData;
 use pocketmine\network\mcpe\protocol\AvailableActorIdentifiersPacket;
 use pocketmine\network\mcpe\protocol\BiomeDefinitionListPacket;
+use pocketmine\network\mcpe\protocol\ItemRegistryPacket;
 use pocketmine\network\mcpe\protocol\JigsawStructureDataPacket;
+use pocketmine\network\mcpe\protocol\serializer\ItemTypeDictionary;
 use pocketmine\network\mcpe\protocol\serializer\NetworkNbtSerializer;
 use pocketmine\network\mcpe\protocol\types\biome\BiomeDefinitionEntry;
 use pocketmine\network\mcpe\protocol\types\BlockPaletteEntry;
@@ -174,6 +176,8 @@ class StaticPacketCache{
 		);
 	}
 
+	private ?ItemRegistryPacket $itemRegistry = null;
+
 	/** @phpstan-param list<BlockPaletteEntry> $blockPaletteEntries */
 	public function __construct(
 		private BiomeDefinitionListPacket $biomeDefs,
@@ -190,6 +194,17 @@ class StaticPacketCache{
 
 	public function getAvailableActorIdentifiers() : AvailableActorIdentifiersPacket{
 		return $this->availableActorIdentifiers;
+	}
+
+	/**
+	 * Returns the same packet for as long as the entries of the dictionary don't change.
+	 */
+	public function getItemRegistry(ItemTypeDictionary $dictionary) : ItemRegistryPacket{
+		$entries = $dictionary->getEntries();
+		if($this->itemRegistry === null || $this->itemRegistry->getEntries() !== $entries){
+			$this->itemRegistry = ItemRegistryPacket::create($entries);
+		}
+		return $this->itemRegistry;
 	}
 
 	public function getJigsawStructureData() : JigsawStructureDataPacket{

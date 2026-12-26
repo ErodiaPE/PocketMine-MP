@@ -79,6 +79,17 @@ abstract class Tile{
 		return $nbt;
 	}
 
+	/**
+	 * Returns something which can be compared to find out if the tile's save data has changed.
+	 * If the second element isn't null, it identifies the contents of the tile's inventory, and the NBT doesn't have them.
+	 * @internal
+	 *
+	 * @phpstan-return array{CompoundTag, ?int}
+	 */
+	public function getSaveState() : array{
+		return [$this->saveNBT(), null];
+	}
+
 	public function getCleanedNBT() : ?CompoundTag{
 		$this->writeSaveData($tag = new CompoundTag());
 		return $tag->getCount() > 0 ? $tag : null;
