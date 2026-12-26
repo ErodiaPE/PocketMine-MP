@@ -98,6 +98,10 @@ final class StandardPacketBroadcaster implements PacketBroadcaster{
 				$batchBuffer = $stream->getData();
 
 				$batch = $this->server->prepareBatch($batchBuffer, $compressor, timings: Timings::$playerNetworkSendCompressBroadcast);
+				if(function_exists('packetbatch_encode')){
+					//queueCompressed() has to flush the packets already waiting in each session. Do it for all of them at once
+					NetworkSession::flushSendBuffers($compressorTargets);
+				}
 				foreach($compressorTargets as $target){
 					$target->queueCompressed($batch);
 				}

@@ -25,6 +25,7 @@ namespace pocketmine\network\mcpe;
 
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
+use pmmp\encoding\ByteBufferReader;
 use pmmp\encoding\ByteBufferWriter;
 use pocketmine\lang\Language;
 use pocketmine\network\mcpe\compression\CompressBatchPromise;
@@ -68,6 +69,34 @@ final class NativePacketBatchTest extends TestCase{
 		$framed = $writer->getData();
 		self::assertSame(["\xff\x01a" . $framed], $firstSent);
 		self::assertSame(["\xff" . $framed], $secondSent);
+	}
+
+	public function testSharedBatchIsSentAfterPendingPackets() : void{
+		Timings::init();
+		$compressor = new ZlibCompressor(6, 1, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE);
+		$sent = $sessions = [];
+		for($i = 0; $i < 3; ++$i){
+			$sent[$i] = [];
+			$sessions[$i] = self::session($compressor, null, $sent[$i]);
+			if($i !== 2){
+				$sessions[$i]->addToSendBuffer("pending$i");
+			}
+		}
+		$packet = SetTimePacket::create(42);
+		$writer = new ByteBufferWriter();
+		$packet->encode($writer);
+		$shared = $writer->getData();
+		(new StandardPacketBroadcaster((new \ReflectionClass(Server::class))->newInstanceWithoutConstructor()))->broadcastPackets($sessions, [$packet]);
+
+		$received = [];
+		foreach($sent as $i => $payloads){
+			foreach($payloads as $payload){
+				foreach(PacketBatch::decodeRaw(new ByteBufferReader($compressor->decompress(substr($payload, 1)))) as $buffer){
+					$received[$i][] = $buffer;
+				}
+			}
+		}
+		self::assertSame([["pending0", $shared], ["pending1", $shared], [$shared]], $received);
 	}
 
 	private static function phpEncryption(string $key) : EncryptionContext{
