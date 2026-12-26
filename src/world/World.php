@@ -197,6 +197,19 @@ class World implements ChunkManager{
 	 * @phpstan-var array<ChunkPosHash, array<int, Entity>>
 	 */
 	private array $entitiesByChunk = [];
+	/**
+	 * Same as $entitiesByChunk, but without the players that do nothing when another player touches them.
+	 * @var Entity[][]
+	 * @phpstan-var array<ChunkPosHash, array<int, Entity>>
+	 */
+	private array $playerCollidableEntitiesByChunk = [];
+
+	/**
+	 * Chunks which were given to the provider by the last autosave, but may not have been written yet.
+	 * @var Chunk[]
+	 * @phpstan-var array<ChunkPosHash, Chunk>
+	 */
+	private array $unconfirmedChunks = [];
 
 	/**
 	 * @var Entity[] entity runtime ID => Entity
@@ -367,6 +380,9 @@ class World implements ChunkManager{
 	 * @phpstan-var array<int, true>
 	 */
 	private array $randomTickBlocks = [];
+	/** Changes with $randomTickBlocks, and is different for every world. */
+	private int $randomTickBlocksId;
+	private static int $nextRandomTickBlocksId = 0;
 
 	public WorldTimings $timings;
 
@@ -565,6 +581,7 @@ class World implements ChunkManager{
 	}
 
 	private function initRandomTickBlocksFromConfig(ServerConfigGroup $cfg) : void{
+		$this->randomTickBlocksId = self::$nextRandomTickBlocksId++;
 		$dontTickBlocks = [];
 		$parser = StringToItemParser::getInstance();
 		foreach($cfg->getProperty(YmlServerProperties::CHUNK_TICKING_DISABLE_BLOCK_TICKING, []) as $name){
@@ -968,6 +985,7 @@ class World implements ChunkManager{
 		$this->timings->doTick->startTiming();
 		$this->doingTick = true;
 		try{
+			$this->confirmAutoSave();
 			$this->actuallyDoTick($currentTick);
 		}finally{
 			$this->doingTick = false;
@@ -1230,10 +1248,12 @@ class World implements ChunkManager{
 			throw new \InvalidArgumentException("Cannot do random-tick on unknown block");
 		}
 		$this->randomTickBlocks[$block->getStateId()] = true;
+		$this->randomTickBlocksId = self::$nextRandomTickBlocksId++;
 	}
 
 	public function removeRandomTickedBlock(Block $block) : void{
 		unset($this->randomTickBlocks[$block->getStateId()]);
+		$this->randomTickBlocksId = self::$nextRandomTickBlocksId++;
 	}
 
 	/**
@@ -1437,22 +1457,8 @@ class World implements ChunkManager{
 			if($subChunk->isEmptyFast()){
 				continue;
 			}
-			$layer0 = $subChunk->getBlockLayers()[0];
-			if($layer0->getBitsPerBlock() === 0){
-				if(!isset($randomTickBlocks[$layer0->get(0, 0, 0)])){
-					continue;
-				}
-			}else{
-				$hasTickable = false;
-				foreach($layer0->getPalette() as $paletteState){
-					if(isset($randomTickBlocks[$paletteState])){
-						$hasTickable = true;
-						break;
-					}
-				}
-				if(!$hasTickable){
-					continue;
-				}
+			if(!$subChunk->mayContainStates($randomTickBlocks, $this->randomTickBlocksId)){
+				continue;
 			}
 			$k = 0;
 			for($i = 0; $i < $this->tickedBlocksPerSubchunkPerTick; ++$i){
@@ -1489,18 +1495,31 @@ class World implements ChunkManager{
 			return false;
 		}
 
+		$this->internalSave(true);
+		return true;
+	}
+
+	/**
+	 * Same as {@link self::save()}, but the chunks are written in the background during the next ticks.
+	 * @internal
+	 */
+	public function autoSave() : void{
+		if($this->getAutoSave()){
+			$this->internalSave(false);
+		}
+	}
+
+	private function internalSave(bool $waitForDisk) : void{
 		(new WorldSaveEvent($this))->call();
 
 		$timings = $this->timings->syncDataSave;
 		$timings->startTiming();
 
 		$this->provider->getWorldData()->setTime($this->time);
-		$this->saveChunks();
+		$this->internalSaveChunks($waitForDisk);
 		$this->provider->getWorldData()->save();
 
 		$timings->stopTiming();
-
-		return true;
 	}
 
 	private function writeChunk(int $x, int $z, Chunk $chunk) : void{
@@ -1521,26 +1540,50 @@ class World implements ChunkManager{
 		foreach($chunk->getTiles() as $tile){
 			$tileNBT[] = $tile->saveNBT();
 		}
-		$this->provider->saveChunk($x, $z, new ChunkData($subChunks, $populated, $entityNBT, $tileNBT), $chunk->getTerrainDirtyFlags());
+		$this->provider->saveChunk($x, $z, new ChunkData($subChunks, $populated, $entityNBT, $tileNBT, $chunk->getUnsavedSubChunks()), $chunk->getTerrainDirtyFlags());
 	}
 
 	public function saveChunks() : void{
+		$this->internalSaveChunks(true);
+	}
+
+	private function internalSaveChunks(bool $waitForDisk) : void{
 		$this->timings->syncChunkSave->startTiming();
 		try{
+			foreach($this->unconfirmedChunks as $chunk){
+				$chunk->setTerrainDirty(); //we don't know if the last autosave worked
+			}
+			$this->unconfirmedChunks = [];
 			$savedChunks = [];
 			foreach($this->chunks as $chunkHash => $chunk){
 				self::getXZ($chunkHash, $chunkX, $chunkZ);
+				$revisions = $chunk->getBlockRevisions();
 				$this->writeChunk($chunkX, $chunkZ, $chunk);
-				$savedChunks[] = $chunk;
+				$savedChunks[$chunkHash] = [$chunk, $revisions];
 			}
-			if($this->provider instanceof LevelDB){
-				$this->provider->flushAsyncWrites();
-			}
-			foreach($savedChunks as $chunk){
+			$confirmed = !$this->provider instanceof LevelDB || $this->provider->flushAsyncWrites($waitForDisk);
+			foreach($savedChunks as $chunkHash => [$chunk, $revisions]){
+				if(!$confirmed && $chunk->isTerrainDirty()){
+					$this->unconfirmedChunks[$chunkHash] = $chunk;
+				}
 				$chunk->clearTerrainDirtyFlags();
+				$chunk->setSavedBlockRevisions($revisions);
 			}
 		}finally{
 			$this->timings->syncChunkSave->stopTiming();
+		}
+	}
+
+	/**
+	 * Checks whether the chunks of the last autosave have been written, without waiting for the disk.
+	 */
+	private function confirmAutoSave() : void{
+		if(count($this->unconfirmedChunks) === 0 || !$this->provider instanceof LevelDB){
+			return;
+		}
+		//if this throws, the chunks stay unconfirmed and will be saved again
+		if($this->provider->flushAsyncWrites(false)){
+			$this->unconfirmedChunks = [];
 		}
 	}
 
@@ -2666,6 +2709,34 @@ class World implements ChunkManager{
 	}
 
 	/**
+	 * Returns the entities in the chunk which may react when a player touches them.
+	 * @internal
+	 *
+	 * @return Entity[]
+	 * @phpstan-return array<int, Entity>
+	 */
+	public function getPlayerCollidableChunkEntities(int $chunkX, int $chunkZ) : array{
+		return $this->playerCollidableEntitiesByChunk[World::chunkHash($chunkX, $chunkZ)] ?? [];
+	}
+
+	private static function canCollideWithPlayer(Entity $entity) : bool{
+		/** @var array<class-string<Player>, bool> $overrides */
+		static $overrides = [];
+		return !$entity instanceof Player ||
+			($overrides[$entity::class] ??= (new \ReflectionMethod($entity, 'onCollideWithPlayer'))->getDeclaringClass()->getName() !== Entity::class);
+	}
+
+	/**
+	 * @phpstan-param ChunkPosHash $chunkHash
+	 */
+	private function removePlayerCollidableEntity(int $chunkHash, int $entityId) : void{
+		unset($this->playerCollidableEntitiesByChunk[$chunkHash][$entityId]);
+		if(isset($this->playerCollidableEntitiesByChunk[$chunkHash]) && count($this->playerCollidableEntitiesByChunk[$chunkHash]) === 0){
+			unset($this->playerCollidableEntitiesByChunk[$chunkHash]);
+		}
+	}
+
+	/**
 	 * Returns the chunk containing the given Vector3 position.
 	 */
 	public function getOrLoadChunkAtPosition(Vector3 $pos) : ?Chunk{
@@ -2744,7 +2815,7 @@ class World implements ChunkManager{
 
 	public function setChunk(int $chunkX, int $chunkZ, Chunk $chunk) : void{
 		foreach($chunk->getSubChunks() as $subChunk){
-			foreach($subChunk->getBlockLayers() as $blockLayer){
+			foreach($subChunk->getBlockLayersReadOnly() as $blockLayer){
 				foreach($blockLayer->getPalette() as $blockStateId){
 					if(!$this->blockStateRegistry->hasStateId($blockStateId)){
 						throw new \InvalidArgumentException("Provided chunk contains unknown/unregistered blocks (found unknown state ID $blockStateId)");
@@ -2900,6 +2971,9 @@ class World implements ChunkManager{
 		$pos = $entity->getPosition();
 		$chunkHash = World::chunkHash($pos->getFloorX() >> Chunk::COORD_BIT_SIZE, $pos->getFloorZ() >> Chunk::COORD_BIT_SIZE);
 		$this->entitiesByChunk[$chunkHash][$entity->getId()] = $entity;
+		if(self::canCollideWithPlayer($entity)){
+			$this->playerCollidableEntitiesByChunk[$chunkHash][$entity->getId()] = $entity;
+		}
 		$this->entityLastKnownChunkHashes[$entity->getId()] = $chunkHash;
 
 		if($entity instanceof Player){
@@ -2928,6 +3002,7 @@ class World implements ChunkManager{
 				unset($this->entitiesByChunk[$chunkHash][$entity->getId()]);
 			}
 		}
+		$this->removePlayerCollidableEntity($chunkHash, $entity->getId());
 		unset($this->entityLastKnownChunkHashes[$entity->getId()]);
 
 		if($entity instanceof Player){
@@ -2960,6 +3035,7 @@ class World implements ChunkManager{
 					unset($this->entitiesByChunk[$oldChunkHash][$entityId]);
 				}
 			}
+			$this->removePlayerCollidableEntity($oldChunkHash, $entityId);
 
 			$newViewers = $this->getViewersForPosition($newPosition);
 			foreach($entity->getViewers() as $player){
@@ -2974,6 +3050,9 @@ class World implements ChunkManager{
 			}
 
 			$this->entitiesByChunk[$newChunkHash][$entityId] = $entity;
+			if(self::canCollideWithPlayer($entity)){
+				$this->playerCollidableEntitiesByChunk[$newChunkHash][$entityId] = $entity;
+			}
 			$this->entityLastKnownChunkHashes[$entityId] = $newChunkHash;
 		}
 	}
@@ -3036,6 +3115,27 @@ class World implements ChunkManager{
 	}
 
 	/**
+	 * Tells the provider that the given chunks will probably be loaded soon.
+	 * @internal
+	 *
+	 * @param int[] $chunkHashes
+	 * @phpstan-param list<ChunkPosHash> $chunkHashes
+	 */
+	public function prefetchChunks(array $chunkHashes) : void{
+		if(!$this->provider instanceof LevelDB){
+			return;
+		}
+		$chunks = [];
+		foreach($chunkHashes as $chunkHash){
+			if(!isset($this->chunks[$chunkHash]) && !isset($this->knownUngeneratedChunks[$chunkHash])){
+				self::getXZ($chunkHash, $chunkX, $chunkZ);
+				$chunks[] = [$chunkX, $chunkZ];
+			}
+		}
+		$this->provider->prefetchChunks($chunks);
+	}
+
+	/**
 	 * Attempts to load a chunk from the world provider (if not already loaded). If the chunk is already loaded, it is
 	 * returned directly.
 	 *
@@ -3075,6 +3175,7 @@ class World implements ChunkManager{
 		$chunk = new Chunk($chunkData->getSubChunks(), $chunkData->isPopulated());
 		if(!$loadedChunkData->isUpgraded()){
 			$chunk->clearTerrainDirtyFlags();
+			$chunk->setSavedBlockRevisions($chunk->getBlockRevisions());
 		}else{
 			$this->logger->debug("Chunk $x $z has been upgraded, will be saved at the next autosave opportunity");
 		}
@@ -3236,6 +3337,10 @@ class World implements ChunkManager{
 				}
 			}
 
+			if(isset($this->unconfirmedChunks[$chunkHash])){
+				$chunk->setTerrainDirty(); //we won't be able to save it again if the last autosave didn't work
+				unset($this->unconfirmedChunks[$chunkHash]);
+			}
 			if($trySave && $this->getAutoSave()){
 				$this->timings->syncChunkSave->startTiming();
 				try{

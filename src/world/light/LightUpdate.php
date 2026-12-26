@@ -105,7 +105,7 @@ abstract class LightUpdate{
 			}
 			$subChunk = $explorer->currentSubChunk ?? throw new AssumptionFailedError("A subchunk must be selected");
 			$light = $this->getCurrentLightArray()->getData();
-			$blocks = $subChunk->getBlockLayers()[0] ?? null;
+			$blocks = $subChunk->getBlockLayersReadOnly()[0] ?? null;
 			return $blocks === null ?
 				[$light, 0, "", [$subChunk->getEmptyBlockId()]] :
 				[$light, $blocks->getBitsPerBlock(), $blocks->getWordArray(), $blocks->getPalette()];

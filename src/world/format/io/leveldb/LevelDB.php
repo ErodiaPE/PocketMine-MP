@@ -64,6 +64,7 @@ use function file_exists;
 use function function_exists;
 use function implode;
 use function is_dir;
+use function method_exists;
 use function mkdir;
 use function nbt_read;
 use function nbt_read_multiple;
@@ -109,8 +110,18 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	private array $blockStateWriteCache = [];
 	private ?LittleEndianNbtSerializer $nbtSerializer = null;
 	private bool $supportsAsyncWrite = false;
+	private bool $supportsBackgroundReads = false;
 
 	protected \LevelDB $db;
+
+	/**
+	 * Chunks which may still be waiting to be written in the background.
+	 * @var true[]
+	 * @phpstan-var array<string, true>
+	 */
+	private array $pendingWrites = [];
+	/** @var bool[] Used for every read of the chunk which is being loaded. */
+	private array $readOptions = [];
 
 	/** @var array<string, bool>|null Last successful tag-free writes by chunk index, or null after raw database access. */
 	private ?array $savedEmptyTags = [];
@@ -150,6 +161,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 			throw new CorruptedWorldException(trim($e->getMessage()), 0, $e);
 		}
 		$this->supportsAsyncWrite = defined('LEVELDB_HAS_ASYNC_WRITE');
+		$this->supportsBackgroundReads = method_exists($this->db, 'prefetchAsync');
 	}
 
 	protected function loadLevelData() : WorldData{
@@ -466,7 +478,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	 * @return PalettedBlockArray[]
 	 */
 	protected function deserializeLegacyExtraData(string $index, int $chunkVersion, \Logger $logger) : array{
-		if(($extraRawData = $this->db->get($index . ChunkDataKey::LEGACY_BLOCK_EXTRA_DATA)) === false || $extraRawData === ""){
+		if(($extraRawData = $this->db->get($index . ChunkDataKey::LEGACY_BLOCK_EXTRA_DATA, $this->readOptions)) === false || $extraRawData === ""){
 			return [];
 		}
 
@@ -508,9 +520,9 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 
 	private function readVersion(int $chunkX, int $chunkZ) : ?int{
 		$index = self::chunkIndex($chunkX, $chunkZ);
-		$chunkVersionRaw = $this->db->get($index . ChunkDataKey::NEW_VERSION);
+		$chunkVersionRaw = $this->db->get($index . ChunkDataKey::NEW_VERSION, $this->readOptions);
 		if($chunkVersionRaw === false){
-			$chunkVersionRaw = $this->db->get($index . ChunkDataKey::OLD_VERSION);
+			$chunkVersionRaw = $this->db->get($index . ChunkDataKey::OLD_VERSION, $this->readOptions);
 			if($chunkVersionRaw === false){
 				return null;
 			}
@@ -529,7 +541,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	private function deserializeLegacyTerrainData(string $index, int $chunkVersion, \Logger $logger) : array{
 		$convertedLegacyExtraData = $this->deserializeLegacyExtraData($index, $chunkVersion, $logger);
 
-		$legacyTerrain = $this->db->get($index . ChunkDataKey::LEGACY_TERRAIN);
+		$legacyTerrain = $this->db->get($index . ChunkDataKey::LEGACY_TERRAIN, $this->readOptions);
 		if($legacyTerrain === false){
 			throw new CorruptedChunkException("Missing expected LEGACY_TERRAIN tag for format version $chunkVersion");
 		}
@@ -672,7 +684,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 
 		$subChunkKeyOffset = self::hasOffsetCavesAndCliffsSubChunks($chunkVersion) ? self::CAVES_CLIFFS_EXPERIMENTAL_SUBCHUNK_KEY_OFFSET : 0;
 		for($y = Chunk::MIN_SUBCHUNK_INDEX; $y <= Chunk::MAX_SUBCHUNK_INDEX; ++$y){
-			if(($data = $this->db->get($index . ChunkDataKey::SUBCHUNK . chr(($y + $subChunkKeyOffset) & 0xff))) === false){
+			if(($data = $this->db->get($index . ChunkDataKey::SUBCHUNK . chr(($y + $subChunkKeyOffset) & 0xff), $this->readOptions)) === false){
 				$subChunks[$y] = new SubChunk(Block::EMPTY_STATE_ID, [], $biomeArrays[$y]);
 				continue;
 			}
@@ -707,7 +719,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	 */
 	private function deserializeBiomeData(string $index, int $chunkVersion, \Logger $logger) : array{
 		$biomeArrays = [];
-		if(($maps2d = $this->db->get($index . ChunkDataKey::HEIGHTMAP_AND_2D_BIOMES)) !== false){
+		if(($maps2d = $this->db->get($index . ChunkDataKey::HEIGHTMAP_AND_2D_BIOMES, $this->readOptions)) !== false){
 			$binaryStream = new BinaryStream($maps2d);
 
 			try{
@@ -722,7 +734,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 			for($i = Chunk::MIN_SUBCHUNK_INDEX; $i <= Chunk::MAX_SUBCHUNK_INDEX; ++$i){
 				$biomeArrays[$i] = clone $biomes3d;
 			}
-		}elseif(($maps3d = $this->db->get($index . ChunkDataKey::HEIGHTMAP_AND_3D_BIOMES)) !== false){
+		}elseif(($maps3d = $this->db->get($index . ChunkDataKey::HEIGHTMAP_AND_3D_BIOMES, $this->readOptions)) !== false){
 			$binaryStream = new BinaryStream($maps3d);
 
 			try{
@@ -747,6 +759,10 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	public function loadChunk(int $chunkX, int $chunkZ) : ?LoadedChunkData{
 		$index = LevelDB::chunkIndex($chunkX, $chunkZ);
 
+		//no need to wait for the writes of other chunks, unless external code can write to the database too
+		$this->readOptions = $this->supportsBackgroundReads && $this->savedEmptyTags !== null && !isset($this->pendingWrites[$index]) ?
+			["wait_async" => false] :
+			[];
 		$chunkVersion = $this->readVersion($chunkX, $chunkZ);
 		if($chunkVersion === null){
 			//TODO: this might be a slightly-corrupted chunk with a missing version field
@@ -820,7 +836,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 		$nbt = $useNativeNbt ? null : ($this->nbtSerializer ??= new LittleEndianNbtSerializer());
 
 		$entities = [];
-		if(($entityData = $this->db->get($index . ChunkDataKey::ENTITIES)) !== false && $entityData !== ""){
+		if(($entityData = $this->db->get($index . ChunkDataKey::ENTITIES, $this->readOptions)) !== false && $entityData !== ""){
 			try{
 				$roots = $nbt !== null ? $nbt->readMultiple($entityData) : nbt_read_multiple($entityData, NBT_FORMAT_LITTLE_ENDIAN);
 				$entities = array_map(fn(TreeRoot $root) => $root->mustGetCompoundTag(), $roots);
@@ -830,7 +846,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 		}
 
 		$tiles = [];
-		if(($tileData = $this->db->get($index . ChunkDataKey::BLOCK_ENTITIES)) !== false && $tileData !== ""){
+		if(($tileData = $this->db->get($index . ChunkDataKey::BLOCK_ENTITIES, $this->readOptions)) !== false && $tileData !== ""){
 			try{
 				$roots = $nbt !== null ? $nbt->readMultiple($tileData) : nbt_read_multiple($tileData, NBT_FORMAT_LITTLE_ENDIAN);
 				$tiles = array_map(fn(TreeRoot $root) => $root->mustGetCompoundTag(), $roots);
@@ -839,7 +855,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 			}
 		}
 
-		$finalisationChr = $this->db->get($index . ChunkDataKey::FINALIZATION);
+		$finalisationChr = $this->db->get($index . ChunkDataKey::FINALIZATION, $this->readOptions);
 		if($finalisationChr !== false){
 			$finalisation = ord($finalisationChr);
 			$terrainPopulated = $finalisation === self::FINALISATION_DONE;
@@ -872,8 +888,8 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 		$subChunks = $chunkData->getSubChunks();
 
 		if(($dirtyFlags & Chunk::DIRTY_FLAG_BLOCKS) !== 0){
-
-			foreach($subChunks as $y => $subChunk){
+			//external code may have changed the stored data, so skip nothing if it has access to the database
+			foreach($this->savedEmptyTags !== null ? $chunkData->getUnsavedSubChunks() : $subChunks as $y => $subChunk){
 				$key = $index . ChunkDataKey::SUBCHUNK . chr($y & 0xff);
 				if($subChunk->isEmptyAuthoritative()){
 					$write->delete($key);
@@ -881,7 +897,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 					$subStream = new BinaryStream();
 					$subStream->putByte(self::CURRENT_LEVEL_SUBCHUNK_VERSION);
 
-					$layers = $subChunk->getBlockLayers();
+					$layers = $subChunk->getBlockLayersReadOnly();
 					$subStream->putByte(count($layers));
 					foreach($layers as $blocks){
 						$this->serializeBlockPalette($subStream, $blocks);
@@ -911,6 +927,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 
 		unset($this->savedEmptyTags[$index]);
 		if($this->supportsAsyncWrite){
+			$this->pendingWrites[$index] = true;
 			try{
 				// @phpstan-ignore method.notFound
 				$this->db->writeAsync($write, [], true);
@@ -962,20 +979,45 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	}
 
 	/**
+	 * Reads chunks from the disk into the LevelDB cache in the background, so that loading them later doesn't have to
+	 * wait for the disk. This is only a hint and never changes what {@link self::loadChunk()} returns.
 	 * @internal
+	 *
+	 * @param int[][] $chunks
+	 * @phpstan-param list<array{int, int}> $chunks
 	 */
-	public function flushAsyncWrites() : void{
+	public function prefetchChunks(array $chunks) : void{
+		if($this->supportsBackgroundReads && count($chunks) > 0){
+			// @phpstan-ignore method.notFound
+			$this->db->prefetchAsync(array_map(static fn(array $chunk) => self::chunkIndex($chunk[0], $chunk[1]), $chunks));
+		}
+	}
+
+	/**
+	 * Returns whether everything given to {@link self::saveChunk()} has been written.
+	 * @internal
+	 *
+	 * @param bool $wait false to return immediately if there are unfinished writes
+	 * @throws \LevelDBException if any of the writes failed
+	 */
+	public function flushAsyncWrites(bool $wait = true) : bool{
 		if($this->supportsAsyncWrite){
 			try{
-				// @phpstan-ignore method.notFound
-				$this->db->flushAsync();
+				if($wait || !$this->supportsBackgroundReads){
+					// @phpstan-ignore method.notFound
+					$this->db->flushAsync();
+				}elseif(!$this->db->flushAsync(false)){ // @phpstan-ignore method.notFound
+					return false;
+				}
 			}catch(\LevelDBException $e){
 				if($this->savedEmptyTags !== null){
 					$this->savedEmptyTags = [];
 				}
 				throw $e;
 			}
+			$this->pendingWrites = [];
 		}
+		return true;
 	}
 
 	public function close() : void{

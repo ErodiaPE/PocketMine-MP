@@ -75,7 +75,7 @@ final class FastChunkSerializer{
 			Byte::writeSigned($stream, $y);
 			BE::writeUnsignedInt($stream, $subChunk->getEmptyBlockId());
 
-			$layers = $subChunk->getBlockLayers();
+			$layers = $subChunk->getBlockLayersReadOnly();
 			Byte::writeUnsigned($stream, count($layers));
 			foreach($layers as $blocks){
 				self::serializePalettedArray($stream, $blocks);

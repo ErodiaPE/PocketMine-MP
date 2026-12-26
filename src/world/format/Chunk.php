@@ -66,6 +66,13 @@ class Chunk{
 	protected HeightArray $heightMap;
 
 	/**
+	 * Block revisions of the subchunks when they were last saved. Subchunks which aren't listed have to be saved.
+	 * @var int[]
+	 * @phpstan-var array<int, int>
+	 */
+	private array $savedBlockRevisions = [];
+
+	/**
 	 * @param SubChunk[] $subChunks
 	 */
 	public function __construct(array $subChunks, bool $terrainPopulated){
@@ -270,6 +277,9 @@ class Chunk{
 	public function setTerrainDirtyFlag(int $flag, bool $value) : void{
 		if($value){
 			$this->terrainDirtyFlags |= $flag;
+			if(($flag & self::DIRTY_FLAG_BLOCKS) !== 0){
+				$this->savedBlockRevisions = [];
+			}
 		}else{
 			$this->terrainDirtyFlags &= ~$flag;
 		}
@@ -277,10 +287,53 @@ class Chunk{
 
 	public function setTerrainDirty() : void{
 		$this->terrainDirtyFlags = self::DIRTY_FLAGS_ALL;
+		$this->savedBlockRevisions = [];
 	}
 
 	public function clearTerrainDirtyFlags() : void{
 		$this->terrainDirtyFlags = self::DIRTY_FLAGS_NONE;
+	}
+
+	/**
+	 * @internal
+	 * @return int[]
+	 * @phpstan-return array<int, int>
+	 */
+	public function getBlockRevisions() : array{
+		$result = [];
+		foreach($this->getSubChunks() as $y => $subChunk){
+			if(($revision = $subChunk->getBlockRevision()) !== null){
+				$result[$y] = $revision;
+			}
+		}
+		return $result;
+	}
+
+	/**
+	 * @internal
+	 * @param int[] $revisions result of {@link self::getBlockRevisions()} before saving, or an empty array to save everything next time
+	 * @phpstan-param array<int, int> $revisions
+	 */
+	public function setSavedBlockRevisions(array $revisions) : void{
+		$this->savedBlockRevisions = $revisions;
+	}
+
+	/**
+	 * Returns the subchunks whose blocks may be different from the saved ones.
+	 * @internal
+	 *
+	 * @return SubChunk[]
+	 * @phpstan-return array<int, SubChunk>
+	 */
+	public function getUnsavedSubChunks() : array{
+		$result = [];
+		foreach($this->getSubChunks() as $y => $subChunk){
+			$revision = $subChunk->getBlockRevision();
+			if($revision === null || $revision !== ($this->savedBlockRevisions[$y] ?? null)){
+				$result[$y] = $subChunk;
+			}
+		}
+		return $result;
 	}
 
 	public function getSubChunk(int $y) : SubChunk{
@@ -299,6 +352,7 @@ class Chunk{
 		}
 
 		$this->subChunks[$y - self::MIN_SUBCHUNK_INDEX] = $subChunk ?? new SubChunk(Block::EMPTY_STATE_ID, [], new PalettedBlockArray(BiomeIds::OCEAN));
+		unset($this->savedBlockRevisions[$y]);
 		$this->terrainDirtyFlags |= self::DIRTY_FLAG_BLOCKS;
 	}
 
@@ -329,6 +383,7 @@ class Chunk{
 			return clone $subChunk;
 		}, $this->subChunks->toArray()));
 		$this->heightMap = clone $this->heightMap;
+		$this->savedBlockRevisions = []; //the clone may be used somewhere else
 	}
 
 	/**

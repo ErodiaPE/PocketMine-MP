@@ -146,7 +146,9 @@ use pocketmine\world\World;
 use pocketmine\YmlServerProperties;
 use Ramsey\Uuid\UuidInterface;
 use function abs;
+use function array_diff_key;
 use function array_filter;
+use function array_keys;
 use function array_shift;
 use function assert;
 use function count;
@@ -1045,6 +1047,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			$this->unloadChunk($X, $Z);
 		}
 
+		$world->prefetchChunks(array_keys(array_diff_key($newOrder, $this->loadQueue)));
 		$this->loadQueue = $newOrder;
 
 		$this->updateTickingChunkRegistrations($this->tickingChunks, $tickingChunks);
@@ -1355,8 +1358,6 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	}
 
 	protected function checkNearEntities() : void{
-		/** @var array<class-string<Entity>, bool> $customPlayerCollision */
-		static $customPlayerCollision = [];
 		$bb = $this->boundingBox;
 		$minX = $bb->minX - 1;
 		$minY = $bb->minY - 0.5;
@@ -1374,17 +1375,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$nearby = [];
 		for($x = $minChunkX; $x <= $maxChunkX; ++$x){
 			for($z = $minChunkZ; $z <= $maxChunkZ; ++$z){
-				foreach($world->getChunkEntities($x, $z) as $entity){
+				foreach($world->getPlayerCollidableChunkEntities($x, $z) as $entity){
 					if($entity === $this){
 						continue;
-					}
-					// Players are always ticked and only need collision checks if a subclass overrides onCollideWithPlayer().
-					if($entity instanceof Player){
-						$class = $entity::class;
-						$overrides = $customPlayerCollision[$class] ??= (new \ReflectionMethod($class, 'onCollideWithPlayer'))->getDeclaringClass()->getName() !== Entity::class;
-						if(!$overrides){
-							continue;
-						}
 					}
 					$entBB = $entity->boundingBox;
 					if(

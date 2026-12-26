@@ -29,19 +29,22 @@ use pocketmine\world\format\SubChunk;
 final class ChunkData{
 
 	/**
-	 * @param SubChunk[]    $subChunks
-	 * @param CompoundTag[] $entityNBT
-	 * @param CompoundTag[] $tileNBT
+	 * @param SubChunk[]      $subChunks
+	 * @param CompoundTag[]   $entityNBT
+	 * @param CompoundTag[]   $tileNBT
+	 * @param SubChunk[]|null $unsavedSubChunks subchunks whose blocks may be different from the saved ones, or null if unknown
 	 *
 	 * @phpstan-param array<int, SubChunk> $subChunks
 	 * @phpstan-param list<CompoundTag> $entityNBT
 	 * @phpstan-param list<CompoundTag> $tileNBT
+	 * @phpstan-param array<int, SubChunk>|null $unsavedSubChunks
 	 */
 	public function __construct(
 		private array $subChunks,
 		private bool $populated,
 		private array $entityNBT,
-		private array $tileNBT
+		private array $tileNBT,
+		private ?array $unsavedSubChunks = null
 	){}
 
 	/**
@@ -49,6 +52,14 @@ final class ChunkData{
 	 * @phpstan-return array<int, SubChunk>
 	 */
 	public function getSubChunks() : array{ return $this->subChunks; }
+
+	/**
+	 * Returns the subchunks whose blocks may be different from the saved ones. The others don't need to be saved again.
+	 *
+	 * @return SubChunk[]
+	 * @phpstan-return array<int, SubChunk>
+	 */
+	public function getUnsavedSubChunks() : array{ return $this->unsavedSubChunks ?? $this->subChunks; }
 
 	public function isPopulated() : bool{ return $this->populated; }
 

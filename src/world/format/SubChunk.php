@@ -31,6 +31,15 @@ class SubChunk{
 	public const COORD_MASK = ~(~0 << self::COORD_BIT_SIZE);
 	public const EDGE_LENGTH = 1 << self::COORD_BIT_SIZE;
 
+	/** Incremented by every block change, so that users can tell whether blocks changed since they last looked. */
+	private int $blockRevision = 0;
+	/** The layers can be changed directly after they were given to external code, which leaves the revision as it is. */
+	private bool $blockLayersExposed = false;
+
+	private int $stateCheckRevision = -1;
+	private int $stateCheckId = -1;
+	private bool $stateCheckResult = false;
+
 	/**
 	 * SubChunk constructor.
 	 *
@@ -81,6 +90,7 @@ class SubChunk{
 			$this->blockLayers[] = new PalettedBlockArray($this->emptyBlockId);
 		}
 		$this->blockLayers[0]->set($x, $y, $z, $block);
+		++$this->blockRevision;
 	}
 
 	/**
@@ -88,7 +98,51 @@ class SubChunk{
 	 * @phpstan-return list<PalettedBlockArray>
 	 */
 	public function getBlockLayers() : array{
+		$this->blockLayersExposed = true;
 		return $this->blockLayers;
+	}
+
+	/**
+	 * Same as {@link self::getBlockLayers()}, but the caller promises not to change or keep the layers.
+	 * @internal
+	 *
+	 * @return PalettedBlockArray[]
+	 * @phpstan-return list<PalettedBlockArray>
+	 */
+	public function getBlockLayersReadOnly() : array{
+		return $this->blockLayers;
+	}
+
+	/**
+	 * Returns a number which changes with the blocks, or null if changes can't be detected.
+	 * @internal
+	 */
+	public function getBlockRevision() : ?int{
+		return $this->blockLayersExposed || static::class !== self::class ? null : $this->blockRevision;
+	}
+
+	/**
+	 * Returns whether the palette of the first layer contains any of the given states.
+	 * @internal
+	 *
+	 * @param true[] $states
+	 * @param int    $statesId different for every different list of states
+	 * @phpstan-param array<int, true> $states
+	 */
+	public function mayContainStates(array $states, int $statesId) : bool{
+		if($this->stateCheckRevision === $this->blockRevision && $this->stateCheckId === $statesId && !$this->blockLayersExposed){
+			return $this->stateCheckResult;
+		}
+		$result = false;
+		foreach(isset($this->blockLayers[0]) ? $this->blockLayers[0]->getPalette() : [] as $state){
+			if(isset($states[$state])){
+				$result = true;
+				break;
+			}
+		}
+		$this->stateCheckRevision = $this->blockRevision;
+		$this->stateCheckId = $statesId;
+		return $this->stateCheckResult = $result;
 	}
 
 	public function getHighestBlockAt(int $x, int $z) : ?int{
@@ -138,6 +192,9 @@ class SubChunk{
 				$cleanedLayers[] = $layer;
 			}
 		}
+		if(count($cleanedLayers) !== count($this->blockLayers)){
+			++$this->blockRevision; //the first layer may be a different one now
+		}
 		$this->blockLayers = $cleanedLayers;
 		$this->biomes->collectGarbage();
 
@@ -153,6 +210,7 @@ class SubChunk{
 		$this->blockLayers = array_map(function(PalettedBlockArray $array) : PalettedBlockArray{
 			return clone $array;
 		}, $this->blockLayers);
+		$this->blockLayersExposed = false;
 		$this->biomes = clone $this->biomes;
 
 		if($this->skyLight !== null){
