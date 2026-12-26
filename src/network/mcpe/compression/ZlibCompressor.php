@@ -28,6 +28,7 @@ use pocketmine\utils\SingletonTrait;
 use pocketmine\utils\Utils;
 use function function_exists;
 use function libdeflate_deflate_compress;
+use function packetbatch_encode;
 use function strlen;
 use function zlib_decode;
 use function zlib_encode;
@@ -75,6 +76,22 @@ final class ZlibCompressor implements Compressor{
 		return function_exists('libdeflate_deflate_compress') ?
 			libdeflate_deflate_compress($payload, $level) :
 			Utils::assumeNotFalse(zlib_encode($payload, ZLIB_ENCODING_RAW, $level), "ZLIB compression failed");
+	}
+
+	/**
+	 * Frames, compresses and encrypts the packet buffers of many sessions. Requires the packetbatch extension.
+	 * @internal
+	 *
+	 * @param string[][]                     $batches
+	 * @param \PacketBatchEncryptor[]|null[] $encryptors
+	 * @phpstan-param array<int, list<string>> $batches
+	 * @phpstan-param array<int, \PacketBatchEncryptor|null> $encryptors
+	 *
+	 * @return string[]
+	 * @phpstan-return array<int, string>
+	 */
+	public function encodeBatches(array $batches, array $encryptors) : array{
+		return packetbatch_encode($batches, $encryptors, $this->level, $this->minCompressionSize);
 	}
 
 	public function getNetworkType() : CompressionAlgorithm{

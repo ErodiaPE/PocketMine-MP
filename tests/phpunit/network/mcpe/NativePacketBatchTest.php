@@ -1,0 +1,172 @@
+<?php
+
+/*
+ *
+ *  ____            _        _   __  __ _                  __  __ ____
+ * |  _ \ ___   ___| | _____| |_|  \/  (_)_ __   ___      |  \/  |  _ \
+ * | |_) / _ \ / __| |/ / _ \ __| |\/| | | '_ \ / _ \_____| |\/| | |_) |
+ * |  __/ (_) | (__|   <  __/ |_| |  | | | | | |  __/_____| |  | |  __/
+ * |_|   \___/ \___|_|\_\___|\__|_|  |_|_|_| |_|\___|     |_|  |_|_|
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * @author PocketMine Team
+ * @link http://www.pocketmine.net/
+ *
+ *
+ */
+
+declare(strict_types=1);
+
+namespace pocketmine\network\mcpe;
+
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use PHPUnit\Framework\TestCase;
+use pocketmine\network\mcpe\compression\CompressBatchPromise;
+use pocketmine\network\mcpe\compression\ZlibCompressor;
+use pocketmine\network\mcpe\encryption\EncryptionContext;
+use pocketmine\player\PlayerInfo;
+use pocketmine\Server;
+use pocketmine\timings\Timings;
+use pocketmine\utils\Random;
+use function count;
+use function max;
+use function random_bytes;
+use function str_repeat;
+use function substr;
+
+#[RequiresPhpExtension('packetbatch')]
+class NativePacketBatchTest extends TestCase{
+
+	private static function phpEncryption(string $key) : EncryptionContext{
+		return new EncryptionContext($key, "AES-256-CTR", substr($key, 0, 12) . "\x00\x00\x00\x02");
+	}
+
+	/**
+	 * Creates a session which has finished logging in, without a real server or client.
+	 *
+	 * @param string[] $sent
+	 */
+	private static function session(ZlibCompressor $compressor, ?EncryptionContext $cipher, array &$sent) : NetworkSession{
+		$session = (new \ReflectionClass(NetworkSession::class))->newInstanceWithoutConstructor();
+		$server = (new \ReflectionClass(Server::class))->newInstanceWithoutConstructor();
+		(new \ReflectionProperty(Server::class, "networkCompressionAsync"))->setValue($server, false);
+		$sender = new class($sent) implements PacketSender{
+			/**
+			 * @param string[] $sent
+			 * @phpstan-ignore property.onlyWritten (reference to the caller's array)
+			 */
+			public function __construct(private array &$sent){}
+
+			public function send(string $payload, bool $immediate, ?int $receiptId) : void{
+				$this->sent[] = $payload;
+			}
+
+			public function close(string $reason = "unknown reason") : void{}
+		};
+		foreach([
+			"server" => $server,
+			"compressor" => $compressor,
+			"cipher" => $cipher,
+			"sender" => $sender,
+			"info" => (new \ReflectionClass(PlayerInfo::class))->newInstanceWithoutConstructor(),
+			"compressedQueue" => new \SplQueue(),
+			"enableCompression" => true,
+			"forceAsyncCompression" => false
+		] as $name => $value){
+			(new \ReflectionProperty(NetworkSession::class, $name))->setValue($session, $value);
+		}
+		return $session;
+	}
+
+	public function testSameAsPhp() : void{
+		Timings::init();
+		$random = new Random(98765);
+		foreach([[6, 256], [1, 0], [7, null], [0, 100]] as [$level, $threshold]){
+			$compressor = new ZlibCompressor($level, $threshold, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE);
+			$phpSent = $nativeSent = $php = $native = [];
+			for($i = 0; $i < 12; ++$i){
+				$key = random_bytes(32);
+				$phpSent[$i] = $nativeSent[$i] = [];
+				$php[$i] = self::session($compressor, $i === 0 ? null : self::phpEncryption($key), $phpSent[$i]);
+				$native[$i] = self::session($compressor, $i === 0 ? null : EncryptionContext::fakeGCM($key), $nativeSent[$i]);
+			}
+
+			for($tick = 0; $tick < 20; ++$tick){
+				$packets = [];
+				for($i = 0, $count = $random->nextBoundedInt(30); $i < $count; ++$i){
+					$packets[] = match($random->nextBoundedInt(4)){
+						0 => "",
+						1 => str_repeat("abc", $random->nextBoundedInt(8000)),
+						default => random_bytes(max(1, $random->nextRange(1, 200)))
+					};
+				}
+				foreach($php as $i => $session){
+					foreach($packets as $k => $packet){
+						if($i < 3 || $k % $i !== 0){ //some sessions get the same packets, others don't
+							$session->addToSendBuffer($packet);
+							$native[$i]->addToSendBuffer($packet);
+						}
+					}
+					if($tick % 4 === 0){ //chunks are encrypted by the same context, but outside of the batch
+						$session->queueCompressed("\x00chunk");
+						$native[$i]->queueCompressed("\x00chunk");
+						$session->addToSendBuffer("after chunk");
+						$native[$i]->addToSendBuffer("after chunk");
+					}
+					(new \ReflectionMethod($session, "flushGamePacketQueue"))->invoke($session);
+				}
+				NetworkSession::flushSendBuffers($native);
+			}
+			self::assertGreaterThan(0, count($phpSent[5]));
+			self::assertTrue($phpSent === $nativeSent, "Different payloads for level $level");
+		}
+	}
+
+	public function testWaitsForPendingChunk() : void{
+		Timings::init();
+		$sent = [];
+		$session = self::session(new ZlibCompressor(6, 256, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE), null, $sent);
+		$chunk = new CompressBatchPromise();
+		$session->queueCompressed($chunk);
+		$session->addToSendBuffer("x");
+		NetworkSession::flushSendBuffers([$session]);
+		self::assertSame([], $sent, "Packets must not overtake a chunk that is still being compressed");
+		$chunk->resolve("\x00chunk");
+		self::assertSame(["\x00chunk", "\xff\x01x"], $sent); //@phpstan-ignore staticMethod.impossibleType (modified by reference)
+	}
+
+	/**
+	 * Sending can disconnect a player, which immediately sends packets to other players.
+	 */
+	public function testOrderWithReentrantSend() : void{
+		Timings::init();
+		$compressor = new ZlibCompressor(6, 256, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE);
+		$key = random_bytes(32);
+		$sent = $ignored = [];
+		$second = self::session($compressor, EncryptionContext::fakeGCM($key), $sent);
+		$first = self::session($compressor, null, $ignored);
+		(new \ReflectionProperty($first, "sender"))->setValue($first, new class($second) implements PacketSender{
+			public function __construct(private NetworkSession $other){}
+
+			public function send(string $payload, bool $immediate, ?int $receiptId) : void{
+				$this->other->queueCompressed("\x00immediate");
+			}
+
+			public function close(string $reason = "unknown reason") : void{}
+		});
+		$first->addToSendBuffer("a");
+		$second->addToSendBuffer("b");
+		NetworkSession::flushSendBuffers([$first, $second]);
+
+		$expected = self::phpEncryption($key);
+		self::assertSame([$expected->encrypt("\xff\x01b"), $expected->encrypt("\x00immediate")], $sent);
+	}
+
+	public function testEncryptorCannotBeCloned() : void{
+		self::assertFalse((new \ReflectionClass(\PacketBatchEncryptor::class))->isCloneable());
+	}
+}

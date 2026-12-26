@@ -24,12 +24,15 @@ declare(strict_types=1);
 namespace pocketmine\world\light;
 
 use pocketmine\math\Facing;
+use pocketmine\utils\AssumptionFailedError;
 use pocketmine\world\format\LightArray;
 use pocketmine\world\format\SubChunk;
 use pocketmine\world\utils\SubChunkExplorer;
 use pocketmine\world\utils\SubChunkExplorerStatus;
 use pocketmine\world\World;
 use function assert;
+use function chunklight_propagate;
+use function function_exists;
 use function max;
 
 //TODO: make light updates asynchronous
@@ -78,6 +81,42 @@ abstract class LightUpdate{
 		return $adjacent;
 	}
 
+	/**
+	 * Whether the chunklight extension can replace the PHP propagation. Subclasses may override any part of the PHP
+	 * algorithm, so this must only return true for classes which don't.
+	 */
+	protected function canUseNativePropagation() : bool{
+		return false;
+	}
+
+	/**
+	 * Replaces the light array returned by getCurrentLightArray().
+	 */
+	protected function setCurrentLightArray(LightArray $lightArray) : void{
+		throw new \LogicException("Not supported by " . static::class);
+	}
+
+	private function executeNative() : int{
+		$explorer = $this->subChunkExplorer;
+		$explorer->invalidate();
+		[$touched, $changes] = chunklight_propagate($this->updateNodes, $this->lightFilters, function(int $chunkX, int $chunkY, int $chunkZ) use ($explorer) : ?array{
+			if($explorer->moveToChunk($chunkX, $chunkY, $chunkZ) === SubChunkExplorerStatus::INVALID){
+				return null;
+			}
+			$subChunk = $explorer->currentSubChunk ?? throw new AssumptionFailedError("A subchunk must be selected");
+			$light = $this->getCurrentLightArray()->getData();
+			$blocks = $subChunk->getBlockLayers()[0] ?? null;
+			return $blocks === null ?
+				[$light, 0, "", [$subChunk->getEmptyBlockId()]] :
+				[$light, $blocks->getBitsPerBlock(), $blocks->getWordArray(), $blocks->getPalette()];
+		});
+		foreach($changes as [$chunkX, $chunkY, $chunkZ, $light]){
+			$explorer->moveToChunk($chunkX, $chunkY, $chunkZ);
+			$this->setCurrentLightArray(new LightArray($light));
+		}
+		return $touched;
+	}
+
 	public function setAndUpdateLight(int $x, int $y, int $z, int $newLevel) : void{
 		$this->updateNodes[World::blockHash($x, $y, $z)] = [$x, $y, $z, $newLevel];
 	}
@@ -105,6 +144,9 @@ abstract class LightUpdate{
 	}
 
 	public function execute() : int{
+		if($this->canUseNativePropagation() && function_exists('chunklight_propagate')){
+			return $this->executeNative();
+		}
 		$context = $this->prepareNodes();
 
 		$touched = 0;

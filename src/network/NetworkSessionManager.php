@@ -26,6 +26,7 @@ namespace pocketmine\network;
 use pocketmine\lang\Translatable;
 use pocketmine\network\mcpe\NetworkSession;
 use function count;
+use function function_exists;
 use function spl_object_id;
 
 class NetworkSessionManager{
@@ -92,11 +93,15 @@ class NetworkSessionManager{
 	 * Updates all sessions which need it.
 	 */
 	public function tick() : void{
+		$flushTogether = function_exists('packetbatch_encode');
 		foreach($this->sessions as $k => $session){
-			$session->tick();
+			$session->tick(!$flushTogether);
 			if(!$session->isConnected()){
 				unset($this->sessions[$k]);
 			}
+		}
+		if($flushTogether){
+			NetworkSession::flushSendBuffers($this->sessions);
 		}
 	}
 

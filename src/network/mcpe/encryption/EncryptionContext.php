@@ -26,6 +26,7 @@ namespace pocketmine\network\mcpe\encryption;
 use Crypto\Cipher;
 use pmmp\encoding\LE;
 use function bin2hex;
+use function class_exists;
 use function openssl_digest;
 use function openssl_error_string;
 use function strlen;
@@ -43,6 +44,9 @@ class EncryptionContext{
 
 	private Cipher $encryptCipher;
 	private int $encryptCounter = 0;
+
+	/** Owns the encryption state instead of $encryptCipher if set. */
+	private ?\PacketBatchEncryptor $nativeEncryptor = null;
 
 	public function __construct(string $encryptionKey, string $algorithm, string $iv){
 		$this->key = $encryptionKey;
@@ -65,11 +69,16 @@ class EncryptionContext{
 	 * better for developers who come digging in the PM code looking for answers.
 	 */
 	public static function fakeGCM(string $encryptionKey) : self{
-		return new EncryptionContext(
+		$iv = substr($encryptionKey, 0, 12) . "\x00\x00\x00\x02";
+		$result = new EncryptionContext(
 			$encryptionKey,
 			"AES-256-CTR",
-			substr($encryptionKey, 0, 12) . "\x00\x00\x00\x02"
+			$iv
 		);
+		if(class_exists(\PacketBatchEncryptor::class, false)){
+			$result->nativeEncryptor = new \PacketBatchEncryptor($encryptionKey, $iv);
+		}
+		return $result;
 	}
 
 	public static function cfb8(string $encryptionKey) : self{
@@ -99,7 +108,15 @@ class EncryptionContext{
 		return $payload;
 	}
 
+	/**
+	 * @internal
+	 */
+	public function getNativeEncryptor() : ?\PacketBatchEncryptor{ return $this->nativeEncryptor; }
+
 	public function encrypt(string $payload) : string{
+		if($this->nativeEncryptor !== null){
+			return $this->nativeEncryptor->encrypt($payload);
+		}
 		return $this->encryptCipher->encryptUpdate($payload . $this->calculateChecksum($this->encryptCounter++, $payload));
 	}
 

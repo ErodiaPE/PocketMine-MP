@@ -32,6 +32,8 @@ use pocketmine\world\SimpleChunkManager;
 use pocketmine\world\utils\SubChunkExplorer;
 use pocketmine\world\World;
 use function array_values;
+use function chunklight_calculate;
+use function function_exists;
 use function pack;
 use function substr;
 use function unpack;
@@ -55,12 +57,27 @@ class LightPopulationTask extends AsyncTask{
 	}
 
 	public function onRun() : void{
+		$blockFactory = RuntimeBlockStateRegistry::getInstance();
+		if(function_exists('chunklight_calculate')){
+			$result = chunklight_calculate(
+				$this->chunk,
+				Chunk::MIN_SUBCHUNK_INDEX,
+				Chunk::MAX_SUBCHUNK_INDEX,
+				$blockFactory->lightFilter,
+				$blockFactory->light,
+				$blockFactory->blocksDirectSkyLight
+			);
+			if($result !== null){ //null means that the chunk has missing or unordered subchunks
+				[$this->resultHeightMap, $this->resultSkyLightArrays, $this->resultBlockLightArrays] = $result;
+				return;
+			}
+		}
+
 		$chunk = FastChunkSerializer::deserializeTerrain($this->chunk);
 
 		$manager = new SimpleChunkManager(World::Y_MIN, World::Y_MAX);
 		$manager->setChunk(0, 0, $chunk);
 
-		$blockFactory = RuntimeBlockStateRegistry::getInstance();
 		foreach([
 			"Block" => new BlockLightUpdate(new SubChunkExplorer($manager), $blockFactory->lightFilter, $blockFactory->light),
 			"Sky" => new SkyLightUpdate(new SubChunkExplorer($manager), $blockFactory->lightFilter, $blockFactory->blocksDirectSkyLight),

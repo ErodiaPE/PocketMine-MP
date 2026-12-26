@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\world\light;
 
+use pocketmine\utils\AssumptionFailedError;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\HeightArray;
 use pocketmine\world\format\LightArray;
@@ -49,6 +50,14 @@ class SkyLightUpdate extends LightUpdate{
 
 	protected function getCurrentLightArray() : LightArray{
 		return $this->subChunkExplorer->currentSubChunk->getBlockSkyLightArray();
+	}
+
+	protected function setCurrentLightArray(LightArray $lightArray) : void{
+		($this->subChunkExplorer->currentSubChunk ?? throw new AssumptionFailedError("A subchunk must be selected"))->setBlockSkyLightArray($lightArray);
+	}
+
+	protected function canUseNativePropagation() : bool{
+		return static::class === self::class;
 	}
 
 	protected function getEffectiveLight(int $x, int $y, int $z) : int{

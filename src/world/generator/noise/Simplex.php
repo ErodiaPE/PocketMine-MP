@@ -24,6 +24,8 @@ declare(strict_types=1);
 namespace pocketmine\world\generator\noise;
 
 use pocketmine\utils\Random;
+use function fastnoise_simplex3d;
+use function function_exists;
 use const M_SQRT3;
 
 /**
@@ -80,6 +82,31 @@ class Simplex extends Noise{
 		//previously this value would be used for offsetW
 		//TODO: this really needs to reset the RNG seed to avoid future RNG contamination
 		$random->nextSignedInt();
+	}
+
+	public function getFastNoise3D(int $xSize, int $ySize, int $zSize, int $xSamplingRate, int $ySamplingRate, int $zSamplingRate, int $x, int $y, int $z) : array{
+		//subclasses may override the noise functions
+		if(static::class !== self::class || !function_exists('fastnoise_simplex3d')){
+			return parent::getFastNoise3D($xSize, $ySize, $zSize, $xSamplingRate, $ySamplingRate, $zSamplingRate, $x, $y, $z);
+		}
+		return fastnoise_simplex3d(
+			$this->perm,
+			$this->offsetX,
+			$this->offsetY,
+			$this->offsetZ,
+			$this->octaves,
+			$this->persistence,
+			$this->expansion,
+			$xSize,
+			$ySize,
+			$zSize,
+			$xSamplingRate,
+			$ySamplingRate,
+			$zSamplingRate,
+			$x,
+			$y,
+			$z
+		);
 	}
 
 	public function getNoise3D($x, $y, $z){

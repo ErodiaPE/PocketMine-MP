@@ -45,6 +45,7 @@ use pocketmine\network\mcpe\cache\ChunkCache;
 use pocketmine\network\mcpe\compression\CompressBatchPromise;
 use pocketmine\network\mcpe\compression\Compressor;
 use pocketmine\network\mcpe\compression\DecompressionException;
+use pocketmine\network\mcpe\compression\ZlibCompressor;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\encryption\DecryptionException;
 use pocketmine\network\mcpe\encryption\EncryptionContext;
@@ -139,6 +140,7 @@ use function is_string;
 use function json_encode;
 use function ord;
 use function random_bytes;
+use function spl_object_id;
 use function str_split;
 use function strcasecmp;
 use function strlen;
@@ -194,6 +196,11 @@ class NetworkSession{
 
 	/** @phpstan-var \SplQueue<array{CompressBatchPromise|string, list<PromiseResolver<true>>, bool}> */
 	private \SplQueue $compressedQueue;
+	/**
+	 * Compressed and encrypted payload which must be sent before anything else is encrypted.
+	 * @phpstan-var array{string, list<PromiseResolver<true>>}|null
+	 */
+	private ?array $encodedPayload = null;
 	private bool $forceAsyncCompression = true;
 	private bool $enableCompression = false; //disabled until handshake completed
 
@@ -701,6 +708,76 @@ class NetworkSession{
 		}
 	}
 
+	/**
+	 * Flushes the send buffers of many sessions using the packetbatch extension. This has the same effect as flushing
+	 * the sessions one by one, but the framing, compression and encryption is done in a single native call.
+	 * @internal
+	 *
+	 * @param self[] $sessions
+	 * @phpstan-param array<int, self> $sessions
+	 */
+	public static function flushSendBuffers(array $sessions) : void{
+		/** @var ZlibCompressor[] $compressors */
+		$compressors = [];
+		$batches = [];
+		$encryptors = [];
+		foreach($sessions as $id => $session){
+			if(!$session->connected || $session->info === null || count($session->sendBuffer) === 0){
+				continue;
+			}
+			$compressor = $session->compressor;
+			$encryptor = $session->cipher?->getNativeEncryptor();
+			if(
+				!$compressor instanceof ZlibCompressor ||
+				!$session->enableCompression ||
+				$session->forceAsyncCompression ||
+				$session->server->isNetworkCompressionAsync() ||
+				!$session->compressedQueue->isEmpty() || //must wait for asynchronously compressed chunks
+				($session->cipher !== null && $encryptor === null)
+			){
+				$session->flushGamePacketQueue();
+				continue;
+			}
+			$compressorId = spl_object_id($compressor);
+			$compressors[$compressorId] = $compressor;
+			$batches[$compressorId][$id] = $session->sendBuffer;
+			$encryptors[$compressorId][$id] = $encryptor;
+		}
+
+		foreach($batches as $compressorId => $compressorBatches){
+			Timings::$playerNetworkSend->startTiming();
+			try{
+				Timings::$playerNetworkSendCompressSessionBuffer->startTiming();
+				try{
+					$payloads = $compressors[$compressorId]->encodeBatches($compressorBatches, $encryptors[$compressorId]);
+				}finally{
+					Timings::$playerNetworkSendCompressSessionBuffer->stopTiming();
+				}
+				//Sending to one session may cause packets to be sent to another one. All the payloads must be registered
+				//first, because the encrypted payloads have to arrive in the order they were encrypted.
+				foreach($payloads as $id => $payload){
+					$session = $sessions[$id];
+					$session->encodedPayload = [$payload, $session->sendBufferAckPromises];
+					$session->sendBuffer = [];
+					$session->sendBufferAckPromises = [];
+				}
+				foreach($payloads as $id => $_){
+					$sessions[$id]->sendEncodedPayload();
+				}
+			}finally{
+				Timings::$playerNetworkSend->stopTiming();
+			}
+		}
+	}
+
+	private function sendEncodedPayload() : void{
+		if($this->encodedPayload !== null){
+			[$payload, $ackPromises] = $this->encodedPayload;
+			$this->encodedPayload = null;
+			$this->sendToTransport($payload, true, $ackPromises);
+		}
+	}
+
 	public function getBroadcaster() : PacketBroadcaster{ return $this->broadcaster; }
 
 	public function getEntityEventBroadcaster() : EntityEventBroadcaster{ return $this->entityEventBroadcaster; }
@@ -775,12 +852,20 @@ class NetworkSession{
 	 * @phpstan-param list<PromiseResolver<true>> $ackPromises
 	 */
 	private function sendEncoded(string $payload, bool $immediate, array $ackPromises) : void{
+		$this->sendEncodedPayload();
 		if($this->cipher !== null){
 			Timings::$playerNetworkSendEncrypt->startTiming();
 			$payload = $this->cipher->encrypt($payload);
 			Timings::$playerNetworkSendEncrypt->stopTiming();
 		}
+		$this->sendToTransport($payload, $immediate, $ackPromises);
+	}
 
+	/**
+	 * @param PromiseResolver[] $ackPromises
+	 * @phpstan-param list<PromiseResolver<true>> $ackPromises
+	 */
+	private function sendToTransport(string $payload, bool $immediate, array $ackPromises) : void{
 		if(count($ackPromises) > 0){
 			$ackReceiptId = $this->nextAckReceiptId++;
 			$this->ackPromisesByReceiptId[$ackReceiptId] = $ackPromises;
@@ -1440,7 +1525,10 @@ class NetworkSession{
 		));
 	}
 
-	public function tick() : void{
+	/**
+	 * @param bool $flushSendBuffer false if the caller will use {@link self::flushSendBuffers()} afterwards
+	 */
+	public function tick(bool $flushSendBuffer = true) : void{
 		if(!$this->isConnected()){
 			$this->dispose();
 			return;
@@ -1472,6 +1560,8 @@ class NetworkSession{
 			Timings::$playerNetworkSendInventorySync->stopTiming();
 		}
 
-		$this->flushGamePacketQueue();
+		if($flushSendBuffer){
+			$this->flushGamePacketQueue();
+		}
 	}
 }

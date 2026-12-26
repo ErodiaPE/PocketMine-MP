@@ -1444,6 +1444,11 @@ class Server{
 
 	/**
 	 * @internal
+	 */
+	public function isNetworkCompressionAsync() : bool{ return $this->networkCompressionAsync; }
+
+	/**
+	 * @internal
 	 * Promises to compress the given batch buffer using the selected compressor, optionally on a separate thread.
 	 *
 	 * If the buffer is smaller than the batch-threshold (usually 256), the buffer will be compressed at level 0 if supported
