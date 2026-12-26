@@ -47,6 +47,8 @@ final class BlockStateUpgrader{
 
 	private int $outputVersion = 0;
 
+	private int $revision = 0;
+
 	/**
 	 * @param BlockStateUpgradeSchema[] $upgradeSchemas
 	 * @phpstan-param array<int, BlockStateUpgradeSchema> $upgradeSchemas
@@ -56,6 +58,12 @@ final class BlockStateUpgrader{
 			$this->addSchema($schema);
 		}
 	}
+
+	/**
+	 * Returns a number which changes whenever a schema is added. Used to invalidate caches of upgraded states.
+	 * @internal
+	 */
+	public function getRevision() : int{ return $this->revision; }
 
 	public function addSchema(BlockStateUpgradeSchema $schema) : void{
 		$schemaId = $schema->getSchemaId();
@@ -71,6 +79,7 @@ final class BlockStateUpgrader{
 		ksort($this->upgradeSchemas[$versionId], SORT_NUMERIC);
 
 		$this->outputVersion = max($this->outputVersion, $schema->getVersionId());
+		++$this->revision;
 	}
 
 	public function upgrade(BlockStateData $blockStateData) : BlockStateData{

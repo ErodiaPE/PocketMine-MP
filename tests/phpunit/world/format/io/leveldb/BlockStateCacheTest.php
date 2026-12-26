@@ -39,6 +39,7 @@ use pocketmine\world\format\io\exception\CorruptedChunkException;
 use pocketmine\world\format\io\GlobalBlockStateHandlers;
 use pocketmine\world\WorldCreationOptions;
 use Symfony\Component\Filesystem\Path;
+use function array_map;
 use function bin2hex;
 use function chr;
 use function is_dir;
@@ -120,6 +121,28 @@ final class BlockStateCacheTest extends TestCase{
 			$decoder->map($name, $original);
 		}
 		self::assertSame($stone, $this->readBlock());
+	}
+
+	public function testWarmCacheIsInvalidatedByNewSchemas() : void{
+		$this->saveStone();
+		$stone = $this->readBlock();
+		self::assertSame($stone, $this->readBlock());
+		$cache = new \ReflectionProperty(LevelDB::class, "blockStateReadCache");
+		/** @var array<string, list<array{string, int}>> $entries */
+		$entries = $cache->getValue($this->provider);
+		$dirt = VanillaBlocks::DIRT()->getStateId();
+		$cache->setValue($this->provider, array_map(fn(array $list) => array_map(fn(array $entry) => [$entry[0], $dirt], $list), $entries));
+		self::assertSame(VanillaBlocks::DIRT()->getStateId(), $this->readBlock(), "The cache should be used");
+
+		$upgrader = GlobalBlockStateHandlers::getUpgrader()->getBlockStateUpgrader();
+		$revision = new \ReflectionProperty($upgrader, "revision");
+		$before = $upgrader->getRevision();
+		$revision->setValue($upgrader, $before + 1); //adding a real schema would affect the other tests
+		try{
+			self::assertSame($stone, $this->readBlock());
+		}finally{
+			$revision->setValue($upgrader, $before);
+		}
 	}
 
 	public function testMatchingPrefixesAndTruncatedRoots() : void{

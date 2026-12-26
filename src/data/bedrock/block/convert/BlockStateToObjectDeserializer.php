@@ -50,6 +50,14 @@ final class BlockStateToObjectDeserializer implements BlockStateDeserializer{
 	 */
 	private array $simpleCache = [];
 
+	private int $revision = 0;
+
+	/**
+	 * Returns a number which changes whenever a mapping is changed. Used to invalidate caches of deserialized states.
+	 * @internal
+	 */
+	public function getRevision() : int{ return $this->revision; }
+
 	public function deserialize(BlockStateData $stateData) : int{
 		if(count($stateData->getStates()) === 0){
 			//if a block has zero properties, we can keep a map of string ID -> internal blockstate ID
@@ -74,6 +82,7 @@ final class BlockStateToObjectDeserializer implements BlockStateDeserializer{
 	public function map(string $id, \Closure $c) : void{
 		$this->deserializeFuncs[$id] = $c;
 		$this->simpleCache = [];
+		++$this->revision;
 	}
 
 	/**

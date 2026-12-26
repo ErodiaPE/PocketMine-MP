@@ -26,6 +26,7 @@ namespace pocketmine\world\format\io\leveldb;
 use pocketmine\block\Block;
 use pocketmine\data\bedrock\BiomeIds;
 use pocketmine\data\bedrock\block\BlockStateDeserializeException;
+use pocketmine\data\bedrock\block\convert\BlockStateToObjectDeserializer;
 use pocketmine\data\bedrock\block\convert\UnsupportedBlockStateException;
 use pocketmine\data\bedrock\WorldDataVersions;
 use pocketmine\nbt\LittleEndianNbtSerializer;
@@ -103,9 +104,14 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	private const BLOCK_STATE_WRITE_MAX_BYTES = 4096;
 	private const BLOCK_STATE_WRITE_MAX_ENTRIES = 4096;
 
-	/** @var array<string, list<array{string, CompoundTag}>> */
+	/**
+	 * Internal state IDs of recently read blockstates, along with their complete NBT.
+	 * @var array<string, list<array{string, int}>>
+	 */
 	private array $blockStateReadCache = [];
 	private int $blockStateReadCacheSize = 0;
+	private int $blockStateReadCacheDeserializerRevision = -1;
+	private int $blockStateReadCacheUpgraderRevision = -1;
 	/** @var array<int, string> */
 	private array $blockStateWriteCache = [];
 	private ?LittleEndianNbtSerializer $nbtSerializer = null;
@@ -238,6 +244,20 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 			$paletteSize = $stream->getLInt();
 		}
 
+		if(!$this->blockStateDeserializer instanceof BlockStateToObjectDeserializer){
+			$cacheBlockStates = false; //no way to know if its mappings have changed
+		}elseif($cacheBlockStates){
+			//Plugins can replace mappings and add upgrade schemas after a chunk has been loaded.
+			$deserializerRevision = $this->blockStateDeserializer->getRevision();
+			$upgraderRevision = $this->blockDataUpgrader->getBlockStateUpgrader()->getRevision();
+			if($deserializerRevision !== $this->blockStateReadCacheDeserializerRevision || $upgraderRevision !== $this->blockStateReadCacheUpgraderRevision){
+				$this->blockStateReadCache = [];
+				$this->blockStateReadCacheSize = 0;
+				$this->blockStateReadCacheDeserializerRevision = $deserializerRevision;
+				$this->blockStateReadCacheUpgraderRevision = $upgraderRevision;
+			}
+		}
+
 		$blockDecodeErrors = [];
 		$buffer = $stream->getBuffer();
 		$bufferSize = strlen($buffer);
@@ -246,7 +266,6 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 			$start = $stream->getOffset();
 			$prefix = null;
 			$minCachedLength = self::BLOCK_STATE_READ_PREFIX_BYTES;
-			$blockStateNbt = null;
 			if($cacheBlockStates){
 				$remaining = $bufferSize - $start;
 				if($remaining >= self::BLOCK_STATE_READ_STANDARD_HEADER_LEN + 2 &&
@@ -263,29 +282,25 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 				}
 				if($prefix !== null){
 					// A prefix only selects candidates. Match the complete root before skipping any bytes.
-					foreach($this->blockStateReadCache[$prefix] ?? [] as [$bytes, $tag]){
+					foreach($this->blockStateReadCache[$prefix] ?? [] as [$bytes, $stateId]){
 						$length = strlen($bytes);
 						if($remaining >= $length && substr_compare($buffer, $bytes, $start, $length) === 0){
-							// Plugins can replace mappings and add upgrade schemas after a chunk has been loaded.
-							$blockStateNbt = $tag;
-							$prefix = null;
+							$palette[] = $stateId;
 							$stream->setOffset($start + $length);
-							break;
+							continue 2;
 						}
 					}
 				}
 			}
-			if($blockStateNbt === null){
-				try{
-					$offset = $start;
-					$blockStateNbt = (function_exists('nbt_read') ?
-						nbt_read($buffer, NBT_FORMAT_LITTLE_ENDIAN, $offset) :
-						($this->nbtSerializer ??= new LittleEndianNbtSerializer())->read($buffer, $offset)
-					)->mustGetCompoundTag();
-					$stream->setOffset($offset);
-				}catch(NbtDataException $e){
-					throw new CorruptedChunkException("Invalid blockstate NBT at offset $i in paletted storage: " . $e->getMessage(), 0, $e);
-				}
+			try{
+				$offset = $start;
+				$blockStateNbt = (function_exists('nbt_read') ?
+					nbt_read($buffer, NBT_FORMAT_LITTLE_ENDIAN, $offset) :
+					($this->nbtSerializer ??= new LittleEndianNbtSerializer())->read($buffer, $offset)
+				)->mustGetCompoundTag();
+				$stream->setOffset($offset);
+			}catch(NbtDataException $e){
+				throw new CorruptedChunkException("Invalid blockstate NBT at offset $i in paletted storage: " . $e->getMessage(), 0, $e);
 			}
 
 			//TODO: remember data for unknown states so we can implement them later
@@ -299,13 +314,13 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 				continue;
 			}
 			try{
-				$palette[] = $this->blockStateDeserializer->deserialize($blockStateData);
+				$palette[] = $stateId = $this->blockStateDeserializer->deserialize($blockStateData);
 				$length = $stream->getOffset() - $start;
 				if($prefix !== null && $length >= $minCachedLength &&
 					$length <= self::BLOCK_STATE_READ_MAX_BYTES &&
 					$this->blockStateReadCacheSize < self::BLOCK_STATE_READ_MAX_ENTRIES &&
 					count($this->blockStateReadCache[$prefix] ?? []) < self::BLOCK_STATE_READ_MAX_PER_PREFIX){
-					$this->blockStateReadCache[$prefix][] = [substr($buffer, $start, $length), $blockStateNbt];
+					$this->blockStateReadCache[$prefix][] = [substr($buffer, $start, $length), $stateId];
 					++$this->blockStateReadCacheSize;
 				}
 			}catch(UnsupportedBlockStateException $e){
