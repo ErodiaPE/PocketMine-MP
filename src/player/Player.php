@@ -1371,6 +1371,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$maxChunkZ = ((int) floor($maxZ + 2)) >> Chunk::COORD_BIT_SIZE;
 
 		$world = $this->getWorld();
+		$nearby = [];
 		for($x = $minChunkX; $x <= $maxChunkX; ++$x){
 			for($z = $minChunkZ; $z <= $maxChunkZ; ++$z){
 				foreach($world->getChunkEntities($x, $z) as $entity){
@@ -1387,20 +1388,25 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 					}
 					$entBB = $entity->boundingBox;
 					if(
-						$entBB->maxX > $minX && $entBB->minX < $maxX &&
-						$entBB->maxY > $minY && $entBB->minY < $maxY &&
-						$entBB->maxZ > $minZ && $entBB->minZ < $maxZ
+						$entBB->maxX - $minX > 0.00001 && $maxX - $entBB->minX > 0.00001 &&
+						$entBB->maxY - $minY > 0.00001 && $maxY - $entBB->minY > 0.00001 &&
+						$entBB->maxZ - $minZ > 0.00001 && $maxZ - $entBB->minZ > 0.00001
 					){
-						$entity->scheduleUpdate();
-
-						if(!$entity->isAlive() || $entity->isFlaggedForDespawn()){
-							continue;
-						}
-
-						$entity->onCollideWithPlayer($this);
+						$nearby[] = $entity;
 					}
 				}
 			}
+		}
+
+		// Invoke callbacks after collecting entities so movement across chunk boundaries cannot trigger twice in one tick.
+		foreach($nearby as $entity){
+			$entity->scheduleUpdate();
+
+			if(!$entity->isAlive() || $entity->isFlaggedForDespawn()){
+				continue;
+			}
+
+			$entity->onCollideWithPlayer($this);
 		}
 	}
 

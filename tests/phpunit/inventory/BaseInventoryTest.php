@@ -123,5 +123,8 @@ class BaseInventoryTest extends TestCase{
 
 		$armor->setHelmet(VanillaItems::TURTLE_HELMET());
 		self::assertTrue($armor->hasTickableWornItems());
+
+		$customArmor = new class($holder) extends ArmorInventory{};
+		self::assertTrue($customArmor->hasTickableWornItems());
 	}
 }

@@ -421,6 +421,7 @@ class NetworkSession{
 			if(
 				function_exists('packetbatch_decode') &&
 				$this->compressor instanceof ZlibCompressor &&
+				$this->compressor->getMaxDecompressionSize() > 0 &&
 				($this->cipher === null || $this->cipher->getNativeDecryptor() !== null)
 			){
 				try{

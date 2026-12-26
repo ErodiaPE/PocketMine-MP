@@ -70,14 +70,12 @@ use function nbt_read_multiple;
 use function nbt_write;
 use function nbt_write_multiple;
 use function ord;
-use function phpversion;
 use function str_repeat;
 use function strlen;
 use function substr;
 use function substr_compare;
 use function trim;
 use function unpack;
-use function version_compare;
 use const LEVELDB_ZLIB_RAW_COMPRESSION;
 use const NBT_FORMAT_LITTLE_ENDIAN;
 
@@ -151,8 +149,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 			//we can't tell the difference between errors caused by bad permissions and actual corruption :(
 			throw new CorruptedWorldException(trim($e->getMessage()), 0, $e);
 		}
-		$leveldbVersion = phpversion('leveldb');
-		$this->supportsAsyncWrite = $leveldbVersion !== false && version_compare($leveldbVersion, '0.4.0', '>=');
+		$this->supportsAsyncWrite = defined('LEVELDB_HAS_ASYNC_WRITE');
 	}
 
 	protected function loadLevelData() : WorldData{
@@ -914,8 +911,15 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 
 		unset($this->savedEmptyTags[$index]);
 		if($this->supportsAsyncWrite){
-			// @phpstan-ignore method.notFound
-			$this->db->writeAsync($write, [], true);
+			try{
+				// @phpstan-ignore method.notFound
+				$this->db->writeAsync($write, [], true);
+			}catch(\LevelDBException $e){
+				if($this->savedEmptyTags !== null){
+					$this->savedEmptyTags = [];
+				}
+				throw $e;
+			}
 		}else{
 			$this->db->write($write);
 		}
@@ -957,12 +961,29 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 
 	}
 
-	public function close() : void{
+	/**
+	 * @internal
+	 */
+	public function flushAsyncWrites() : void{
 		if($this->supportsAsyncWrite){
-			// @phpstan-ignore method.notFound
-			$this->db->flushAsync();
+			try{
+				// @phpstan-ignore method.notFound
+				$this->db->flushAsync();
+			}catch(\LevelDBException $e){
+				if($this->savedEmptyTags !== null){
+					$this->savedEmptyTags = [];
+				}
+				throw $e;
+			}
 		}
-		unset($this->db);
+	}
+
+	public function close() : void{
+		try{
+			$this->flushAsyncWrites();
+		}finally{
+			unset($this->db);
+		}
 	}
 
 	public function getAllChunks(bool $skipCorrupted = false, ?\Logger $logger = null) : \Generator{

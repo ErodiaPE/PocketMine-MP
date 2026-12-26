@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\network\mcpe\convert;
 
 use pmmp\encoding\ByteBufferReader;
+use pmmp\encoding\LE;
 use pocketmine\block\tile\Container;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\crafting\ExactRecipeIngredient;
@@ -382,8 +383,12 @@ class TypeConverter{
 	}
 
 	public function deserializeItemStackExtraData(string $extraData, int $id) : ItemStackExtraData{
-		if($id !== $this->shieldRuntimeId && $extraData === "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"){
+		$isShield = $id === $this->shieldRuntimeId;
+		if(!$isShield && $extraData === "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"){
 			return new ItemStackExtraData(null, [], []);
+		}
+		if($isShield && $extraData === "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"){
+			return new ItemStackExtraDataShield(null, [], [], 0);
 		}
 		if(function_exists('nbt_read') && strlen($extraData) >= 11 && $extraData[0] === "\xff" && $extraData[1] === "\xff" && $extraData[2] === "\x01"){
 			$offset = 3;
@@ -392,12 +397,26 @@ class TypeConverter{
 			}catch(NbtDataException $e){
 				throw PacketDecodeException::wrap($e, "Failed decoding NBT root");
 			}
-			if($id !== $this->shieldRuntimeId && strlen($extraData) - $offset === 8 && substr($extraData, $offset, 8) === "\x00\x00\x00\x00\x00\x00\x00\x00"){
+			$remaining = strlen($extraData) - $offset;
+			if(!$isShield && $remaining === 8 && substr($extraData, $offset, 8) === "\x00\x00\x00\x00\x00\x00\x00\x00"){
 				return new ItemStackExtraData($compound, [], []);
 			}
+			$tail = new ByteBufferReader($extraData);
+			$tail->setOffset($offset);
+			$canPlaceOn = [];
+			for($i = 0, $canPlaceOnCount = LE::readUnsignedInt($tail); $i < $canPlaceOnCount; ++$i){
+				$canPlaceOn[] = $tail->readByteArray(LE::readUnsignedShort($tail));
+			}
+			$canDestroy = [];
+			for($i = 0, $canDestroyCount = LE::readUnsignedInt($tail); $i < $canDestroyCount; ++$i){
+				$canDestroy[] = $tail->readByteArray(LE::readUnsignedShort($tail));
+			}
+			return $isShield ?
+				new ItemStackExtraDataShield($compound, $canPlaceOn, $canDestroy, LE::readSignedLong($tail)) :
+				new ItemStackExtraData($compound, $canPlaceOn, $canDestroy);
 		}
 		$extraDataDeserializer = new ByteBufferReader($extraData);
-		return $id === $this->shieldRuntimeId ?
+		return $isShield ?
 			ItemStackExtraDataShield::read($extraDataDeserializer) :
 			ItemStackExtraData::read($extraDataDeserializer);
 	}

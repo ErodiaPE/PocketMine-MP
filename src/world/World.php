@@ -71,6 +71,7 @@ use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\NetworkBroadcastUtils;
+use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\BlockActorDataPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\SetTimePacket;
@@ -92,6 +93,7 @@ use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\ChunkData;
 use pocketmine\world\format\io\exception\CorruptedChunkException;
 use pocketmine\world\format\io\GlobalBlockStateHandlers;
+use pocketmine\world\format\io\leveldb\LevelDB;
 use pocketmine\world\format\io\WritableWorldProvider;
 use pocketmine\world\format\LightArray;
 use pocketmine\world\format\SubChunk;
@@ -937,7 +939,18 @@ class World implements ChunkManager{
 		if(count($targets) === 0){
 			return;
 		}
-		NetworkBroadcastUtils::broadcastPackets($targets, [SetTimePacket::create($this->time)]);
+		$standardTargets = [];
+		foreach($targets as $player){
+			$session = $player->getNetworkSession();
+			if($session::class !== NetworkSession::class){
+				$session->syncWorldTime($this->time);
+			}else{
+				$standardTargets[] = $player;
+			}
+		}
+		if(count($standardTargets) > 0){
+			NetworkBroadcastUtils::broadcastPackets($standardTargets, [SetTimePacket::create($this->time)]);
+		}
 	}
 
 	public function isDoingTick() : bool{
@@ -1424,28 +1437,21 @@ class World implements ChunkManager{
 			if($subChunk->isEmptyFast()){
 				continue;
 			}
-			$layers = $subChunk->getBlockLayers();
-			if(count($layers) === 0){
-				if(!isset($randomTickBlocks[$subChunk->getEmptyBlockId()])){
+			$layer0 = $subChunk->getBlockLayers()[0];
+			if($layer0->getBitsPerBlock() === 0){
+				if(!isset($randomTickBlocks[$layer0->get(0, 0, 0)])){
 					continue;
 				}
 			}else{
-				$layer0 = $layers[0];
-				if($layer0->getBitsPerBlock() === 0){
-					if(!isset($randomTickBlocks[$layer0->get(0, 0, 0)])){
-						continue;
+				$hasTickable = false;
+				foreach($layer0->getPalette() as $paletteState){
+					if(isset($randomTickBlocks[$paletteState])){
+						$hasTickable = true;
+						break;
 					}
-				}else{
-					$hasTickable = false;
-					foreach($layer0->getPalette() as $paletteState){
-						if(isset($randomTickBlocks[$paletteState])){
-							$hasTickable = true;
-							break;
-						}
-					}
-					if(!$hasTickable){
-						continue;
-					}
+				}
+				if(!$hasTickable){
+					continue;
 				}
 			}
 			$k = 0;
@@ -1521,9 +1527,16 @@ class World implements ChunkManager{
 	public function saveChunks() : void{
 		$this->timings->syncChunkSave->startTiming();
 		try{
+			$savedChunks = [];
 			foreach($this->chunks as $chunkHash => $chunk){
 				self::getXZ($chunkHash, $chunkX, $chunkZ);
 				$this->writeChunk($chunkX, $chunkZ, $chunk);
+				$savedChunks[] = $chunk;
+			}
+			if($this->provider instanceof LevelDB){
+				$this->provider->flushAsyncWrites();
+			}
+			foreach($savedChunks as $chunk){
 				$chunk->clearTerrainDirtyFlags();
 			}
 		}finally{

@@ -86,6 +86,9 @@ class ArmorInventory extends SimpleInventory{
 	 * Checks if any equipped armor piece overrides Item::onTickWorn() without cloning inventory contents.
 	 */
 	public function hasTickableWornItems() : bool{
+		if($this::class !== self::class){
+			return true;
+		}
 		/** @var array<class-string<Item>, bool> $overridesOnTickWorn */
 		static $overridesOnTickWorn = [];
 		foreach($this->slots as $item){
