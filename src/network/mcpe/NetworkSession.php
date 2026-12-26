@@ -1568,10 +1568,15 @@ class NetworkSession{
 		));
 	}
 
+	public function tick() : void{
+		$this->tickSession(true);
+	}
+
 	/**
+	 * @internal
 	 * @param bool $flushSendBuffer false if the caller will use {@link self::flushSendBuffers()} afterwards
 	 */
-	public function tick(bool $flushSendBuffer = true) : void{
+	public function tickSession(bool $flushSendBuffer) : void{
 		if(!$this->isConnected()){
 			$this->dispose();
 			return;

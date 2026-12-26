@@ -94,16 +94,22 @@ class NetworkSessionManager{
 	 */
 	public function tick() : void{
 		$flushTogether = function_exists('packetbatch_encode');
+		$deferred = [];
 		try{
 			foreach($this->sessions as $k => $session){
-				$session->tick(!$flushTogether);
+				if($flushTogether && $session::class === NetworkSession::class){
+					$deferred[$k] = $session;
+					$session->tickSession(false);
+				}else{
+					$session->tick();
+				}
 				if(!$session->isConnected()){
 					unset($this->sessions[$k]);
 				}
 			}
 		}finally{
-			if($flushTogether){
-				NetworkSession::flushSendBuffers($this->sessions);
+			if($deferred !== []){
+				NetworkSession::flushSendBuffers($deferred);
 			}
 		}
 	}
