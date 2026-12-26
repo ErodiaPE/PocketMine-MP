@@ -4,11 +4,6 @@ on:
   schedule:
     - cron: "0 */6 * * *"
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: "Open/update PR without auto-merging"
-        type: boolean
-        default: false
 
 concurrency:
   group: upstream-sync-${{ github.repository }}
@@ -22,9 +17,9 @@ permissions:
 
 env:
   UPSTREAM_REPO: "axolotl-pm/PocketMine-MP"
-  UPSTREAM_BRANCH: "stable"
+  UPSTREAM_BRANCH: "minor-next"
   TARGET_BRANCH: "main"
-  SYNC_BRANCH: "sync/upstream-stable"
+  SYNC_BRANCH: "sync/upstream-minor-next"
   REVIEWER: "Zwuiix-cmd"
 
 jobs:
@@ -177,7 +172,7 @@ jobs:
           AI_REPORT=$(cat /tmp/ai-report.md 2>/dev/null || true)
 
           cat > /tmp/pr-body.md <<'BODY_END'
-          ## Synchronisation automatique depuis `axolotl-pm/PocketMine-MP` (`stable`)
+          ## Synchronisation automatique depuis `axolotl-pm/PocketMine-MP` (`minor-next`)
 
           ### Commits upstream inclus
           ```
@@ -206,26 +201,18 @@ jobs:
             gh pr edit "${PR_NUM}" --body-file /tmp/pr-body.md --add-label "upstream-sync"
           fi
 
-          CAN_AUTO_MERGE="false"
-          if [ "${{ inputs.dry_run }}" != "true" ] && \
-             [ "${{ steps.merge.outputs.had_conflicts }}" = "false" ] && \
+          if [ "${{ steps.merge.outputs.ai_touched }}" = "true" ] || [ "${{ steps.verify.outputs.ai_fixed_tests }}" = "true" ]; then
+            gh pr edit "${PR_NUM}" --add-label "ai-assisted" --add-label "needs-human-review"
+          else
+            gh pr edit "${PR_NUM}" --add-label "needs-human-review"
+          fi
+          gh pr edit "${PR_NUM}" --add-reviewer "${REVIEWER}" || true
+
+          if [ "${{ steps.merge.outputs.had_conflicts }}" = "false" ] && \
              [ "${{ steps.merge.outputs.ai_touched }}" = "false" ] && \
              [ "${{ steps.verify.outputs.ai_fixed_tests }}" = "false" ] && \
              [ "${{ steps.verify.outputs.tests_passed }}" = "true" ]; then
-            CAN_AUTO_MERGE="true"
-          fi
-
-          if [ "${CAN_AUTO_MERGE}" = "true" ]; then
-            gh pr comment "${PR_NUM}" --body "✅ Merge propre sans conflit et suite de tests verte (PHPStan + PHPUnit + Translations). Fusion automatique dans \`${TARGET_BRANCH}\`."
-            gh pr merge "${PR_NUM}" --merge --delete-branch
-            # Ensure main CI runs even when GITHUB_TOKEN performed the merge
-            gh workflow run main.yml --ref "${TARGET_BRANCH}" || true
+            gh pr comment "${PR_NUM}" --body "✅ @${REVIEWER} — Merge propre depuis \`${UPSTREAM_BRANCH}\` et suite de tests verte (PHPStan + PHPUnit + Translations). Review humaine requise avant fusion dans \`${TARGET_BRANCH}\`."
           else
-            if [ "${{ steps.merge.outputs.ai_touched }}" = "true" ] || [ "${{ steps.verify.outputs.ai_fixed_tests }}" = "true" ]; then
-              gh pr edit "${PR_NUM}" --add-label "ai-assisted" --add-label "needs-human-review"
-            else
-              gh pr edit "${PR_NUM}" --add-label "needs-human-review"
-            fi
-            gh pr edit "${PR_NUM}" --add-reviewer "${REVIEWER}" || true
-            gh pr comment "${PR_NUM}" --body "👀 @${REVIEWER} — Review humaine requise (mode semi-auto sécurisé : conflits, modifications IA ou échec de tests). Ne sera pas mergé automatiquement."
+            gh pr comment "${PR_NUM}" --body "👀 @${REVIEWER} — Review humaine requise (conflits, modifications IA ou échec de tests). Ne sera pas mergé automatiquement."
           fi
