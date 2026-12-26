@@ -266,6 +266,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	protected int $spawnThreshold;
 	protected int $spawnChunkLoadCount = 0;
 	protected int $chunksPerTick;
+	private int $burstChunksPerTick = 0;
 	protected ChunkSelector $chunkSelector;
 	protected ChunkLoader $chunkLoader;
 	protected ChunkTicker $chunkTicker;
@@ -342,6 +343,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		}
 		$this->perm = new PermissibleBase($rootPermissions);
 		$this->chunksPerTick = $this->server->getConfigGroup()->getPropertyInt(YmlServerProperties::CHUNK_SENDING_PER_TICK, 4);
+		$this->burstChunksPerTick = $this->server->getConfigGroup()->getPropertyInt(YmlServerProperties::CHUNK_SENDING_BURST_PER_TICK, 0);
 		$this->spawnThreshold = (int) (($this->server->getConfigGroup()->getPropertyInt(YmlServerProperties::CHUNK_SENDING_SPAWN_RADIUS, 4) ** 2) * M_PI);
 		$this->chunkSelector = new ChunkSelector();
 
@@ -872,7 +874,11 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$count = 0;
 		$world = $this->getWorld();
 
-		$limit = $this->chunksPerTick - count($this->activeChunkGenerationRequests);
+		$limit = $this->chunksPerTick;
+		if($limit > 0 && $this->burstChunksPerTick > $limit && $this->server->getTickUsage() < 60 && $this->server->getTickUsageAverage() < 60){
+			$limit = $this->burstChunksPerTick;
+		}
+		$limit -= count($this->activeChunkGenerationRequests);
 		foreach($this->loadQueue as $index => $distance){
 			if($count >= $limit){
 				break;

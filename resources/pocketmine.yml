@@ -202,6 +202,9 @@ chunk-sending:
   #To change server normal render distance, change view-distance in server.properties.
   #Amount of chunks sent to players per tick
   per-tick: 4
+  #Optional per-player limit when the last and average tick usage are both below 60%.
+  #Values at or below per-tick disable bursts. Higher values can increase peak server load.
+  burst-per-tick: 0
   #Radius of chunks that need to be sent before spawning the player
   spawn-radius: 4
 
