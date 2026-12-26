@@ -28,6 +28,7 @@ use pocketmine\event\server\DataPacketSendEvent;
 use pocketmine\network\mcpe\protocol\serializer\PacketBatch;
 use pocketmine\Server;
 use pocketmine\timings\Timings;
+use function array_key_first;
 use function count;
 use function log;
 use function spl_object_id;
@@ -50,15 +51,24 @@ final class StandardPacketBroadcaster implements PacketBroadcaster{
 			$packets = $ev->getPackets();
 		}
 
-		$compressors = [];
-
-		$targetsByCompressor = [];
+		// Most broadcasts use one compressor. Reuse the recipient array in that case.
+		$commonCompressor = null;
 		foreach($recipients as $recipient){
-			//TODO: different compressors might be compatible, it might not be necessary to split them up by object
 			$compressor = $recipient->getCompressor();
-			$compressors[spl_object_id($compressor)] = $compressor;
+			$commonCompressor ??= $compressor;
+			if($compressor !== $commonCompressor){
+				$commonCompressor = null;
+				break;
+			}
+		}
 
-			$targetsByCompressor[spl_object_id($compressor)][] = $recipient;
+		if($commonCompressor !== null){
+			$targetsByCompressor = [$recipients];
+		}else{
+			$targetsByCompressor = [];
+			foreach($recipients as $recipient){
+				$targetsByCompressor[spl_object_id($recipient->getCompressor())][] = $recipient;
+			}
 		}
 
 		$totalLength = 0;
@@ -72,9 +82,8 @@ final class StandardPacketBroadcaster implements PacketBroadcaster{
 			$packetBuffers[] = $buffer;
 		}
 
-		foreach($targetsByCompressor as $compressorId => $compressorTargets){
-			$compressor = $compressors[$compressorId];
-
+		foreach($targetsByCompressor as $compressorTargets){
+			$compressor = $compressorTargets[array_key_first($compressorTargets)]->getCompressor();
 			$threshold = $compressor->getCompressionThreshold();
 			if(count($compressorTargets) > 1 && $threshold !== null && $totalLength >= $threshold){
 				//do not prepare shared batch unless we're sure it will be compressed
@@ -85,6 +94,11 @@ final class StandardPacketBroadcaster implements PacketBroadcaster{
 				$batch = $this->server->prepareBatch($batchBuffer, $compressor, timings: Timings::$playerNetworkSendCompressBroadcast);
 				foreach($compressorTargets as $target){
 					$target->queueCompressed($batch);
+				}
+			}elseif(count($packetBuffers) === 1){
+				$buffer = $packetBuffers[0];
+				foreach($compressorTargets as $target){
+					$target->addToSendBuffer($buffer);
 				}
 			}else{
 				foreach($compressorTargets as $target){
