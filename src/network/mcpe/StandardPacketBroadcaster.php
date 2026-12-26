@@ -30,7 +30,9 @@ use pocketmine\Server;
 use pocketmine\timings\Timings;
 use function array_key_first;
 use function count;
+use function function_exists;
 use function log;
+use function packetbatch_broadcast;
 use function spl_object_id;
 use function strlen;
 
@@ -99,6 +101,8 @@ final class StandardPacketBroadcaster implements PacketBroadcaster{
 				foreach($compressorTargets as $target){
 					$target->queueCompressed($batch);
 				}
+			}elseif(count($compressorTargets) > 1 && function_exists('packetbatch_broadcast') && packetbatch_broadcast($compressorTargets, $packetBuffers)){
+				continue;
 			}elseif(count($packetBuffers) === 1){
 				$buffer = $packetBuffers[0];
 				foreach($compressorTargets as $target){

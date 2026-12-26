@@ -25,10 +25,13 @@ namespace pocketmine\network\mcpe;
 
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
+use pmmp\encoding\ByteBufferWriter;
 use pocketmine\lang\Language;
 use pocketmine\network\mcpe\compression\CompressBatchPromise;
 use pocketmine\network\mcpe\compression\ZlibCompressor;
 use pocketmine\network\mcpe\encryption\EncryptionContext;
+use pocketmine\network\mcpe\protocol\serializer\PacketBatch;
+use pocketmine\network\mcpe\protocol\SetTimePacket;
 use pocketmine\player\PlayerInfo;
 use pocketmine\promise\PromiseResolver;
 use pocketmine\Server;
@@ -43,6 +46,27 @@ use function substr;
 
 #[RequiresPhpExtension('packetbatch')]
 final class NativePacketBatchTest extends TestCase{
+
+	public function testBroadcastPreservesPendingPackets() : void{
+		Timings::init();
+		$compressor = new ZlibCompressor(6, 256, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE);
+		$firstSent = $secondSent = [];
+		$first = self::session($compressor, null, $firstSent);
+		$second = self::session($compressor, null, $secondSent);
+		$first->addToSendBuffer("a");
+		$packet = SetTimePacket::create(42);
+		$writer = new ByteBufferWriter();
+		$packet->encode($writer);
+		$data = $writer->getData();
+		$server = (new \ReflectionClass(Server::class))->newInstanceWithoutConstructor();
+		(new StandardPacketBroadcaster($server))->broadcastPackets([$first, $second], [$packet, $packet]);
+		NetworkSession::flushSendBuffers([$first, $second]);
+		$writer->clear();
+		PacketBatch::encodeRaw($writer, [$data, $data]);
+		$framed = $writer->getData();
+		self::assertSame(["\xff\x01a" . $framed], $firstSent);
+		self::assertSame(["\xff" . $framed], $secondSent);
+	}
 
 	private static function phpEncryption(string $key) : EncryptionContext{
 		return new EncryptionContext($key, "AES-256-CTR", substr($key, 0, 12) . "\x00\x00\x00\x02");
