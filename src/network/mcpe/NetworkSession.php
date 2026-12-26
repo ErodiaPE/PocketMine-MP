@@ -708,6 +708,15 @@ class NetworkSession{
 		}
 	}
 
+	private function canUseNativeBatchFlush() : bool{
+		return $this->compressor instanceof ZlibCompressor &&
+			$this->enableCompression &&
+			!$this->forceAsyncCompression &&
+			!$this->server->isNetworkCompressionAsync() &&
+			$this->compressedQueue->isEmpty() && //must wait for asynchronously compressed chunks
+			($this->cipher === null || $this->cipher->getNativeEncryptor() !== null);
+	}
+
 	/**
 	 * Flushes the send buffers of many sessions using the packetbatch extension. This has the same effect as flushing
 	 * the sessions one by one, but the framing, compression and encryption is done in a single native call.
@@ -717,39 +726,60 @@ class NetworkSession{
 	 * @phpstan-param array<int, self> $sessions
 	 */
 	public static function flushSendBuffers(array $sessions) : void{
+		// Flush ineligible sessions first so callbacks cannot invalidate snapshotted batches.
+		foreach($sessions as $session){
+			if(!$session->connected || $session->info === null || count($session->sendBuffer) === 0){
+				continue;
+			}
+			if(!$session->canUseNativeBatchFlush()){
+				$session->flushGamePacketQueue();
+			}
+		}
+
 		/** @var ZlibCompressor[] $compressors */
 		$compressors = [];
-		$batches = [];
-		$encryptors = [];
+		/** @var array<int, list<int>> $groupedSessionIds */
+		$groupedSessionIds = [];
 		foreach($sessions as $id => $session){
 			if(!$session->connected || $session->info === null || count($session->sendBuffer) === 0){
 				continue;
 			}
-			$compressor = $session->compressor;
-			$encryptor = $session->cipher?->getNativeEncryptor();
-			if(
-				!$compressor instanceof ZlibCompressor ||
-				!$session->enableCompression ||
-				$session->forceAsyncCompression ||
-				$session->server->isNetworkCompressionAsync() ||
-				!$session->compressedQueue->isEmpty() || //must wait for asynchronously compressed chunks
-				($session->cipher !== null && $encryptor === null)
-			){
+			if(!$session->canUseNativeBatchFlush()){
 				$session->flushGamePacketQueue();
 				continue;
 			}
+			/** @var ZlibCompressor $compressor */
+			$compressor = $session->compressor;
 			$compressorId = spl_object_id($compressor);
 			$compressors[$compressorId] = $compressor;
-			$batches[$compressorId][$id] = $session->sendBuffer;
-			$encryptors[$compressorId][$id] = $encryptor;
+			$groupedSessionIds[$compressorId][] = $id;
 		}
 
-		foreach($batches as $compressorId => $compressorBatches){
+		foreach($groupedSessionIds as $compressorId => $sessionIds){
+			$compressor = $compressors[$compressorId];
+			$compressorBatches = [];
+			$compressorEncryptors = [];
+			foreach($sessionIds as $id){
+				$session = $sessions[$id];
+				$session->sendEncodedPayload();
+				if(!$session->connected || $session->info === null || count($session->sendBuffer) === 0){
+					continue;
+				}
+				if($session->compressor !== $compressor || !$session->canUseNativeBatchFlush()){
+					$session->flushGamePacketQueue();
+					continue;
+				}
+				$compressorBatches[$id] = $session->sendBuffer;
+				$compressorEncryptors[$id] = $session->cipher?->getNativeEncryptor();
+			}
+			if(count($compressorBatches) === 0){
+				continue;
+			}
 			Timings::$playerNetworkSend->startTiming();
 			try{
 				Timings::$playerNetworkSendCompressSessionBuffer->startTiming();
 				try{
-					$payloads = $compressors[$compressorId]->encodeBatches($compressorBatches, $encryptors[$compressorId]);
+					$payloads = $compressor->encodeBatches($compressorBatches, $compressorEncryptors);
 				}finally{
 					Timings::$playerNetworkSendCompressSessionBuffer->stopTiming();
 				}
@@ -774,6 +804,12 @@ class NetworkSession{
 		if($this->encodedPayload !== null){
 			[$payload, $ackPromises] = $this->encodedPayload;
 			$this->encodedPayload = null;
+			if(!$this->connected){
+				foreach($ackPromises as $resolver){
+					$resolver->reject();
+				}
+				return;
+			}
 			$this->sendToTransport($payload, true, $ackPromises);
 		}
 	}
@@ -903,6 +939,13 @@ class NetworkSession{
 			$this->sendBufferAckPromises = [];
 			foreach($sendBufferAckPromises as $resolver){
 				$resolver->reject();
+			}
+			if($this->encodedPayload !== null){
+				[, $encodedAckPromises] = $this->encodedPayload;
+				$this->encodedPayload = null;
+				foreach($encodedAckPromises as $resolver){
+					$resolver->reject();
+				}
 			}
 
 			$this->logger->info($this->server->getLanguage()->translate(KnownTranslationFactory::pocketmine_network_session_close($reason)));

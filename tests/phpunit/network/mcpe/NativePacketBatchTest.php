@@ -25,12 +25,15 @@ namespace pocketmine\network\mcpe;
 
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
+use pocketmine\lang\Language;
 use pocketmine\network\mcpe\compression\CompressBatchPromise;
 use pocketmine\network\mcpe\compression\ZlibCompressor;
 use pocketmine\network\mcpe\encryption\EncryptionContext;
 use pocketmine\player\PlayerInfo;
+use pocketmine\promise\PromiseResolver;
 use pocketmine\Server;
 use pocketmine\timings\Timings;
+use pocketmine\utils\ObjectSet;
 use pocketmine\utils\Random;
 use function count;
 use function max;
@@ -164,6 +167,43 @@ class NativePacketBatchTest extends TestCase{
 
 		$expected = self::phpEncryption($key);
 		self::assertSame([$expected->encrypt("\xff\x01b"), $expected->encrypt("\x00immediate")], $sent);
+	}
+
+	public function testReentrantDisconnectRejectsEncodedAckPromises() : void{
+		Timings::init();
+		$compressor = new ZlibCompressor(6, 256, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE);
+		$sent = $ignored = [];
+		$second = self::session($compressor, null, $sent);
+		(new \ReflectionProperty(NetworkSession::class, "disposeHooks"))->setValue($second, new ObjectSet());
+		(new \ReflectionProperty(NetworkSession::class, "logger"))->setValue($second, new \PrefixedLogger(new \SimpleLogger(), "test"));
+		$secondServer = (new \ReflectionProperty(NetworkSession::class, "server"))->getValue($second);
+		self::assertInstanceOf(Server::class, $secondServer);
+		(new \ReflectionProperty(Server::class, "language"))->setValue($secondServer, new Language("eng"));
+
+		$ackRejected = false;
+		$resolver = new PromiseResolver();
+		$resolver->getPromise()->onCompletion(
+			static function() : void{},
+			static function() use (&$ackRejected) : void{ $ackRejected = true; }
+		);
+		(new \ReflectionProperty(NetworkSession::class, "sendBufferAckPromises"))->setValue($second, [$resolver]);
+
+		$first = self::session($compressor, null, $ignored);
+		(new \ReflectionProperty($first, "sender"))->setValue($first, new class($second) implements PacketSender{
+			public function __construct(private NetworkSession $other){}
+
+			public function send(string $payload, bool $immediate, ?int $receiptId) : void{
+				$this->other->onClientDisconnect("closed mid-flush");
+			}
+
+			public function close(string $reason = "unknown reason") : void{}
+		});
+		$first->addToSendBuffer("a");
+		$second->addToSendBuffer("b");
+		NetworkSession::flushSendBuffers([$first, $second]);
+
+		self::assertTrue($ackRejected, "Ack promise for a session disconnected mid-flush must be rejected");
+		self::assertSame([], $sent, "Disconnected session must not receive payload after disconnect");
 	}
 
 	public function testEncryptorCannotBeCloned() : void{

@@ -600,7 +600,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 				$storages = [];
 				for($k = 0; $k < $storageCount; ++$k){
 					// Subclasses may override deserializeBlockPalette().
-					$storages[] = $this::class === self::class && $k + 1 === $storageCount &&
+					$storages[] = $this::class === self::class &&
 						$chunkVersion === self::CURRENT_LEVEL_CHUNK_VERSION && $subChunkVersion === self::CURRENT_LEVEL_SUBCHUNK_VERSION ?
 						$this->decodeBlockPalette($binaryStream, $logger, true) :
 						$this->deserializeBlockPalette($binaryStream, $logger);
