@@ -123,10 +123,10 @@ use function count;
 use function floor;
 use function get_class;
 use function gettype;
+use function hrtime;
 use function is_a;
 use function is_object;
 use function max;
-use function microtime;
 use function min;
 use function morton2d_decode;
 use function morton2d_encode;
@@ -270,8 +270,8 @@ class World implements ChunkManager{
 	private array $packetBuffersByChunk = [];
 
 	/**
-	 * @var float[] chunkHash => timestamp of request
-	 * @phpstan-var array<ChunkPosHash, float>
+	 * @var int[] chunkHash => monotonic request time in nanoseconds
+	 * @phpstan-var array<ChunkPosHash, int>
 	 */
 	private array $unloadQueue = [];
 
@@ -3115,7 +3115,10 @@ class World implements ChunkManager{
 	}
 
 	private function queueUnloadChunk(int $x, int $z) : void{
-		$this->unloadQueue[World::chunkHash($x, $z)] = microtime(true);
+		$hash = World::chunkHash($x, $z);
+		// Refreshing a request must also move it behind all older requests.
+		unset($this->unloadQueue[$hash]);
+		$this->unloadQueue[$hash] = hrtime(true);
 	}
 
 	public function unloadChunkRequest(int $x, int $z, bool $safe = true) : bool{
@@ -3673,18 +3676,13 @@ class World implements ChunkManager{
 	public function unloadChunks(bool $force = false) : void{
 		if(count($this->unloadQueue) > 0){
 			$maxUnload = 96;
-			$now = microtime(true);
+			$cutoff = hrtime(true) - 30_000_000_000;
 			foreach($this->unloadQueue as $index => $time){
-				World::getXZ($index, $X, $Z);
-
-				if(!$force){
-					if($maxUnload <= 0){
-						break;
-					}elseif($time > ($now - 30)){
-						continue;
-					}
+				if(!$force && ($maxUnload <= 0 || $time > $cutoff)){
+					break;
 				}
 
+				World::getXZ($index, $X, $Z);
 				//If the chunk can't be unloaded, it stays on the queue
 				if($this->unloadChunk($X, $Z, true)){
 					unset($this->unloadQueue[$index]);

@@ -44,33 +44,28 @@ final class NetworkBroadcastUtils{
 			throw new \InvalidArgumentException("Cannot broadcast empty list of packets");
 		}
 
-		return Timings::$broadcastPackets->time(function() use ($recipients, $packets) : bool{
-			/** @var NetworkSession[] $sessions */
-			$sessions = [];
-			foreach($recipients as $player){
-				if($player->isConnected()){
-					$sessions[] = $player->getNetworkSession();
-				}
-			}
-			if(count($sessions) === 0){
-				return false;
-			}
-
-			/** @var PacketBroadcaster[] $uniqueBroadcasters */
+		Timings::$broadcastPackets->startTiming();
+		try{
 			$uniqueBroadcasters = [];
-			/** @var NetworkSession[][] $broadcasterTargets */
 			$broadcasterTargets = [];
-			foreach($sessions as $recipient){
-				$broadcaster = $recipient->getBroadcaster();
-				$uniqueBroadcasters[spl_object_id($broadcaster)] = $broadcaster;
-				$broadcasterTargets[spl_object_id($broadcaster)][spl_object_id($recipient)] = $recipient;
-			}
-			foreach($uniqueBroadcasters as $broadcaster){
-				$broadcaster->broadcastPackets($broadcasterTargets[spl_object_id($broadcaster)], $packets);
+			foreach($recipients as $player){
+				if(!$player->isConnected()){
+					continue;
+				}
+				$session = $player->getNetworkSession();
+				$broadcaster = $session->getBroadcaster();
+				$id = spl_object_id($broadcaster);
+				$uniqueBroadcasters[$id] = $broadcaster;
+				$broadcasterTargets[$id][spl_object_id($session)] = $session;
 			}
 
-			return true;
-		});
+			foreach($uniqueBroadcasters as $id => $broadcaster){
+				$broadcaster->broadcastPackets($broadcasterTargets[$id], $packets);
+			}
+			return count($uniqueBroadcasters) > 0;
+		}finally{
+			Timings::$broadcastPackets->stopTiming();
+		}
 	}
 
 	/**
@@ -84,8 +79,9 @@ final class NetworkBroadcastUtils{
 		foreach($recipients as $recipient){
 			$session = $recipient->getNetworkSession();
 			$broadcaster = $session->getEntityEventBroadcaster();
-			$uniqueBroadcasters[spl_object_id($broadcaster)] = $broadcaster;
-			$broadcasterTargets[spl_object_id($broadcaster)][spl_object_id($session)] = $session;
+			$id = spl_object_id($broadcaster);
+			$uniqueBroadcasters[$id] = $broadcaster;
+			$broadcasterTargets[$id][spl_object_id($session)] = $session;
 		}
 
 		foreach($uniqueBroadcasters as $k => $broadcaster){
