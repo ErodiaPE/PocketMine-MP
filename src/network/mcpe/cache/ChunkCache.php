@@ -85,6 +85,9 @@ class ChunkCache implements ChunkListener{
 	 */
 	private array $caches = [];
 
+	/** @var array<int, CompressBatchPromise> */
+	private array $pendingRestarts = [];
+
 	private int $hits = 0;
 	private int $misses = 0;
 
@@ -97,7 +100,7 @@ class ChunkCache implements ChunkListener{
 		private int $dimensionId = DimensionIds::OVERWORLD
 	){}
 
-	private function prepareChunkAsync(int $chunkX, int $chunkZ, int $chunkHash) : CompressBatchPromise{
+	private function prepareChunkAsync(int $chunkX, int $chunkZ, int $chunkHash, ?CompressBatchPromise $promise = null) : CompressBatchPromise{
 		$this->world->registerChunkListener($this, $chunkX, $chunkZ);
 		$chunk = $this->world->getChunk($chunkX, $chunkZ);
 		if($chunk === null){
@@ -107,7 +110,15 @@ class ChunkCache implements ChunkListener{
 
 		$this->world->timings->syncChunkSendPrepare->startTiming();
 		try{
-			$promise = new CompressBatchPromise();
+			if($promise === null){
+				$promise = new CompressBatchPromise();
+				$promise->onResolve(function(CompressBatchPromise $promise) use ($chunkHash) : void{
+					//the promise may have been discarded or replaced if the chunk was unloaded or modified in the meantime
+					if(($this->caches[$chunkHash] ?? null) === $promise){
+						$this->caches[$chunkHash] = $promise->getResult();
+					}
+				});
+			}
 
 			$this->world->getServer()->getAsyncPool()->submitTask(
 				new ChunkRequestTask(
@@ -120,12 +131,6 @@ class ChunkCache implements ChunkListener{
 				)
 			);
 			$this->caches[$chunkHash] = $promise;
-			$promise->onResolve(function(CompressBatchPromise $promise) use ($chunkHash) : void{
-				//the promise may have been discarded or replaced if the chunk was unloaded or modified in the meantime
-				if(($this->caches[$chunkHash] ?? null) === $promise){
-					$this->caches[$chunkHash] = $promise->getResult();
-				}
-			});
 
 			return $promise;
 		}finally{
@@ -148,32 +153,28 @@ class ChunkCache implements ChunkListener{
 		return $this->prepareChunkAsync($chunkX, $chunkZ, $chunkHash);
 	}
 
-	private function destroy(int $chunkX, int $chunkZ) : bool{
-		$chunkHash = World::chunkHash($chunkX, $chunkZ);
-		$existing = $this->caches[$chunkHash] ?? null;
-		unset($this->caches[$chunkHash]);
-
-		return $existing !== null;
-	}
-
-	/**
-	 * @throws \InvalidArgumentException
-	 */
-	private function destroyOrRestart(int $chunkX, int $chunkZ) : void{
-		$chunkPosHash = World::chunkHash($chunkX, $chunkZ);
-		$cache = $this->caches[$chunkPosHash] ?? null;
-		if($cache !== null){
-			if(!is_string($cache)){
-				//some requesters are waiting for this chunk, so their request needs to be fulfilled
-				$cache->cancel();
-				unset($this->caches[$chunkPosHash]);
-
-				$this->prepareChunkAsync($chunkX, $chunkZ, $chunkPosHash)->onResolve(...$cache->getResolveCallbacks());
-			}else{
-				//dump the cache, it'll be regenerated the next time it's requested
-				$this->destroy($chunkX, $chunkZ);
+	/** @internal Submit at most one replacement per chunk at the end of the tick. */
+	public static function flushPendingRestarts() : void{
+		foreach(self::$instances as $compressorMap){
+			foreach($compressorMap as $cache){
+				foreach($cache->pendingRestarts as $hash => $promise){
+					World::getXZ($hash, $x, $z);
+					unset($cache->pendingRestarts[$hash]);
+					$cache->prepareChunkAsync($x, $z, $hash, $promise);
+				}
 			}
 		}
+	}
+
+	private function destroy(int $chunkX, int $chunkZ) : void{
+		$hash = World::chunkHash($chunkX, $chunkZ);
+		if(isset($this->pendingRestarts[$hash])){
+			// Snapshot while still loaded. Existing requesters must complete even after eviction.
+			$promise = $this->pendingRestarts[$hash];
+			unset($this->pendingRestarts[$hash]);
+			$this->prepareChunkAsync($chunkX, $chunkZ, $hash, $promise);
+		}
+		unset($this->caches[$hash]);
 	}
 
 	use ChunkListenerNoOpTrait {
@@ -187,7 +188,17 @@ class ChunkCache implements ChunkListener{
 	 * @see ChunkListener::onChunkChanged()
 	 */
 	public function onChunkChanged(int $chunkX, int $chunkZ, Chunk $chunk) : void{
-		$this->destroyOrRestart($chunkX, $chunkZ);
+		$hash = World::chunkHash($chunkX, $chunkZ);
+		$existing = $this->caches[$hash] ?? null;
+		if(is_string($existing)){
+			unset($this->caches[$hash]);
+		}elseif($existing !== null && !isset($this->pendingRestarts[$hash])){
+			$existing->cancel();
+			$replacement = new CompressBatchPromise();
+			// Transfer the cache callback and all requesters once, including across successive ticks.
+			$replacement->onResolve(...$existing->getResolveCallbacks());
+			$this->pendingRestarts[$hash] = $this->caches[$hash] = $replacement;
+		}
 	}
 
 	/**

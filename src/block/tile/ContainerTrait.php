@@ -23,6 +23,8 @@ declare(strict_types=1);
 
 namespace pocketmine\block\tile;
 
+use pocketmine\block\inventory\BarrelInventory;
+use pocketmine\block\inventory\ChestInventory;
 use pocketmine\data\bedrock\item\SavedItemStackData;
 use pocketmine\inventory\Inventory;
 use pocketmine\item\Item;
@@ -52,17 +54,24 @@ trait ContainerTrait{
 		if($inventoryTag !== null){
 			$inventory = $this->getRealInventory();
 			$listeners = $inventory->getListeners()->toArray();
-			$inventory->getListeners()->remove(...$listeners); //prevent any events being fired by initialization
+			// Custom inventories and observers may rely on setContents() even for an empty list.
+			if(
+				$inventoryTag->count() !== 0 ||
+				($inventory::class !== ChestInventory::class && $inventory::class !== BarrelInventory::class) ||
+				$listeners !== [] || $inventory->getViewers() !== [] || $inventory->getContents() !== []
+			){
+				$inventory->getListeners()->remove(...$listeners); //prevent any events being fired by initialization
 
-			$newContents = [];
-			$errorLogContext = "Container (" . $this->getPosition() . ")";
-			foreach($inventoryTag as $itemNBT){
-				$slotId = $itemNBT->getByte(SavedItemStackData::TAG_SLOT);
-				$newContents[$slotId] = Item::safeNbtDeserialize($itemNBT, "$errorLogContext slot $slotId");
+				$newContents = [];
+				$errorLogContext = "Container (" . $this->getPosition() . ")";
+				foreach($inventoryTag as $itemNBT){
+					$slotId = $itemNBT->getByte(SavedItemStackData::TAG_SLOT);
+					$newContents[$slotId] = Item::safeNbtDeserialize($itemNBT, "$errorLogContext slot $slotId");
+				}
+				$inventory->setContents($newContents);
+
+				$inventory->getListeners()->add(...$listeners);
 			}
-			$inventory->setContents($newContents);
-
-			$inventory->getListeners()->add(...$listeners);
 		}
 
 		if(($lockTag = $tag->getTag(Container::TAG_LOCK)) instanceof StringTag){

@@ -23,7 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\player;
 
-use pocketmine\world\World;
+use function morton2d_encode;
 use const M_SQRT2;
 
 //TODO: turn this into an interface?
@@ -55,23 +55,23 @@ final class ChunkSelector{
 					//If the chunk is in the radius, others at the same offsets in different quadrants are also guaranteed to be.
 
 					/* Top right quadrant */
-					yield $subRadius => World::chunkHash($centerX + $x, $centerZ + $z);
+					yield $subRadius => morton2d_encode($centerX + $x, $centerZ + $z);
 					/* Top left quadrant */
-					yield $subRadius => World::chunkHash($centerX - $x - 1, $centerZ + $z);
+					yield $subRadius => morton2d_encode($centerX - $x - 1, $centerZ + $z);
 					/* Bottom right quadrant */
-					yield $subRadius => World::chunkHash($centerX + $x, $centerZ - $z - 1);
+					yield $subRadius => morton2d_encode($centerX + $x, $centerZ - $z - 1);
 					/* Bottom left quadrant */
-					yield $subRadius => World::chunkHash($centerX - $x - 1, $centerZ - $z - 1);
+					yield $subRadius => morton2d_encode($centerX - $x - 1, $centerZ - $z - 1);
 
 					if($x !== $z){
 						/* Top right quadrant mirror */
-						yield $subRadius => World::chunkHash($centerX + $z, $centerZ + $x);
+						yield $subRadius => morton2d_encode($centerX + $z, $centerZ + $x);
 						/* Top left quadrant mirror */
-						yield $subRadius => World::chunkHash($centerX - $z - 1, $centerZ + $x);
+						yield $subRadius => morton2d_encode($centerX - $z - 1, $centerZ + $x);
 						/* Bottom right quadrant mirror */
-						yield $subRadius => World::chunkHash($centerX + $z, $centerZ - $x - 1);
+						yield $subRadius => morton2d_encode($centerX + $z, $centerZ - $x - 1);
 						/* Bottom left quadrant mirror */
-						yield $subRadius => World::chunkHash($centerX - $z - 1, $centerZ - $x - 1);
+						yield $subRadius => morton2d_encode($centerX - $z - 1, $centerZ - $x - 1);
 					}
 				}
 			}

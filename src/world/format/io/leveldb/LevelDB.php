@@ -105,6 +105,9 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 
 	protected \LevelDB $db;
 
+	/** @var array<string, bool>|null Last successful tag-free writes by chunk index, or null after raw database access. */
+	private ?array $savedEmptyTags = [];
+
 	private static function checkForLevelDBExtension() : void{
 		if(!extension_loaded('leveldb')){
 			throw new UnsupportedWorldFormatException("The leveldb PHP extension is required to use this world format");
@@ -127,6 +130,10 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 
 	public function __construct(string $path, \Logger $logger){
 		self::checkForLevelDBExtension();
+		if($this::class !== self::class){
+			// Subclasses may write through the protected database handle directly.
+			$this->savedEmptyTags = null;
+		}
 		parent::__construct($path, $logger);
 
 		try{
@@ -835,6 +842,11 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	public function saveChunk(int $chunkX, int $chunkZ, ChunkData $chunkData, int $dirtyFlags) : void{
 		$index = LevelDB::chunkIndex($chunkX, $chunkZ);
 
+		$emptyTags = $chunkData->getTileNBT() === [] && $chunkData->getEntityNBT() === [];
+		if($dirtyFlags === 0 && $emptyTags && ($this->savedEmptyTags[$index] ?? null) === $chunkData->isPopulated()){
+			return;
+		}
+
 		$write = new \LevelDBWriteBatch();
 
 		$write->put($index . ChunkDataKey::NEW_VERSION, chr(self::CURRENT_LEVEL_CHUNK_VERSION));
@@ -880,7 +892,15 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 		$write->delete($index . ChunkDataKey::HEIGHTMAP_AND_2D_BIOME_COLORS);
 		$write->delete($index . ChunkDataKey::LEGACY_TERRAIN);
 
+		unset($this->savedEmptyTags[$index]);
 		$this->db->write($write);
+		if($this->savedEmptyTags !== null && $emptyTags){
+			// Bound memory even when exploring continuously without unloading the world.
+			if(count($this->savedEmptyTags) >= 16384){
+				$this->savedEmptyTags = [];
+			}
+			$this->savedEmptyTags[$index] = $chunkData->isPopulated();
+		}
 	}
 
 	/**
@@ -896,6 +916,8 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	}
 
 	public function getDatabase() : \LevelDB{
+		// External writers can retain this handle and invalidate any cached state.
+		$this->savedEmptyTags = null;
 		return $this->db;
 	}
 

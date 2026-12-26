@@ -30,6 +30,7 @@ use pocketmine\data\bedrock\block\BlockStateSerializer;
 use pocketmine\data\bedrock\WorldDataVersions;
 use pocketmine\math\Facing;
 use pocketmine\nbt\LittleEndianNbtSerializer;
+use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\TreeRoot;
 use pocketmine\utils\Filesystem;
 use pocketmine\world\format\Chunk;
@@ -75,6 +76,33 @@ final class BlockStateCacheTest extends TestCase{
 		$chunk = $this->provider->loadChunk(0, 0);
 		self::assertNotNull($chunk);
 		return $chunk->getData()->getSubChunks()[0]->getBlockStateId(0, 0, 0);
+	}
+
+	public function testCleanTerrainStillPersistsAndRemovesTags() : void{
+		$this->saveStone();
+		$layers = (new Chunk([], true))->getSubChunks();
+		$empty = new ChunkData($layers, true, [], []);
+		$this->provider->saveChunk(0, 0, $empty, 0);
+		$tags = [CompoundTag::create()->setString("id", "example")];
+		$this->provider->saveChunk(0, 0, new ChunkData($layers, true, $tags, $tags), 0);
+		$loaded = $this->provider->loadChunk(0, 0)?->getData();
+		self::assertNotNull($loaded);
+		self::assertCount(1, $loaded->getEntityNBT());
+		self::assertCount(1, $loaded->getTileNBT());
+		$this->provider->saveChunk(0, 0, $empty, 0);
+		$this->provider->saveChunk(0, 0, new ChunkData($layers, false, [], []), 0);
+		$loaded = $this->provider->loadChunk(0, 0)?->getData();
+		self::assertNotNull($loaded);
+		self::assertFalse($loaded->isPopulated());
+		self::assertSame([], $loaded->getEntityNBT());
+		self::assertSame([], $loaded->getTileNBT());
+		$this->provider->saveChunk(0, 0, $empty, Chunk::DIRTY_FLAGS_ALL);
+		self::assertSame(VanillaBlocks::AIR()->getStateId(), $this->readBlock());
+		$key = LevelDB::chunkIndex(0, 0) . ChunkDataKey::ENTITIES;
+		$db = $this->provider->getDatabase();
+		$db->put($key, "external");
+		$this->provider->saveChunk(0, 0, $empty, 0);
+		self::assertFalse($db->get($key));
 	}
 
 	public function testWarmCacheRespectsNewBlockMappings() : void{

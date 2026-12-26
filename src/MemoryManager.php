@@ -165,6 +165,7 @@ class MemoryManager{
 	 */
 	public function check() : void{
 		Timings::$memoryManager->startTiming();
+		$collected = false;
 
 		if(($this->memoryLimit > 0 || $this->globalMemoryLimit > 0) && ++$this->checkTicker >= $this->checkRate){
 			$this->checkTicker = 0;
@@ -177,22 +178,27 @@ class MemoryManager{
 			}
 
 			if($trigger !== false){
+				$limit = $trigger === 0 ? $this->memoryLimit : $this->globalMemoryLimit;
 				if($this->lowMemory && $this->continuousTrigger){
 					if(++$this->continuousTriggerTicker >= $this->continuousTriggerRate){
 						$this->continuousTriggerTicker = 0;
-						$this->trigger($memory[$trigger], $this->memoryLimit, $trigger > 0, ++$this->continuousTriggerCount);
+						$this->trigger($memory[$trigger], $limit, $trigger > 0, ++$this->continuousTriggerCount);
+						$collected = true;
 					}
 				}else{
 					$this->lowMemory = true;
 					$this->continuousTriggerCount = 0;
-					$this->trigger($memory[$trigger], $this->memoryLimit, $trigger > 0);
+					$this->trigger($memory[$trigger], $limit, $trigger > 0);
+					$collected = true;
 				}
 			}else{
 				$this->lowMemory = false;
 			}
 		}
 
-		if($this->garbageCollectionPeriod > 0 && ++$this->garbageCollectionTicker >= $this->garbageCollectionPeriod){
+		if($collected){
+			$this->garbageCollectionTicker = 0;
+		}elseif($this->garbageCollectionPeriod > 0 && ++$this->garbageCollectionTicker >= $this->garbageCollectionPeriod){
 			$this->garbageCollectionTicker = 0;
 			$this->triggerGarbageCollector();
 		}else{

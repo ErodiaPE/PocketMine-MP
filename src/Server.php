@@ -51,6 +51,7 @@ use pocketmine\lang\LanguageNotFoundException;
 use pocketmine\lang\Translatable;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\auth\AuthKeyProvider;
+use pocketmine\network\mcpe\cache\ChunkCache;
 use pocketmine\network\mcpe\compression\CompressBatchPromise;
 use pocketmine\network\mcpe\compression\CompressBatchTask;
 use pocketmine\network\mcpe\compression\Compressor;
@@ -1959,6 +1960,7 @@ class Server{
 		$this->worldManager->tick($this->tickCounter);
 
 		Timings::$connection->startTiming();
+		ChunkCache::flushPendingRestarts();
 		$this->network->tick();
 		Timings::$connection->stopTiming();
 

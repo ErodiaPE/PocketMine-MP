@@ -111,13 +111,11 @@ use pocketmine\world\sound\Sound;
 use pocketmine\world\utils\SubChunkExplorer;
 use pocketmine\YmlServerProperties;
 use function abs;
-use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_sum;
-use function array_values;
 use function assert;
 use function cos;
 use function count;
@@ -1178,31 +1176,23 @@ class World implements ChunkManager{
 			$this->blockCacheSize = 0;
 			$this->blockCollisionBoxCache = [];
 		}else{
-			//Recalculate this when we're asked - blockCacheSize may be higher than the real size
-			$this->blockCacheSize = 0;
-			foreach($this->blockCache as $list){
-				$this->blockCacheSize += count($list);
-				if($this->blockCacheSize > self::BLOCK_CACHE_SIZE_CAP){
-					$this->blockCache = [];
-					$this->blockCacheSize = 0;
-					break;
-				}
-			}
-
 			$count = 0;
 			foreach($this->blockCollisionBoxCache as $list){
 				$count += count($list);
-				if($count > self::BLOCK_CACHE_SIZE_CAP){
-					//TODO: Is this really the best logic?
-					$this->blockCollisionBoxCache = [];
-					break;
+			}
+			if($count > self::BLOCK_CACHE_SIZE_CAP){
+				foreach($this->blockCollisionBoxCache as $hash => $list){
+					unset($this->blockCollisionBoxCache[$hash]);
+					$count -= count($list);
+					if($count <= self::BLOCK_CACHE_SIZE_CAP){
+						break;
+					}
 				}
 			}
 		}
 	}
 
 	private function trimBlockCache() : void{
-		$before = $this->blockCacheSize;
 		//Since PHP maintains key order, earliest in foreach should be the oldest entries
 		//Older entries are less likely to be hot, so destroying these should usually have the lowest impact on performance
 		foreach($this->blockCache as $chunkHash => $blocks){
@@ -1507,17 +1497,33 @@ class World implements ChunkManager{
 		return true;
 	}
 
+	private function writeChunk(int $x, int $z, Chunk $chunk) : void{
+		$subChunks = $chunk->getSubChunks();
+		$populated = $chunk->isPopulated();
+		$entities = [];
+		foreach($this->getChunkEntities($x, $z) as $entity){
+			if($entity->canSaveWithChunk()){
+				$entities[] = $entity;
+			}
+		}
+		// Finish selecting entities before invoking any plugin serialization hooks.
+		$entityNBT = [];
+		foreach($entities as $entity){
+			$entityNBT[] = $entity->saveNBT();
+		}
+		$tileNBT = [];
+		foreach($chunk->getTiles() as $tile){
+			$tileNBT[] = $tile->saveNBT();
+		}
+		$this->provider->saveChunk($x, $z, new ChunkData($subChunks, $populated, $entityNBT, $tileNBT), $chunk->getTerrainDirtyFlags());
+	}
+
 	public function saveChunks() : void{
 		$this->timings->syncChunkSave->startTiming();
 		try{
 			foreach($this->chunks as $chunkHash => $chunk){
 				self::getXZ($chunkHash, $chunkX, $chunkZ);
-				$this->provider->saveChunk($chunkX, $chunkZ, new ChunkData(
-					$chunk->getSubChunks(),
-					$chunk->isPopulated(),
-					array_map(fn(Entity $e) => $e->saveNBT(), array_values(array_filter($this->getChunkEntities($chunkX, $chunkZ), fn(Entity $e) => $e->canSaveWithChunk()))),
-					array_map(fn(Tile $t) => $t->saveNBT(), array_values($chunk->getTiles())),
-				), $chunk->getTerrainDirtyFlags());
+				$this->writeChunk($chunkX, $chunkZ, $chunk);
 				$chunk->clearTerrainDirtyFlags();
 			}
 		}finally{
@@ -1720,24 +1726,38 @@ class World implements ChunkManager{
 
 		$collisionInfo = $this->blockStateRegistry->collisionInfo;
 
+		// Include the one-block halo: fences and custom blocks can extend into adjacent air.
+		if(
+			(($minX - 1) >> Chunk::COORD_BIT_SIZE) === (($maxX + 1) >> Chunk::COORD_BIT_SIZE) &&
+			(($minZ - 1) >> Chunk::COORD_BIT_SIZE) === (($maxZ + 1) >> Chunk::COORD_BIT_SIZE) &&
+			(($minY - 1) >> SubChunk::COORD_BIT_SIZE) === (($maxY + 1) >> SubChunk::COORD_BIT_SIZE) &&
+			$minY >= $this->minY && $maxY < $this->maxY
+		){
+			$subChunk = $this->getChunk($minX >> Chunk::COORD_BIT_SIZE, $minZ >> Chunk::COORD_BIT_SIZE)?->getSubChunk($minY >> SubChunk::COORD_BIT_SIZE);
+			if($subChunk === null || ($subChunk->isEmptyFast() && $collisionInfo[$subChunk->getEmptyBlockId()] === RuntimeBlockStateRegistry::COLLISION_NONE)){
+				return [];
+			}
+		}
+
 		for($z = $minZ; $z <= $maxZ; ++$z){
 			$chunkZ = $z >> Chunk::COORD_BIT_SIZE;
 			$relZ = $z & SubChunk::COORD_MASK;
 			for($x = $minX; $x <= $maxX; ++$x){
-				$chunkPosHash = World::chunkHash($x >> Chunk::COORD_BIT_SIZE, $chunkZ);
+				$chunkPosHash = morton2d_encode($x >> Chunk::COORD_BIT_SIZE, $chunkZ);
 				$chunk = $this->chunks[$chunkPosHash] ?? null;
 				$relX = $x & SubChunk::COORD_MASK;
 				for($y = $minY; $y <= $maxY; ++$y){
 					if($chunk !== null && $y >= $this->minY && $y < $this->maxY){
 						$stateCollisionInfo = $collisionInfo[$chunk->getSubChunk($y >> SubChunk::COORD_BIT_SIZE)->getBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ)];
 						if($stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_CUBE){
-							if($x + 1 > $bb->minX && $x < $bb->maxX && $y + 1 > $bb->minY && $y < $bb->maxY && $z + 1 > $bb->minZ && $z < $bb->maxZ){
-								$collides[] = new AxisAlignedBB($x, $y, $z, $x + 1, $y + 1, $z + 1);
+							$cube = new AxisAlignedBB($x, $y, $z, $x + 1, $y + 1, $z + 1);
+							if($cube->intersectsWith($bb)){
+								$collides[] = $cube;
 							}
 							continue;
 						}
 					}
-					$relativeBlockHash = World::chunkBlockHash($x, $y, $z);
+					$relativeBlockHash = morton3d_encode($x, $y, $z);
 
 					$boxes = $this->blockCollisionBoxCache[$chunkPosHash][$relativeBlockHash] ??= $this->getBlockCollisionBoxesForCell($x, $y, $z, $collisionInfo);
 
@@ -2080,9 +2100,12 @@ class World implements ChunkManager{
 		}
 
 		if($addToCache && $relativeBlockHash !== null){
+			if(!isset($this->blockCache[$chunkHash][$relativeBlockHash])){
+				++$this->blockCacheSize;
+			}
 			$this->blockCache[$chunkHash][$relativeBlockHash] = $block;
 
-			if(++$this->blockCacheSize >= self::BLOCK_CACHE_SIZE_CAP){
+			if($this->blockCacheSize >= self::BLOCK_CACHE_SIZE_CAP){
 				$this->trimBlockCache();
 			}
 		}
@@ -3203,12 +3226,7 @@ class World implements ChunkManager{
 			if($trySave && $this->getAutoSave()){
 				$this->timings->syncChunkSave->startTiming();
 				try{
-					$this->provider->saveChunk($x, $z, new ChunkData(
-						$chunk->getSubChunks(),
-						$chunk->isPopulated(),
-						array_map(fn(Entity $e) => $e->saveNBT(), array_values(array_filter($this->getChunkEntities($x, $z), fn(Entity $e) => $e->canSaveWithChunk()))),
-						array_map(fn(Tile $t) => $t->saveNBT(), array_values($chunk->getTiles())),
-					), $chunk->getTerrainDirtyFlags());
+					$this->writeChunk($x, $z, $chunk);
 				}finally{
 					$this->timings->syncChunkSave->stopTiming();
 				}
