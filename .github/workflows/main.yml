@@ -66,3 +66,67 @@ jobs:
 
       - name: Verify translations
         run: php .github/workflows/verify-translations.php ${{ github.workspace }}/resources/translations
+
+  native-extensions:
+    name: Native extensions tests (PHP ${{ matrix.php }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.1", "8.5"]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libdeflate-dev libssl-dev pkg-config
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: gmp, igbinary, yaml
+          coverage: none
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          phpts: ts
+
+      - name: Build native extensions
+        run: |
+          mkdir -p /tmp/pm-exts
+          build_ext() {
+            local url="$1" dir="$2" ref="${3:-}" cfg="${4:-}"
+            git clone --depth=1 ${ref:+--branch "$ref"} "$url" "/tmp/pm-exts/$dir"
+            (cd "/tmp/pm-exts/$dir" && phpize && ./configure $cfg && make -j4 && sudo make install)
+          }
+          build_ext https://github.com/ErodiaPE/ext-chunkutils2.git chunkutils2 main --enable-chunkutils2
+          build_ext https://github.com/ErodiaPE/ext-chunklight.git chunklight main
+          build_ext https://github.com/ErodiaPE/ext-fastnoise.git fastnoise main
+          build_ext https://github.com/ErodiaPE/ext-packetbatch.git packetbatch main
+          build_ext https://github.com/axolotl-pm/ext-encoding.git encoding 1.0.1 --enable-encoding
+          build_ext https://github.com/axolotl-pm/ext-libdeflate.git libdeflate 0.2.2 --with-libdeflate
+          build_ext https://github.com/axolotl-pm/ext-morton.git morton 0.1.3 --enable-morton
+          build_ext https://github.com/axolotl-pm/ext-pmmpthread.git pmmpthread 6.3.1 --enable-pmmpthread
+          git clone --recursive https://github.com/axolotl-pm/php-crypto.git /tmp/pm-exts/crypto
+          (cd /tmp/pm-exts/crypto && git checkout c4ae4bd3aece7f1cceee72199d98d1011595e62e && git submodule update --init --recursive && phpize && ./configure --with-crypto && make -j4 && sudo make install)
+
+      - name: Install Composer dependencies
+        run: composer install --prefer-dist --no-interaction --ignore-platform-reqs
+
+      - name: Run native extension PHPUnit tests
+        run: |
+          php \
+            -d extension=chunkutils2.so \
+            -d extension=chunklight.so \
+            -d extension=fastnoise.so \
+            -d extension=packetbatch.so \
+            -d extension=encoding.so \
+            -d extension=libdeflate.so \
+            -d extension=morton.so \
+            -d extension=pmmpthread.so \
+            -d extension=crypto.so \
+            ./vendor/bin/phpunit --bootstrap vendor/autoload.php --fail-on-warning --fail-on-skipped \
+              tests/phpunit/network/mcpe/NativePacketBatchTest.php \
+              tests/phpunit/world/generator/noise/NativeSimplexTest.php \
+              tests/phpunit/world/light/NativeLightTest.php \
+              tests/phpunit/world/light/LightPopulationTaskTest.php

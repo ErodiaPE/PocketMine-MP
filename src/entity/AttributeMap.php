@@ -24,7 +24,10 @@ declare(strict_types=1);
 namespace pocketmine\entity;
 
 class AttributeMap{
-	/** @var Attribute[] */
+	/**
+	 * @var Attribute[]
+	 * @phpstan-var array<string, Attribute>
+	 */
 	private array $attributes = [];
 
 	public function add(Attribute $attribute) : void{
@@ -47,9 +50,9 @@ class AttributeMap{
 	 */
 	public function needSend() : array{
 		$dirty = [];
-		foreach($this->attributes as $id => $attribute){
+		foreach($this->attributes as $attribute){
 			if($attribute->isSyncable() && $attribute->isDesynchronized()){
-				$dirty[$id] = $attribute;
+				$dirty[$attribute->getId()] = $attribute;
 			}
 		}
 		return $dirty;

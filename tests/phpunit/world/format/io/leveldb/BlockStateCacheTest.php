@@ -39,6 +39,7 @@ use pocketmine\world\WorldCreationOptions;
 use Symfony\Component\Filesystem\Path;
 use function bin2hex;
 use function chr;
+use function is_dir;
 use function random_bytes;
 use function str_repeat;
 use function substr;
@@ -55,8 +56,12 @@ final class BlockStateCacheTest extends TestCase{
 	}
 
 	protected function tearDown() : void{
-		$this->provider->close();
-		Filesystem::recursiveUnlink($this->path);
+		if(isset($this->provider)){
+			$this->provider->close();
+		}
+		if(isset($this->path) && is_dir($this->path)){
+			Filesystem::recursiveUnlink($this->path);
+		}
 	}
 
 	private function saveStone() : void{

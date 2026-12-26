@@ -42,7 +42,7 @@ use function str_repeat;
 use function substr;
 
 #[RequiresPhpExtension('packetbatch')]
-class NativePacketBatchTest extends TestCase{
+final class NativePacketBatchTest extends TestCase{
 
 	private static function phpEncryption(string $key) : EncryptionContext{
 		return new EncryptionContext($key, "AES-256-CTR", substr($key, 0, 12) . "\x00\x00\x00\x02");

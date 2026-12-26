@@ -39,7 +39,9 @@ final class ChunkUnloadQueueTest extends TestCase{
 		$world->expects(self::exactly(2))->method("unloadChunk")->willReturn(true);
 
 		$world->unloadChunks();
-		self::assertSame([World::chunkHash(1, 0)], array_keys($queue->getValue($world)));
+		$queued = $queue->getValue($world);
+		self::assertIsArray($queued);
+		self::assertSame([World::chunkHash(1, 0)], array_keys($queued));
 		$world->unloadChunks(true);
 		self::assertSame([], $queue->getValue($world));
 	}

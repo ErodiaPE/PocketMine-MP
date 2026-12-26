@@ -32,7 +32,7 @@ use function array_fill;
 use function array_keys;
 use function range;
 
-class LightPopulationTaskTest extends TestCase{
+final class LightPopulationTaskTest extends TestCase{
 
 	/**
 	 * @return array{array<int, LightArray>, array<int, LightArray>, non-empty-list<int>}

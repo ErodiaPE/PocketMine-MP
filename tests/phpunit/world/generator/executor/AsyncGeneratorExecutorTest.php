@@ -37,7 +37,7 @@ use function dirname;
 use function microtime;
 use function usleep;
 
-class AsyncGeneratorExecutorTest extends TestCase{
+final class AsyncGeneratorExecutorTest extends TestCase{
 
 	/**
 	 * A stopped worker loses its generator context. It must be registered again even if other workers still run.

@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\world\light;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use pocketmine\block\Block;
@@ -46,7 +47,7 @@ use function substr;
  * Compares the chunklight extension with the PHP implementation, which subclasses of the light updates always use.
  */
 #[RequiresPhpExtension('chunklight')]
-class NativeLightTest extends TestCase{
+final class NativeLightTest extends TestCase{
 
 	private static function randomWorld(int $seed, int $radius) : SimpleChunkManager{
 		$random = new Random($seed);
@@ -108,7 +109,7 @@ class NativeLightTest extends TestCase{
 		return array_map(fn(int $seed) => [$seed], range(1, 3));
 	}
 
-	#[\PHPUnit\Framework\Attributes\DataProvider('seeds')]
+	#[DataProvider('seeds')]
 	public function testWorldUpdates(int $seed) : void{
 		$phpWorld = self::randomWorld($seed, 1);
 		$nativeWorld = new SimpleChunkManager(World::Y_MIN, World::Y_MAX);
@@ -177,7 +178,7 @@ class NativeLightTest extends TestCase{
 		}
 	}
 
-	#[\PHPUnit\Framework\Attributes\DataProvider('seeds')]
+	#[DataProvider('seeds')]
 	public function testChunkPopulation(int $seed) : void{
 		$world = self::randomWorld($seed, 0);
 		$chunk = $world->getChunk(0, 0);

@@ -33,6 +33,7 @@ final class NetworkBroadcastUtilsTest extends TestCase{
 
 	private static function player(?NetworkSession $session) : Player{
 		return new class($session) extends Player{
+			/** @phpstan-ignore constructor.missingParentCall (test double) */
 			public function __construct(private ?NetworkSession $session){}
 
 			public function isConnected() : bool{
@@ -58,7 +59,7 @@ final class NetworkBroadcastUtilsTest extends TestCase{
 			$broadcaster = $this->createMock(PacketBroadcaster::class);
 			$targets = [];
 			for($i = 0; $i < $size; ++$i){
-				$session = $this->createStub(NetworkSession::class);
+				$session = self::createStub(NetworkSession::class);
 				$session->method("getBroadcaster")->willReturn($broadcaster);
 				$targets[spl_object_id($session)] = $session;
 				$player = self::player($session);

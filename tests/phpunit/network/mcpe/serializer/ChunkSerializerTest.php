@@ -42,7 +42,7 @@ use pocketmine\world\format\SubChunk;
 use function array_reverse;
 use function chr;
 
-class ChunkSerializerTest extends TestCase{
+final class ChunkSerializerTest extends TestCase{
 
 	private static function makeChunk() : Chunk{
 		$chunk = new Chunk([], true);

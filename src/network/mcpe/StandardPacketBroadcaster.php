@@ -83,7 +83,11 @@ final class StandardPacketBroadcaster implements PacketBroadcaster{
 		}
 
 		foreach($targetsByCompressor as $compressorTargets){
-			$compressor = $compressorTargets[array_key_first($compressorTargets)]->getCompressor();
+			$firstKey = array_key_first($compressorTargets);
+			if($firstKey === null){
+				continue;
+			}
+			$compressor = $compressorTargets[$firstKey]->getCompressor();
 			$threshold = $compressor->getCompressionThreshold();
 			if(count($compressorTargets) > 1 && $threshold !== null && $totalLength >= $threshold){
 				//do not prepare shared batch unless we're sure it will be compressed

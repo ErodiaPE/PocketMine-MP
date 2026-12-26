@@ -31,7 +31,7 @@ use function implode;
 use function serialize;
 
 #[RequiresPhpExtension('fastnoise')]
-class NativeSimplexTest extends TestCase{
+final class NativeSimplexTest extends TestCase{
 
 	/**
 	 * Any difference, even in the last bit, could create cliffs at the border of chunks which already exist.
