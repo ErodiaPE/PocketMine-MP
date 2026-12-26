@@ -75,6 +75,9 @@ jobs:
           client-payload: '{"branch": "${{ github.ref }}"}'
 
   draft:
+    permissions:
+      contents: write
+      pull-requests: write
     name: Create GitHub draft release
     needs: [check]
     if: needs.check.outputs.valid == 'true' || github.ref_type == 'tag' #ignore validity check for tags

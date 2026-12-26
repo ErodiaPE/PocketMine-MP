@@ -32,9 +32,9 @@ use function str_repeat;
 final class VersionInfo{
 	public const NAME = "Axolotl-PM";
 	public const BASE_VERSION = "5.53.1";
-	public const IS_DEVELOPMENT_BUILD = true;
+	public const IS_DEVELOPMENT_BUILD = false;
 	public const BUILD_CHANNEL = "stable";
-	public const GITHUB_URL = "https://github.com/axolotl-pm/PocketMine-MP";
+	public const GITHUB_URL = "https://github.com/ErodiaPE/PocketMine-MP";
 
 	/**
 	 * PocketMine-MP-specific version ID for world data. Used to determine what fixes need to be applied to old world

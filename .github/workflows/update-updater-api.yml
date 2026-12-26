@@ -12,6 +12,8 @@ on:
 
 jobs:
   build:
+    # Forks must configure their own external integration before opting in.
+    if: github.event_name == 'workflow_dispatch' || github.repository_owner == 'axolotl-pm' || vars.ENABLE_UPDATER_API == 'true'
     runs-on: ubuntu-latest
     concurrency: update-updater-api # only one job can run at a time, to avoid git conflicts when updating the repository
 

@@ -24,8 +24,8 @@ declare(strict_types=1);
 //Signatures of the optional extensions, so that analysis works without installing them.
 
 /**
- * @param \pocketmine\network\mcpe\NetworkSession[] $sessions
- * @param list<string> $packets
+ * @param pocketmine\network\mcpe\NetworkSession[] $sessions
+ * @param list<string>                             $packets
  */
 function packetbatch_broadcast(array $sessions, array $packets) : bool{}
 

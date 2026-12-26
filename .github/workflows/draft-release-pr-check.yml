@@ -72,7 +72,7 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           require: write
-          username: ${{ github.event.pull_request.user.login }}
+          username: ${{ github.event.pull_request.user.login || github.actor }}
           #technically this would be fine for dependabot but generally bots don't count as team members
           check-bot: true
 

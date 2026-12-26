@@ -12,6 +12,8 @@ on:
 
 jobs:
   build:
+    # Forks must configure their own external integration before opting in.
+    if: github.event_name == 'workflow_dispatch' || github.repository_owner == 'axolotl-pm' || vars.ENABLE_DISCORD_RELEASES == 'true'
     runs-on: ubuntu-latest
 
     steps:
