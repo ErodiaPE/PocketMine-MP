@@ -164,9 +164,21 @@ class AsyncPool{
 	 * - else, the worker with the smallest backlog is chosen.
 	 */
 	public function selectWorker() : int{
+		return $this->selectWorkerInRange($this->size);
+	}
+
+	/** @internal Leave the last worker available for latency-sensitive tasks. */
+	public function selectWorkerForGeneration() : int{
+		return $this->selectWorkerInRange($this->size > 1 ? $this->size - 1 : 1);
+	}
+
+	private function selectWorkerInRange(int $limit) : int{
 		$worker = null;
 		$minUsage = PHP_INT_MAX;
 		foreach($this->workers as $i => $entry){
+			if($i >= $limit){
+				continue;
+			}
 			if(($usage = $entry->tasks->count()) < $minUsage){
 				$worker = $i;
 				$minUsage = $usage;
@@ -175,9 +187,9 @@ class AsyncPool{
 				}
 			}
 		}
-		if($worker === null || ($minUsage > 0 && count($this->workers) < $this->size)){
+		if($minUsage > 0 && count($this->workers) < $this->size){
 			//select a worker to start on the fly
-			for($i = 0; $i < $this->size; ++$i){
+			for($i = 0; $i < $limit; ++$i){
 				if(!isset($this->workers[$i])){
 					$worker = $i;
 					break;

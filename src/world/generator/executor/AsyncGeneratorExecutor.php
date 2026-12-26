@@ -48,7 +48,8 @@ final class AsyncGeneratorExecutor implements GeneratorExecutor{
 		\Logger $logger,
 		private readonly AsyncPool $workerPool,
 		private readonly GeneratorExecutorSetupParameters $setupParameters,
-		?int $asyncContextId = null
+		?int $asyncContextId = null,
+		private readonly bool $reserveWorker = false
 	){
 		$this->logger = new \PrefixedLogger($logger, "AsyncGeneratorExecutor");
 
@@ -88,7 +89,7 @@ final class AsyncGeneratorExecutor implements GeneratorExecutor{
 			$adjacentChunks,
 			$onCompletion
 		);
-		$workerId = $this->workerPool->selectWorker();
+		$workerId = $this->reserveWorker ? $this->workerPool->selectWorkerForGeneration() : $this->workerPool->selectWorker();
 		if(!isset($this->workerPool->getRunningWorkers()[$workerId]) && isset($this->generatorRegisteredWorkers[$workerId])){
 			$this->logger->debug("Selected worker $workerId previously had generator registered, but is now offline");
 			unset($this->generatorRegisteredWorkers[$workerId]);

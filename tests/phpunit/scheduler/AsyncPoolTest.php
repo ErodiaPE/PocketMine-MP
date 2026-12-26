@@ -51,6 +51,25 @@ class AsyncPoolTest extends TestCase{
 		$this->pool->shutdown();
 	}
 
+	public function testGenerationWorkerReservation() : void{
+		$pool = new AsyncPool(1, 1024, new ThreadSafeClassLoader(), $this->mainLogger, new SleeperHandler());
+		try{
+			self::assertSame(0, $pool->selectWorkerForGeneration());
+			$pool->submitTaskToWorker(new class extends AsyncTask{
+				public function onRun() : void{
+					// The main thread keeps the task in its queue until collectTasks() runs.
+				}
+			}, 0);
+			$pool->increaseSize(2);
+			self::assertSame(0, $pool->selectWorkerForGeneration());
+			self::assertSame(1, $pool->selectWorker());
+			$pool->increaseSize(3);
+			self::assertSame(1, $pool->selectWorkerForGeneration());
+		}finally{
+			$pool->shutdown();
+		}
+	}
+
 	public function testTaskLeak() : void{
 		$start = microtime(true);
 		$this->pool->submitTask(new LeakTestAsyncTask());

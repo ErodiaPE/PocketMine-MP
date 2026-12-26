@@ -220,6 +220,9 @@ chunk-ticking:
 chunk-generation:
   #Max. amount of chunks in the waiting queue to be populated
   population-queue-size: 32
+  #Exclude one worker from terrain generation so other tasks can run sooner.
+  #This can reduce generation throughput. Has no effect with only one worker.
+  reserve-worker: false
 
 ticks-per:
   autosave: 6000

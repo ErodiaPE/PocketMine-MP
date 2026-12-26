@@ -509,6 +509,7 @@ class World implements ChunkManager{
 			throw new AssumptionFailedError("WorldManager should already have checked that the generator exists");
 		$generator->validateGeneratorOptions($this->provider->getWorldData()->getGeneratorOptions());
 
+		$cfg = $this->server->getConfigGroup();
 		$executorSetupParameters = new GeneratorExecutorSetupParameters(
 			worldMinY: $this->minY,
 			worldMaxY: $this->maxY,
@@ -522,7 +523,8 @@ class World implements ChunkManager{
 				$this->logger,
 				$this->workerPool,
 				$executorSetupParameters,
-				$this->worldId
+				$this->worldId,
+				$cfg->getPropertyBool(YmlServerProperties::CHUNK_GENERATION_RESERVE_WORKER, false)
 			);
 
 		$this->chunkPopulationRequestQueue = new \SplQueue();
@@ -547,7 +549,6 @@ class World implements ChunkManager{
 
 		$this->time = $this->provider->getWorldData()->getTime();
 
-		$cfg = $this->server->getConfigGroup();
 		$this->chunkTickRadius = min($this->server->getViewDistance(), max(0, $cfg->getPropertyInt(YmlServerProperties::CHUNK_TICKING_TICK_RADIUS, 4)));
 		if($cfg->getPropertyInt("chunk-ticking.per-tick", 40) <= 0){
 			//TODO: this needs l10n

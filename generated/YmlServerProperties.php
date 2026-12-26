@@ -55,6 +55,7 @@ final class YmlServerProperties{
 	public const AUTO_UPDATER_SUGGEST_CHANNELS = 'auto-updater.suggest-channels';
 	public const CHUNK_GENERATION = 'chunk-generation';
 	public const CHUNK_GENERATION_POPULATION_QUEUE_SIZE = 'chunk-generation.population-queue-size';
+	public const CHUNK_GENERATION_RESERVE_WORKER = 'chunk-generation.reserve-worker';
 	public const CHUNK_SENDING = 'chunk-sending';
 	public const CHUNK_SENDING_PER_TICK = 'chunk-sending.per-tick';
 	public const CHUNK_SENDING_SPAWN_RADIUS = 'chunk-sending.spawn-radius';
