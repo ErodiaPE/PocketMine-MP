@@ -27,6 +27,7 @@ declare(strict_types=1);
 namespace pocketmine\entity;
 
 use pocketmine\block\Block;
+use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\Water;
 use pocketmine\entity\animation\Animation;
 use pocketmine\event\entity\EntityDamageEvent;
@@ -65,6 +66,7 @@ use pocketmine\utils\Limits;
 use pocketmine\utils\Utils;
 use pocketmine\VersionInfo;
 use pocketmine\world\format\Chunk;
+use pocketmine\world\format\SubChunk;
 use pocketmine\world\Position;
 use pocketmine\world\sound\Sound;
 use pocketmine\world\World;
@@ -79,6 +81,7 @@ use function floatval;
 use function floor;
 use function fmod;
 use function get_class;
+use function max;
 use function min;
 use function sin;
 use function spl_object_id;
@@ -1316,9 +1319,38 @@ abstract class Entity{
 			$this->blocksAround = [];
 
 			$inset = 0.001; //Offset against floating-point errors
-			foreach($this->getBlocksIntersected($inset) as $block){
-				if($block->hasEntityCollision()){
-					$this->blocksAround[] = $block;
+			$minX = (int) floor($this->boundingBox->minX + $inset);
+			$minY = (int) floor($this->boundingBox->minY + $inset);
+			$minZ = (int) floor($this->boundingBox->minZ + $inset);
+			$maxX = (int) floor($this->boundingBox->maxX - $inset);
+			$maxY = (int) floor($this->boundingBox->maxY - $inset);
+			$maxZ = (int) floor($this->boundingBox->maxZ - $inset);
+
+			$world = $this->getWorld();
+			$worldMinY = $world->getMinY();
+			$worldMaxY = $world->getMaxY();
+			$minY = max($worldMinY, $minY);
+			$maxY = min($worldMaxY - 1, $maxY);
+			$hasEntityCollision = RuntimeBlockStateRegistry::getInstance()->hasEntityCollision;
+
+			for($z = $minZ; $z <= $maxZ; ++$z){
+				$chunkZ = $z >> Chunk::COORD_BIT_SIZE;
+				$relZ = $z & SubChunk::COORD_MASK;
+				for($x = $minX; $x <= $maxX; ++$x){
+					$chunk = $world->getChunk($x >> Chunk::COORD_BIT_SIZE, $chunkZ);
+					if($chunk === null){
+						continue;
+					}
+					$relX = $x & SubChunk::COORD_MASK;
+					for($y = $minY; $y <= $maxY; ++$y){
+						$stateId = $chunk->getSubChunk($y >> SubChunk::COORD_BIT_SIZE)->getBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ);
+						if(isset($hasEntityCollision[$stateId])){
+							$block = $world->getBlockAt($x, $y, $z);
+							if($block->hasEntityCollision()){
+								$this->blocksAround[] = $block;
+							}
+						}
+					}
 				}
 			}
 		}

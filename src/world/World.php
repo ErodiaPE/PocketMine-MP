@@ -73,6 +73,7 @@ use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\NetworkBroadcastUtils;
 use pocketmine\network\mcpe\protocol\BlockActorDataPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
+use pocketmine\network\mcpe\protocol\SetTimePacket;
 use pocketmine\network\mcpe\protocol\types\BlockPosition;
 use pocketmine\network\mcpe\protocol\UpdateBlockPacket;
 use pocketmine\player\Player;
@@ -186,10 +187,10 @@ class World implements ChunkManager{
 	 */
 	private array $entities = [];
 	/**
-	 * @var Vector3[] entity runtime ID => Vector3
-	 * @phpstan-var array<int, Vector3>
+	 * @var int[] entity runtime ID => chunkHash
+	 * @phpstan-var array<int, ChunkPosHash>
 	 */
-	private array $entityLastKnownPositions = [];
+	private array $entityLastKnownChunkHashes = [];
 
 	/**
 	 * @var Entity[][] chunkHash => [entity runtime ID => Entity]
@@ -935,9 +936,10 @@ class World implements ChunkManager{
 		if(count($targets) === 0){
 			$targets = $this->players;
 		}
-		foreach($targets as $player){
-			$player->getNetworkSession()->syncWorldTime($this->time);
+		if(count($targets) === 0){
+			return;
 		}
+		NetworkBroadcastUtils::broadcastPackets($targets, [SetTimePacket::create($this->time)]);
 	}
 
 	public function isDoingTick() : bool{
@@ -1426,26 +1428,53 @@ class World implements ChunkManager{
 		}
 
 		$blockFactory = $this->blockStateRegistry;
-		foreach($chunk->getSubChunks() as $Y => $subChunk){
-			if(!$subChunk->isEmptyFast()){
-				$k = 0;
-				for($i = 0; $i < $this->tickedBlocksPerSubchunkPerTick; ++$i){
-					if(($i % 5) === 0){
-						//60 bits will be used by 5 blocks (12 bits each)
-						$k = mt_rand(0, (1 << 60) - 1);
+		$randomTickBlocks = $this->randomTickBlocks;
+		for($Y = Chunk::MIN_SUBCHUNK_INDEX; $Y <= Chunk::MAX_SUBCHUNK_INDEX; ++$Y){
+			$subChunk = $chunk->getSubChunk($Y);
+			if($subChunk->isEmptyFast()){
+				continue;
+			}
+			$layers = $subChunk->getBlockLayers();
+			if(count($layers) === 0){
+				if(!isset($randomTickBlocks[$subChunk->getEmptyBlockId()])){
+					continue;
+				}
+			}else{
+				$layer0 = $layers[0];
+				if($layer0->getBitsPerBlock() === 0){
+					if(!isset($randomTickBlocks[$layer0->get(0, 0, 0)])){
+						continue;
 					}
-					$x = $k & SubChunk::COORD_MASK;
-					$y = ($k >> SubChunk::COORD_BIT_SIZE) & SubChunk::COORD_MASK;
-					$z = ($k >> (SubChunk::COORD_BIT_SIZE * 2)) & SubChunk::COORD_MASK;
-					$k >>= (SubChunk::COORD_BIT_SIZE * 3);
-
-					$state = $subChunk->getBlockStateId($x, $y, $z);
-
-					if(isset($this->randomTickBlocks[$state])){
-						$block = $blockFactory->fromStateId($state);
-						$block->position($this, $chunkX * Chunk::EDGE_LENGTH + $x, ($Y << SubChunk::COORD_BIT_SIZE) + $y, $chunkZ * Chunk::EDGE_LENGTH + $z);
-						$block->onRandomTick();
+				}else{
+					$hasTickable = false;
+					foreach($layer0->getPalette() as $paletteState){
+						if(isset($randomTickBlocks[$paletteState])){
+							$hasTickable = true;
+							break;
+						}
 					}
+					if(!$hasTickable){
+						continue;
+					}
+				}
+			}
+			$k = 0;
+			for($i = 0; $i < $this->tickedBlocksPerSubchunkPerTick; ++$i){
+				if(($i % 5) === 0){
+					//60 bits will be used by 5 blocks (12 bits each)
+					$k = mt_rand(0, (1 << 60) - 1);
+				}
+				$x = $k & SubChunk::COORD_MASK;
+				$y = ($k >> SubChunk::COORD_BIT_SIZE) & SubChunk::COORD_MASK;
+				$z = ($k >> (SubChunk::COORD_BIT_SIZE * 2)) & SubChunk::COORD_MASK;
+				$k >>= (SubChunk::COORD_BIT_SIZE * 3);
+
+				$state = $subChunk->getBlockStateId($x, $y, $z);
+
+				if(isset($randomTickBlocks[$state])){
+					$block = $blockFactory->fromStateId($state);
+					$block->position($this, $chunkX * Chunk::EDGE_LENGTH + $x, ($Y << SubChunk::COORD_BIT_SIZE) + $y, $chunkZ * Chunk::EDGE_LENGTH + $z);
+					$block->onRandomTick();
 				}
 			}
 		}
@@ -1550,59 +1579,59 @@ class World implements ChunkManager{
 	 * @phpstan-return list<Block>
 	 */
 	public function getCollisionBlocks(AxisAlignedBB $bb, bool $targetFirst = false) : array{
-		$minX = (int) floor($bb->minX - 1);
-		$minY = (int) floor($bb->minY - 1);
-		$minZ = (int) floor($bb->minZ - 1);
-		$maxX = (int) floor($bb->maxX + 1);
-		$maxY = (int) floor($bb->maxY + 1);
-		$maxZ = (int) floor($bb->maxZ + 1);
+		$origMinX = (int) floor($bb->minX - 1);
+		$origMinY = (int) floor($bb->minY - 1);
+		$origMinZ = (int) floor($bb->minZ - 1);
+		$origMaxX = (int) floor($bb->maxX + 1);
+		$origMaxY = (int) floor($bb->maxY + 1);
+		$origMaxZ = (int) floor($bb->maxZ + 1);
+
+		$minY = max($this->minY, $origMinY);
+		$maxY = min($this->maxY - 1, $origMaxY);
+		if($minY > $maxY){
+			return [];
+		}
 
 		$collides = [];
-
 		$collisionInfo = $this->blockStateRegistry->collisionInfo;
-		if($targetFirst){
-			for($z = $minZ; $z <= $maxZ; ++$z){
-				$zOverflow = $z === $minZ || $z === $maxZ;
-				for($x = $minX; $x <= $maxX; ++$x){
-					$zxOverflow = $zOverflow || $x === $minX || $x === $maxX;
-					for($y = $minY; $y <= $maxY; ++$y){
-						$overflow = $zxOverflow || $y === $minY || $y === $maxY;
 
-						$stateCollisionInfo = $this->getBlockCollisionInfo($x, $y, $z, $collisionInfo);
-						if($overflow ?
-							$stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_MAY_OVERFLOW && $this->getBlockAt($x, $y, $z)->collidesWithBB($bb) :
-							match ($stateCollisionInfo) {
-								RuntimeBlockStateRegistry::COLLISION_CUBE => true,
-								RuntimeBlockStateRegistry::COLLISION_NONE => false,
-								default => $this->getBlockAt($x, $y, $z)->collidesWithBB($bb)
-							}
-						){
-							return [$this->getBlockAt($x, $y, $z)];
-						}
-					}
+		for($z = $origMinZ; $z <= $origMaxZ; ++$z){
+			$zOverflow = $z === $origMinZ || $z === $origMaxZ;
+			$chunkZ = $z >> Chunk::COORD_BIT_SIZE;
+			$relZ = $z & SubChunk::COORD_MASK;
+			for($x = $origMinX; $x <= $origMaxX; ++$x){
+				$chunk = $this->chunks[World::chunkHash($x >> Chunk::COORD_BIT_SIZE, $chunkZ)] ?? null;
+				if($chunk === null){
+					continue;
 				}
-			}
-		}else{
-			//TODO: duplicated code :( this way is better for performance though
-			for($z = $minZ; $z <= $maxZ; ++$z){
-				$zOverflow = $z === $minZ || $z === $maxZ;
-				for($x = $minX; $x <= $maxX; ++$x){
-					$zxOverflow = $zOverflow || $x === $minX || $x === $maxX;
-					for($y = $minY; $y <= $maxY; ++$y){
-						$overflow = $zxOverflow || $y === $minY || $y === $maxY;
-
-						$stateCollisionInfo = $this->getBlockCollisionInfo($x, $y, $z, $collisionInfo);
-						if($overflow ?
-							$stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_MAY_OVERFLOW && $this->getBlockAt($x, $y, $z)->collidesWithBB($bb) :
-							match ($stateCollisionInfo) {
-								RuntimeBlockStateRegistry::COLLISION_CUBE => true,
-								RuntimeBlockStateRegistry::COLLISION_NONE => false,
-								default => $this->getBlockAt($x, $y, $z)->collidesWithBB($bb)
-							}
-						){
-							$collides[] = $this->getBlockAt($x, $y, $z);
+				$zxOverflow = $zOverflow || $x === $origMinX || $x === $origMaxX;
+				$relX = $x & SubChunk::COORD_MASK;
+				for($y = $minY; $y <= $maxY; ++$y){
+					$stateCollisionInfo = $collisionInfo[$chunk->getSubChunk($y >> SubChunk::COORD_BIT_SIZE)->getBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ)];
+					if($stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_NONE){
+						continue;
+					}
+					$overflow = $zxOverflow || $y === $origMinY || $y === $origMaxY;
+					if($overflow){
+						if($stateCollisionInfo !== RuntimeBlockStateRegistry::COLLISION_MAY_OVERFLOW){
+							continue;
+						}
+						$block = $this->getBlockAt($x, $y, $z);
+						if(!$block->collidesWithBB($bb)){
+							continue;
+						}
+					}elseif($stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_CUBE){
+						$block = $this->getBlockAt($x, $y, $z);
+					}else{
+						$block = $this->getBlockAt($x, $y, $z);
+						if(!$block->collidesWithBB($bb)){
+							continue;
 						}
 					}
+					if($targetFirst){
+						return [$block];
+					}
+					$collides[] = $block;
 				}
 			}
 		}
@@ -1692,9 +1721,22 @@ class World implements ChunkManager{
 		$collisionInfo = $this->blockStateRegistry->collisionInfo;
 
 		for($z = $minZ; $z <= $maxZ; ++$z){
+			$chunkZ = $z >> Chunk::COORD_BIT_SIZE;
+			$relZ = $z & SubChunk::COORD_MASK;
 			for($x = $minX; $x <= $maxX; ++$x){
-				$chunkPosHash = World::chunkHash($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE);
+				$chunkPosHash = World::chunkHash($x >> Chunk::COORD_BIT_SIZE, $chunkZ);
+				$chunk = $this->chunks[$chunkPosHash] ?? null;
+				$relX = $x & SubChunk::COORD_MASK;
 				for($y = $minY; $y <= $maxY; ++$y){
+					if($chunk !== null && $y >= $this->minY && $y < $this->maxY){
+						$stateCollisionInfo = $collisionInfo[$chunk->getSubChunk($y >> SubChunk::COORD_BIT_SIZE)->getBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ)];
+						if($stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_CUBE){
+							if($x + 1 > $bb->minX && $x < $bb->maxX && $y + 1 > $bb->minY && $y < $bb->maxY && $z + 1 > $bb->minZ && $z < $bb->maxZ){
+								$collides[] = new AxisAlignedBB($x, $y, $z, $x + 1, $y + 1, $z + 1);
+							}
+							continue;
+						}
+					}
 					$relativeBlockHash = World::chunkBlockHash($x, $y, $z);
 
 					$boxes = $this->blockCollisionBoxCache[$chunkPosHash][$relativeBlockHash] ??= $this->getBlockCollisionBoxesForCell($x, $y, $z, $collisionInfo);
@@ -2097,8 +2139,10 @@ class World implements ChunkManager{
 		$chunkHash = World::chunkHash($chunkX, $chunkZ);
 		$relativeBlockHash = World::chunkBlockHash($x, $y, $z);
 
-		unset($this->blockCache[$chunkHash][$relativeBlockHash]);
-		$this->blockCacheSize--;
+		if(isset($this->blockCache[$chunkHash][$relativeBlockHash])){
+			unset($this->blockCache[$chunkHash][$relativeBlockHash]);
+			$this->blockCacheSize--;
+		}
 		unset($this->blockCollisionBoxCache[$chunkHash][$relativeBlockHash]);
 		//blocks like fences have collision boxes that reach into neighbouring blocks, so we need to invalidate the
 		//caches for those blocks as well
@@ -2817,9 +2861,10 @@ class World implements ChunkManager{
 			//later on. Better we just force all entities to have a save ID, even if it might not be needed.
 			throw new \LogicException("Entity " . $entity::class . " is not registered for a save ID in EntityFactory");
 		}
-		$pos = $entity->getPosition()->asVector3();
-		$this->entitiesByChunk[World::chunkHash($pos->getFloorX() >> Chunk::COORD_BIT_SIZE, $pos->getFloorZ() >> Chunk::COORD_BIT_SIZE)][$entity->getId()] = $entity;
-		$this->entityLastKnownPositions[$entity->getId()] = $pos;
+		$pos = $entity->getPosition();
+		$chunkHash = World::chunkHash($pos->getFloorX() >> Chunk::COORD_BIT_SIZE, $pos->getFloorZ() >> Chunk::COORD_BIT_SIZE);
+		$this->entitiesByChunk[$chunkHash][$entity->getId()] = $entity;
+		$this->entityLastKnownChunkHashes[$entity->getId()] = $chunkHash;
 
 		if($entity instanceof Player){
 			$this->players[$entity->getId()] = $entity;
@@ -2839,8 +2884,7 @@ class World implements ChunkManager{
 		if(!array_key_exists($entity->getId(), $this->entities)){
 			throw new \InvalidArgumentException("Entity is not tracked by this world (possibly already removed?)");
 		}
-		$pos = $this->entityLastKnownPositions[$entity->getId()];
-		$chunkHash = World::chunkHash($pos->getFloorX() >> Chunk::COORD_BIT_SIZE, $pos->getFloorZ() >> Chunk::COORD_BIT_SIZE);
+		$chunkHash = $this->entityLastKnownChunkHashes[$entity->getId()];
 		if(isset($this->entitiesByChunk[$chunkHash][$entity->getId()])){
 			if(count($this->entitiesByChunk[$chunkHash]) === 1){
 				unset($this->entitiesByChunk[$chunkHash]);
@@ -2848,7 +2892,7 @@ class World implements ChunkManager{
 				unset($this->entitiesByChunk[$chunkHash][$entity->getId()]);
 			}
 		}
-		unset($this->entityLastKnownPositions[$entity->getId()]);
+		unset($this->entityLastKnownChunkHashes[$entity->getId()]);
 
 		if($entity instanceof Player){
 			unset($this->players[$entity->getId()]);
@@ -2863,25 +2907,21 @@ class World implements ChunkManager{
 	 * @internal
 	 */
 	public function onEntityMoved(Entity $entity) : void{
-		if(!array_key_exists($entity->getId(), $this->entityLastKnownPositions)){
+		$entityId = $entity->getId();
+		if(!isset($this->entityLastKnownChunkHashes[$entityId])){
 			//this can happen if the entity was teleported before addEntity() was called
 			return;
 		}
-		$oldPosition = $this->entityLastKnownPositions[$entity->getId()];
+		$oldChunkHash = $this->entityLastKnownChunkHashes[$entityId];
 		$newPosition = $entity->getPosition();
+		$newChunkHash = World::chunkHash($newPosition->getFloorX() >> Chunk::COORD_BIT_SIZE, $newPosition->getFloorZ() >> Chunk::COORD_BIT_SIZE);
 
-		$oldChunkX = $oldPosition->getFloorX() >> Chunk::COORD_BIT_SIZE;
-		$oldChunkZ = $oldPosition->getFloorZ() >> Chunk::COORD_BIT_SIZE;
-		$newChunkX = $newPosition->getFloorX() >> Chunk::COORD_BIT_SIZE;
-		$newChunkZ = $newPosition->getFloorZ() >> Chunk::COORD_BIT_SIZE;
-
-		if($oldChunkX !== $newChunkX || $oldChunkZ !== $newChunkZ){
-			$oldChunkHash = World::chunkHash($oldChunkX, $oldChunkZ);
-			if(isset($this->entitiesByChunk[$oldChunkHash][$entity->getId()])){
+		if($oldChunkHash !== $newChunkHash){
+			if(isset($this->entitiesByChunk[$oldChunkHash][$entityId])){
 				if(count($this->entitiesByChunk[$oldChunkHash]) === 1){
 					unset($this->entitiesByChunk[$oldChunkHash]);
 				}else{
-					unset($this->entitiesByChunk[$oldChunkHash][$entity->getId()]);
+					unset($this->entitiesByChunk[$oldChunkHash][$entityId]);
 				}
 			}
 
@@ -2897,10 +2937,9 @@ class World implements ChunkManager{
 				$entity->spawnTo($player);
 			}
 
-			$newChunkHash = World::chunkHash($newChunkX, $newChunkZ);
-			$this->entitiesByChunk[$newChunkHash][$entity->getId()] = $entity;
+			$this->entitiesByChunk[$newChunkHash][$entityId] = $entity;
+			$this->entityLastKnownChunkHashes[$entityId] = $newChunkHash;
 		}
-		$this->entityLastKnownPositions[$entity->getId()] = $newPosition->asVector3();
 	}
 
 	/**
@@ -3658,10 +3697,13 @@ class World implements ChunkManager{
 	public function doChunkGarbageCollection() : void{
 		$this->timings->doChunkGC->startTiming();
 
+		$spawn = $this->getSpawnLocation();
+		$spawnChunkX = $spawn->getFloorX() >> Chunk::COORD_BIT_SIZE;
+		$spawnChunkZ = $spawn->getFloorZ() >> Chunk::COORD_BIT_SIZE;
 		foreach($this->chunks as $index => $chunk){
 			if(!isset($this->unloadQueue[$index])){
 				World::getXZ($index, $X, $Z);
-				if(!$this->isSpawnChunk($X, $Z)){
+				if(!(abs($X - $spawnChunkX) <= 1 && abs($Z - $spawnChunkZ) <= 1)){
 					$this->unloadChunkRequest($X, $Z, true);
 				}
 			}

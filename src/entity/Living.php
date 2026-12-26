@@ -688,12 +688,14 @@ abstract class Living extends Entity{
 				$hasUpdate = true;
 			}
 
-			foreach($this->armorInventory->getContents() as $index => $item){
-				$oldItem = clone $item;
-				if($item->onTickWorn($this)){
-					$hasUpdate = true;
-					if(!$item->equalsExact($oldItem)){
-						$this->armorInventory->setItem($index, $item);
+			if($this->armorInventory->hasTickableWornItems()){
+				foreach($this->armorInventory->getContents() as $index => $item){
+					$oldItem = clone $item;
+					if($item->onTickWorn($this)){
+						$hasUpdate = true;
+						if(!$item->equalsExact($oldItem)){
+							$this->armorInventory->setItem($index, $item);
+						}
 					}
 				}
 			}

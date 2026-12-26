@@ -81,6 +81,26 @@ class ArmorInventory extends SimpleInventory{
 		$this->setItem(self::SLOT_FEET, $boots);
 	}
 
+	/**
+	 * @internal
+	 * Checks if any equipped armor piece overrides Item::onTickWorn() without cloning inventory contents.
+	 */
+	public function hasTickableWornItems() : bool{
+		/** @var array<class-string<Item>, bool> $overridesOnTickWorn */
+		static $overridesOnTickWorn = [];
+		foreach($this->slots as $item){
+			if($item === null){
+				continue;
+			}
+			$class = $item::class;
+			$hasOverride = $overridesOnTickWorn[$class] ??= (new \ReflectionMethod($class, 'onTickWorn'))->getDeclaringClass()->getName() !== Item::class;
+			if($hasOverride){
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static function validate(Inventory $inventory, Item $item, int $slot) : ?TransactionValidationException{
 		if($item instanceof Armor){
 			if($item->getArmorSlot() !== $slot){

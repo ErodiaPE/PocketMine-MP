@@ -272,4 +272,21 @@ class BlockTest extends TestCase{
 		$item2 = $defaultBlock->asItem();
 		self::assertTrue($item2->equalsExact($item));
 	}
+
+	public function testLiquidCollisionInfoAndEntityCollisionLookup() : void{
+		$waterId = VanillaBlocks::WATER()->getStateId();
+		$lavaId = VanillaBlocks::LAVA()->getStateId();
+		$fireId = VanillaBlocks::FIRE()->getStateId();
+		$cobwebId = VanillaBlocks::COBWEB()->getStateId();
+		$stoneId = VanillaBlocks::STONE()->getStateId();
+
+		self::assertSame(RuntimeBlockStateRegistry::COLLISION_NONE, $this->blockFactory->collisionInfo[$waterId]);
+		self::assertSame(RuntimeBlockStateRegistry::COLLISION_NONE, $this->blockFactory->collisionInfo[$lavaId]);
+		self::assertTrue(isset($this->blockFactory->hasEntityCollision[$waterId]));
+		self::assertTrue(isset($this->blockFactory->hasEntityCollision[$lavaId]));
+		self::assertTrue(isset($this->blockFactory->hasEntityCollision[$fireId]));
+		self::assertTrue(isset($this->blockFactory->hasEntityCollision[$cobwebId]));
+		self::assertFalse(isset($this->blockFactory->hasEntityCollision[Block::EMPTY_STATE_ID]));
+		self::assertFalse(isset($this->blockFactory->hasEntityCollision[$stoneId]));
+	}
 }

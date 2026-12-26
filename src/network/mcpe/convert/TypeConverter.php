@@ -77,6 +77,7 @@ class TypeConverter{
 	private int $shieldRuntimeId;
 
 	private SkinAdapter $skinAdapter;
+	private ?LittleEndianNbtSerializer $nbtSerializer = null;
 
 	public function __construct(bool $blockNetworkIdsAreHashes = false){
 		//TODO: inject stuff via constructor
@@ -255,7 +256,7 @@ class TypeConverter{
 	 * NBT but different server-side NBT.
 	 */
 	protected function hashNBT(Tag $tag) : string{
-		$encoded = (new LittleEndianNbtSerializer())->write(new TreeRoot($tag));
+		$encoded = ($this->nbtSerializer ??= new LittleEndianNbtSerializer())->write(new TreeRoot($tag));
 		return hash('sha256', $encoded, binary: true);
 	}
 
@@ -268,6 +269,13 @@ class TypeConverter{
 	 * Unfortunately, making this nice will require significant BC breaks, so this will have to do for now.
 	 */
 	protected function cleanupUnnecessaryItemNBT(CompoundTag $original) : CompoundTag{
+		if(
+			$this::class === self::class &&
+			$original->getTag(Item::TAG_BLOCK_ENTITY_TAG) === null &&
+			$original->getTag(Container::TAG_ITEMS) === null
+		){
+			return $original;
+		}
 		$tag = clone $original;
 		$anythingStripped = false;
 		foreach([
@@ -299,9 +307,7 @@ class TypeConverter{
 			//Display unmapped items as INFO_UPDATE, but stick something in their NBT to make sure they don't stack with
 			//other unmapped items.
 			[$id, $meta, $blockRuntimeId] = $this->itemTranslator->toNetworkId(VanillaBlocks::INFO_UPDATE()->asItem());
-			if($nbt === null){
-				$nbt = new CompoundTag();
-			}
+			$nbt = $nbt === null ? new CompoundTag() : clone $nbt;
 			$nbt->setLong(self::PM_ID_TAG, $itemStack->getStateId());
 		}else{
 			[$id, $meta, $blockRuntimeId] = $idMeta;

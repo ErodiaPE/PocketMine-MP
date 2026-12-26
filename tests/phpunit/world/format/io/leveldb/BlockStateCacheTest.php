@@ -28,6 +28,7 @@ use pocketmine\block\VanillaBlocks;
 use pocketmine\data\bedrock\block\BlockStateData;
 use pocketmine\data\bedrock\block\BlockStateSerializer;
 use pocketmine\data\bedrock\WorldDataVersions;
+use pocketmine\math\Facing;
 use pocketmine\nbt\LittleEndianNbtSerializer;
 use pocketmine\nbt\TreeRoot;
 use pocketmine\utils\Filesystem;
@@ -130,5 +131,47 @@ final class BlockStateCacheTest extends TestCase{
 		});
 		$this->saveStone();
 		self::assertSame(VanillaBlocks::DIRT()->getStateId(), $this->readBlock());
+	}
+
+	public function testLongBlockNameVariantsDoNotCollide() : void{
+		$states = [];
+		foreach([false, true] as $top){
+			foreach([false, true] as $open){
+				foreach([false, true] as $hingeRight){
+					foreach(Facing::HORIZONTAL as $facing){
+						$states[] = VanillaBlocks::OAK_DOOR()
+							->setTop($top)
+							->setOpen($open)
+							->setHingeRight($hingeRight)
+							->setFacing($facing)
+							->getStateId();
+					}
+				}
+			}
+		}
+		foreach([false, true] as $upsideDown){
+			foreach(Facing::HORIZONTAL as $facing){
+				$states[] = VanillaBlocks::POLISHED_BLACKSTONE_BRICK_STAIRS()
+					->setUpsideDown($upsideDown)
+					->setFacing($facing)
+					->getStateId();
+			}
+		}
+
+		$chunk = new Chunk([], true);
+		foreach($states as $i => $stateId){
+			$chunk->setBlockStateId($i & 0xf, $i >> 4, 0, $stateId);
+		}
+		$this->provider->saveChunk(0, 0, new ChunkData($chunk->getSubChunks(), true, [], []), Chunk::DIRTY_FLAGS_ALL);
+
+		// First load warms the read cache; second load exercises cache hits for all 40 variants.
+		for($pass = 0; $pass < 2; ++$pass){
+			$loaded = $this->provider->loadChunk(0, 0);
+			self::assertNotNull($loaded);
+			$subChunk = $loaded->getData()->getSubChunks()[0];
+			foreach($states as $i => $stateId){
+				self::assertSame($stateId, $subChunk->getBlockStateId($i & 0xf, $i >> 4, 0), "Pass $pass mismatch at index $i");
+			}
+		}
 	}
 }

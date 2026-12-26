@@ -84,38 +84,51 @@ final class ItemSerializer{
 	}
 
 	/**
+	 * @internal
+	 * @phpstan-template TItemType of Item
+	 * @phpstan-param TItemType $item
+	 *
+	 * @throws ItemTypeSerializeException
+	 */
+	public function serializeTypeWithoutTag(Item $item) : Data{
+		if($item->isNull()){
+			throw new \InvalidArgumentException("Cannot serialize a null itemstack");
+		}
+		if($item instanceof ItemBlock){
+			return $this->serializeBlockItem($item->getBlock());
+		}
+
+		$index = $item->getTypeId();
+
+		$locatedSerializer = $this->itemSerializers[$index] ?? null;
+		if($locatedSerializer === null){
+			throw new ItemTypeSerializeException("No serializer registered for " . get_class($item) . " ($index) " . $item->getName());
+		}
+
+		/**
+		 * TODO: there is no guarantee that this type actually matches that of $item - a plugin may have stolen
+		 * the type ID of the item (which never makes sense, even in a world where overriding item types is a thing).
+		 * In the future we'll need some way to guarantee that type IDs are never reused (perhaps spl_object_id()?)
+		 *
+		 * @var \Closure $serializer
+		 * @phpstan-var \Closure(TItemType) : Data $serializer
+		 */
+		$serializer = $locatedSerializer;
+
+		/** @var Data $data */
+		$data = $serializer($item);
+
+		return $data;
+	}
+
+	/**
 	 * @phpstan-template TItemType of Item
 	 * @phpstan-param TItemType $item
 	 *
 	 * @throws ItemTypeSerializeException
 	 */
 	public function serializeType(Item $item) : Data{
-		if($item->isNull()){
-			throw new \InvalidArgumentException("Cannot serialize a null itemstack");
-		}
-		if($item instanceof ItemBlock){
-			$data = $this->serializeBlockItem($item->getBlock());
-		}else{
-			$index = $item->getTypeId();
-
-			$locatedSerializer = $this->itemSerializers[$index] ?? null;
-			if($locatedSerializer === null){
-				throw new ItemTypeSerializeException("No serializer registered for " . get_class($item) . " ($index) " . $item->getName());
-			}
-
-			/**
-			 * TODO: there is no guarantee that this type actually matches that of $item - a plugin may have stolen
-			 * the type ID of the item (which never makes sense, even in a world where overriding item types is a thing).
-			 * In the future we'll need some way to guarantee that type IDs are never reused (perhaps spl_object_id()?)
-			 *
-			 * @var \Closure $serializer
-			 * @phpstan-var \Closure(TItemType) : Data $serializer
-			 */
-			$serializer = $locatedSerializer;
-
-			/** @var Data $data */
-			$data = $serializer($item);
-		}
+		$data = $this->serializeTypeWithoutTag($item);
 
 		$resultTag = $item->getNamedTag();
 		if($resultTag->count() > 0){

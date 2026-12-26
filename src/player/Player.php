@@ -1355,14 +1355,52 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	}
 
 	protected function checkNearEntities() : void{
-		foreach($this->getWorld()->getNearbyEntities($this->boundingBox->expandedCopy(1, 0.5, 1), $this) as $entity){
-			$entity->scheduleUpdate();
+		/** @var array<class-string<Entity>, bool> $customPlayerCollision */
+		static $customPlayerCollision = [];
+		$bb = $this->boundingBox;
+		$minX = $bb->minX - 1;
+		$minY = $bb->minY - 0.5;
+		$minZ = $bb->minZ - 1;
+		$maxX = $bb->maxX + 1;
+		$maxY = $bb->maxY + 0.5;
+		$maxZ = $bb->maxZ + 1;
 
-			if(!$entity->isAlive() || $entity->isFlaggedForDespawn()){
-				continue;
+		$minChunkX = ((int) floor($minX - 2)) >> Chunk::COORD_BIT_SIZE;
+		$maxChunkX = ((int) floor($maxX + 2)) >> Chunk::COORD_BIT_SIZE;
+		$minChunkZ = ((int) floor($minZ - 2)) >> Chunk::COORD_BIT_SIZE;
+		$maxChunkZ = ((int) floor($maxZ + 2)) >> Chunk::COORD_BIT_SIZE;
+
+		$world = $this->getWorld();
+		for($x = $minChunkX; $x <= $maxChunkX; ++$x){
+			for($z = $minChunkZ; $z <= $maxChunkZ; ++$z){
+				foreach($world->getChunkEntities($x, $z) as $entity){
+					if($entity === $this){
+						continue;
+					}
+					// Players are always ticked and only need collision checks if a subclass overrides onCollideWithPlayer().
+					if($entity instanceof Player){
+						$class = $entity::class;
+						$overrides = $customPlayerCollision[$class] ??= (new \ReflectionMethod($class, 'onCollideWithPlayer'))->getDeclaringClass()->getName() !== Entity::class;
+						if(!$overrides){
+							continue;
+						}
+					}
+					$entBB = $entity->boundingBox;
+					if(
+						$entBB->maxX > $minX && $entBB->minX < $maxX &&
+						$entBB->maxY > $minY && $entBB->minY < $maxY &&
+						$entBB->maxZ > $minZ && $entBB->minZ < $maxZ
+					){
+						$entity->scheduleUpdate();
+
+						if(!$entity->isAlive() || $entity->isFlaggedForDespawn()){
+							continue;
+						}
+
+						$entity->onCollideWithPlayer($this);
+					}
+				}
 			}
-
-			$entity->onCollideWithPlayer($this);
 		}
 	}
 
@@ -1441,13 +1479,17 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$this->moveRateLimit = min(self::MOVE_BACKLOG_SIZE, max(0, $this->moveRateLimit) + self::MOVES_PER_TICK * $multiplier);
 		$this->lastMovementProcess = $now;
 
-		$from = clone $this->lastLocation;
-		$to = clone $this->location;
-
-		$delta = $to->distanceSquared($from);
-		$deltaAngle = abs($this->lastLocation->yaw - $to->yaw) + abs($this->lastLocation->pitch - $to->pitch);
+		$lastLoc = $this->lastLocation;
+		$curLoc = $this->location;
+		$dx = $curLoc->x - $lastLoc->x;
+		$dy = $curLoc->y - $lastLoc->y;
+		$dz = $curLoc->z - $lastLoc->z;
+		$delta = $dx * $dx + $dy * $dy + $dz * $dz;
+		$deltaAngle = abs($lastLoc->yaw - $curLoc->yaw) + abs($lastLoc->pitch - $curLoc->pitch);
 
 		if($delta > 0.0001 || $deltaAngle > 1.0){
+			$from = clone $lastLoc;
+			$to = clone $curLoc;
 			if(PlayerMoveEvent::hasHandlers()){
 				$ev = new PlayerMoveEvent($this, $from, $to);
 

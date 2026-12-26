@@ -68,6 +68,10 @@ class RegisteredListener{
 		if($event instanceof Cancellable && $event->isCancelled() && !$this->isHandlingCancelled()){
 			return;
 		}
+		if(!TimingsHandler::isEnabled()){
+			($this->handler)($event);
+			return;
+		}
 		$this->timings->startTiming();
 		try{
 			($this->handler)($event);

@@ -120,6 +120,7 @@ use pocketmine\promise\Promise;
 use pocketmine\promise\PromiseResolver;
 use pocketmine\Server;
 use pocketmine\timings\Timings;
+use pocketmine\timings\TimingsHandler;
 use pocketmine\utils\AssumptionFailedError;
 use pocketmine\utils\ObjectSet;
 use pocketmine\utils\TextFormat;
@@ -512,8 +513,8 @@ class NetworkSession{
 			throw new PacketHandlingException("Unexpected non-serverbound packet");
 		}
 
-		$timings = Timings::getReceiveDataPacketTimings($packet);
-		$timings->startTiming();
+		$timings = TimingsHandler::isEnabled() ? Timings::getReceiveDataPacketTimings($packet) : null;
+		$timings?->startTiming();
 
 		try{
 			$handlerAction = PacketHandlerAction::DISCARD_WITH_DEBUG;
@@ -545,8 +546,8 @@ class NetworkSession{
 				return;
 			}
 
-			$decodeTimings = Timings::getDecodeDataPacketTimings($packet);
-			$decodeTimings->startTiming();
+			$decodeTimings = TimingsHandler::isEnabled() ? Timings::getDecodeDataPacketTimings($packet) : null;
+			$decodeTimings?->startTiming();
 			try{
 				$stream = new ByteBufferReader($buffer);
 				try{
@@ -559,7 +560,7 @@ class NetworkSession{
 					$this->logger->debug("Still " . strlen($remains) . " bytes unread in " . $packet->getName() . ": " . bin2hex($remains));
 				}
 			}finally{
-				$decodeTimings->stopTiming();
+				$decodeTimings?->stopTiming();
 			}
 
 			if(DataPacketReceiveEvent::hasHandlers()){
@@ -569,17 +570,17 @@ class NetworkSession{
 					return;
 				}
 			}
-			$handlerTimings = Timings::getHandleDataPacketTimings($packet);
-			$handlerTimings->startTiming();
+			$handlerTimings = TimingsHandler::isEnabled() ? Timings::getHandleDataPacketTimings($packet) : null;
+			$handlerTimings?->startTiming();
 			try{
 				if($this->handler === null || !$packet->handle($this->handler)){
 					$this->unhandledPacketDebug($packet, $buffer, "Handler rejected");
 				}
 			}finally{
-				$handlerTimings->stopTiming();
+				$handlerTimings?->stopTiming();
 			}
 		}finally{
-			$timings->stopTiming();
+			$timings?->stopTiming();
 		}
 	}
 
@@ -608,8 +609,8 @@ class NetworkSession{
 			throw new \InvalidArgumentException("Attempted to send " . get_class($packet) . " to " . $this->getDisplayName() . " too early");
 		}
 
-		$timings = Timings::getSendDataPacketTimings($packet);
-		$timings->startTiming();
+		$timings = TimingsHandler::isEnabled() ? Timings::getSendDataPacketTimings($packet) : null;
+		$timings?->startTiming();
 		try{
 			if(DataPacketSendEvent::hasHandlers()){
 				$ev = new DataPacketSendEvent([$this], [$packet]);
@@ -636,7 +637,7 @@ class NetworkSession{
 
 			return true;
 		}finally{
-			$timings->stopTiming();
+			$timings?->stopTiming();
 		}
 	}
 
@@ -662,6 +663,10 @@ class NetworkSession{
 	 * @internal
 	 */
 	public static function encodePacketTimed(ByteBufferWriter $serializer, ClientboundPacket $packet) : string{
+		if(!TimingsHandler::isEnabled()){
+			$packet->encode($serializer);
+			return $serializer->getData();
+		}
 		$timings = Timings::getEncodeDataPacketTimings($packet);
 		$timings->startTiming();
 		try{

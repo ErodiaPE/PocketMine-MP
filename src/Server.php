@@ -59,9 +59,12 @@ use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\convert\TypeConverterSetupTask;
 use pocketmine\network\mcpe\encryption\EncryptionContext;
 use pocketmine\network\mcpe\nethernet\NetherNetTransport;
+use pocketmine\network\mcpe\NetworkBroadcastUtils;
 use pocketmine\network\mcpe\NetworkSession;
+use pocketmine\network\mcpe\protocol\PlayerListPacket;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\network\mcpe\protocol\types\CompressionAlgorithm;
+use pocketmine\network\mcpe\protocol\types\PlayerListEntry;
 use pocketmine\network\mcpe\raklib\RakLibTransport;
 use pocketmine\network\mcpe\StandardEntityEventBroadcaster;
 use pocketmine\network\mcpe\StandardPacketBroadcaster;
@@ -1824,8 +1827,30 @@ class Server{
 			(string) round($position->z, 4)
 		)));
 
+		$skin = $player->getSkin();
+		$bySkinAdapter = [];
+		$skinAdapters = [];
 		foreach($this->playerList as $p){
-			$p->getNetworkSession()->onPlayerAdded($player);
+			$pSession = $p->getNetworkSession();
+			if($pSession::class !== NetworkSession::class){
+				$pSession->onPlayerAdded($player);
+			}elseif($p->isConnected()){
+				$adapter = $pSession->getTypeConverter()->getSkinAdapter();
+				$adapterId = spl_object_id($adapter);
+				$skinAdapters[$adapterId] = $adapter;
+				$bySkinAdapter[$adapterId][] = $p;
+			}
+		}
+		foreach($bySkinAdapter as $adapterId => $targets){
+			NetworkBroadcastUtils::broadcastPackets($targets, [
+				PlayerListPacket::create([PlayerListEntry::createAdditionEntry(
+					$player->getUniqueId(),
+					$player->getId(),
+					$player->getDisplayName(),
+					$skinAdapters[$adapterId]->toSkinData($skin),
+					$player->getXuid()
+				)])
+			]);
 		}
 		$rawUUID = $player->getUniqueId()->getBytes();
 		$this->playerList[$rawUUID] = $player;
@@ -1840,8 +1865,19 @@ class Server{
 	public function removeOnlinePlayer(Player $player) : void{
 		if(isset($this->playerList[$rawUUID = $player->getUniqueId()->getBytes()])){
 			unset($this->playerList[$rawUUID]);
+			$targets = [];
 			foreach($this->playerList as $p){
-				$p->getNetworkSession()->onPlayerRemoved($player);
+				$pSession = $p->getNetworkSession();
+				if($pSession::class !== NetworkSession::class){
+					$pSession->onPlayerRemoved($player);
+				}else{
+					$targets[] = $p;
+				}
+			}
+			if(count($targets) > 0){
+				NetworkBroadcastUtils::broadcastPackets($targets, [
+					PlayerListPacket::create([PlayerListEntry::createRemovalEntry($player->getUniqueId())])
+				]);
 			}
 		}
 	}

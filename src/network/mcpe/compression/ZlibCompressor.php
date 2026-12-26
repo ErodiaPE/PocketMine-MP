@@ -58,6 +58,16 @@ final class ZlibCompressor implements Compressor{
 		return $this->minCompressionSize;
 	}
 
+	/** @internal */
+	public function getCompressionLevel() : int{
+		return $this->level;
+	}
+
+	/** @internal */
+	public function getMaxDecompressionSize() : int{
+		return $this->maxDecompressionSize;
+	}
+
 	/**
 	 * @throws DecompressionException
 	 */

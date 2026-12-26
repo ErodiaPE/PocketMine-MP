@@ -87,6 +87,13 @@ class RuntimeBlockStateRegistry{
 	 */
 	public array $collisionInfo = [];
 
+	/**
+	 * Map of state ID -> true for blocks which may trigger entity-inside collision callbacks
+	 * @var true[]
+	 * @phpstan-var array<int, true>
+	 */
+	public array $hasEntityCollision = [];
+
 	public function __construct(){
 		foreach(VanillaBlocks::getAll() as $block){
 			$this->register($block);
@@ -134,6 +141,14 @@ class RuntimeBlockStateRegistry{
 	 * major version. For now, this hack nets major performance wins.
 	 */
 	private static function calculateCollisionInfo(Block $block) : int{
+		if($block instanceof Liquid){
+			$recalcDeclarer = (new \ReflectionMethod($block, 'recalculateCollisionBoxes'))->getDeclaringClass()->getName();
+			$offsetDeclarer = (new \ReflectionMethod($block, 'getModelPositionOffset'))->getDeclaringClass()->getName();
+			if($recalcDeclarer === Liquid::class && $offsetDeclarer === Block::class){
+				// Liquid only overrides readStateFromWorld() to clear its cached flowVector; it has no collision boxes.
+				return self::COLLISION_NONE;
+			}
+		}
 		if(
 			self::overridesBlockMethod($block->getModelPositionOffset(...)) ||
 			self::overridesBlockMethod($block->readStateFromWorld(...))
@@ -191,6 +206,9 @@ class RuntimeBlockStateRegistry{
 			}
 
 			$this->collisionInfo[$index] = self::calculateCollisionInfo($block);
+			if($block->hasEntityCollision() || (self::overridesBlockMethod($block->hasEntityCollision(...)) && self::overridesBlockMethod($block->readStateFromWorld(...)))){
+				$this->hasEntityCollision[$index] = true;
+			}
 		}
 	}
 

@@ -31,20 +31,38 @@ class CompressBatchTask extends AsyncTask{
 
 	private const TLS_KEY_PROMISE = "promise";
 
-	/** @phpstan-var NonThreadSafeValue<Compressor> */
-	private NonThreadSafeValue $compressor;
+	/** @phpstan-var NonThreadSafeValue<Compressor>|null */
+	private ?NonThreadSafeValue $compressor = null;
+	private int $zlibLevel = 0;
+	private ?int $zlibMinCompressionSize = null;
+	private int $zlibMaxDecompressionSize = 0;
 
 	public function __construct(
 		private string $data,
 		CompressBatchPromise $promise,
 		Compressor $compressor
 	){
-		$this->compressor = new NonThreadSafeValue($compressor);
+		if($compressor instanceof ZlibCompressor){
+			$this->zlibLevel = $compressor->getCompressionLevel();
+			$this->zlibMinCompressionSize = $compressor->getCompressionThreshold();
+			$this->zlibMaxDecompressionSize = $compressor->getMaxDecompressionSize();
+		}else{
+			$this->compressor = self::wrapCompressor($compressor);
+		}
 		$this->storeLocal(self::TLS_KEY_PROMISE, $promise);
 	}
 
+	/**
+	 * @phpstan-return NonThreadSafeValue<Compressor>
+	 */
+	private static function wrapCompressor(Compressor $compressor) : NonThreadSafeValue{
+		return new NonThreadSafeValue($compressor);
+	}
+
 	public function onRun() : void{
-		$compressor = $this->compressor->deserialize();
+		$compressor = $this->compressor !== null ?
+			$this->compressor->deserialize() :
+			new ZlibCompressor($this->zlibLevel, $this->zlibMinCompressionSize, $this->zlibMaxDecompressionSize);
 		$this->setResult(chr($compressor->getNetworkType()->value) . $compressor->compress($this->data));
 	}
 

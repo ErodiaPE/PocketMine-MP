@@ -87,9 +87,12 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	private const CAVES_CLIFFS_EXPERIMENTAL_SUBCHUNK_KEY_OFFSET = 4;
 
 	private const BLOCK_STATE_READ_PREFIX_BYTES = 40;
+	private const BLOCK_STATE_READ_STANDARD_HEADER = "\x0a\x00\x00\x08\x04\x00name";
+	private const BLOCK_STATE_READ_STANDARD_HEADER_LEN = 10;
+	private const BLOCK_STATE_READ_MAX_NAME_LEN = 128;
 	private const BLOCK_STATE_READ_MAX_BYTES = 1024;
-	private const BLOCK_STATE_READ_MAX_ENTRIES = 2048;
-	private const BLOCK_STATE_READ_MAX_PER_PREFIX = 8;
+	private const BLOCK_STATE_READ_MAX_ENTRIES = 4096;
+	private const BLOCK_STATE_READ_MAX_PER_PREFIX = 32;
 	private const BLOCK_STATE_WRITE_MAX_BYTES = 4096;
 	private const BLOCK_STATE_WRITE_MAX_ENTRIES = 4096;
 
@@ -98,6 +101,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	private int $blockStateReadCacheSize = 0;
 	/** @var array<int, string> */
 	private array $blockStateWriteCache = [];
+	private ?LittleEndianNbtSerializer $nbtSerializer = null;
 
 	protected \LevelDB $db;
 
@@ -176,7 +180,6 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 		}catch(\InvalidArgumentException $e){
 			throw new CorruptedChunkException("Failed to deserialize paletted storage: " . $e->getMessage(), 0, $e);
 		}
-		$nbt = null;
 		$palette = [];
 
 		if($bitsPerBlock === 0){
@@ -215,25 +218,40 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 		for($i = 0; $i < $paletteSize; ++$i){
 			$start = $stream->getOffset();
 			$prefix = null;
+			$minCachedLength = self::BLOCK_STATE_READ_PREFIX_BYTES;
 			$blockStateNbt = null;
-			if($cacheBlockStates && $bufferSize - $start >= self::BLOCK_STATE_READ_PREFIX_BYTES){
-				$prefix = substr($buffer, $start, self::BLOCK_STATE_READ_PREFIX_BYTES);
-				// A prefix only selects candidates. Match the complete root before skipping any bytes.
-				foreach($this->blockStateReadCache[$prefix] ?? [] as [$bytes, $tag]){
-					$length = strlen($bytes);
-					if($bufferSize - $start >= $length && substr_compare($buffer, $bytes, $start, $length) === 0){
-						// Plugins can replace mappings and add upgrade schemas after a chunk has been loaded.
-						$blockStateNbt = $tag;
-						$prefix = null;
-						$stream->setOffset($start + $length);
-						break;
+			if($cacheBlockStates){
+				$remaining = $bufferSize - $start;
+				if($remaining >= self::BLOCK_STATE_READ_STANDARD_HEADER_LEN + 2 &&
+					substr_compare($buffer, self::BLOCK_STATE_READ_STANDARD_HEADER, $start, self::BLOCK_STATE_READ_STANDARD_HEADER_LEN) === 0){
+					$nameLen = ord($buffer[$start + 10]) | (ord($buffer[$start + 11]) << 8);
+					if($nameLen > 0 && $nameLen <= self::BLOCK_STATE_READ_MAX_NAME_LEN && $remaining >= 12 + $nameLen){
+						// Key standard blockstates by full block name so long names don't collide on a 40-byte prefix.
+						$prefix = "\x00" . substr($buffer, $start + 12, $nameLen);
+						$minCachedLength = 12 + $nameLen;
+					}
+				}
+				if($prefix === null && $remaining >= self::BLOCK_STATE_READ_PREFIX_BYTES){
+					$prefix = substr($buffer, $start, self::BLOCK_STATE_READ_PREFIX_BYTES);
+				}
+				if($prefix !== null){
+					// A prefix only selects candidates. Match the complete root before skipping any bytes.
+					foreach($this->blockStateReadCache[$prefix] ?? [] as [$bytes, $tag]){
+						$length = strlen($bytes);
+						if($remaining >= $length && substr_compare($buffer, $bytes, $start, $length) === 0){
+							// Plugins can replace mappings and add upgrade schemas after a chunk has been loaded.
+							$blockStateNbt = $tag;
+							$prefix = null;
+							$stream->setOffset($start + $length);
+							break;
+						}
 					}
 				}
 			}
 			if($blockStateNbt === null){
 				try{
 					$offset = $start;
-					$blockStateNbt = ($nbt ??= new LittleEndianNbtSerializer())->read($buffer, $offset)->mustGetCompoundTag();
+					$blockStateNbt = ($this->nbtSerializer ??= new LittleEndianNbtSerializer())->read($buffer, $offset)->mustGetCompoundTag();
 					$stream->setOffset($offset);
 				}catch(NbtDataException $e){
 					throw new CorruptedChunkException("Invalid blockstate NBT at offset $i in paletted storage: " . $e->getMessage(), 0, $e);
@@ -253,7 +271,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 			try{
 				$palette[] = $this->blockStateDeserializer->deserialize($blockStateData);
 				$length = $stream->getOffset() - $start;
-				if($prefix !== null && $length >= self::BLOCK_STATE_READ_PREFIX_BYTES &&
+				if($prefix !== null && $length >= $minCachedLength &&
 					$length <= self::BLOCK_STATE_READ_MAX_BYTES &&
 					$this->blockStateReadCacheSize < self::BLOCK_STATE_READ_MAX_ENTRIES &&
 					count($this->blockStateReadCache[$prefix] ?? []) < self::BLOCK_STATE_READ_MAX_PER_PREFIX){
@@ -290,11 +308,10 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 		if($blocks->getBitsPerBlock() !== 0){
 			$stream->putLInt(count($palette));
 		}
-		$nbt = null;
 		foreach($palette as $p){
 			$bytes = $this->blockStateWriteCache[$p] ?? null;
 			if($bytes === null){
-				$bytes = ($nbt ??= new LittleEndianNbtSerializer())->write(new TreeRoot($this->blockStateSerializer->serialize($p)->toNbt()));
+				$bytes = ($this->nbtSerializer ??= new LittleEndianNbtSerializer())->write(new TreeRoot($this->blockStateSerializer->serialize($p)->toNbt()));
 				// A subclass can replace its serializer at any time.
 				if($this::class === self::class &&
 					count($this->blockStateWriteCache) < self::BLOCK_STATE_WRITE_MAX_ENTRIES &&
@@ -778,7 +795,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 				throw new CorruptedChunkException("don't know how to decode chunk format version $chunkVersion");
 		}
 
-		$nbt = new LittleEndianNbtSerializer();
+		$nbt = $this->nbtSerializer ??= new LittleEndianNbtSerializer();
 
 		$entities = [];
 		if(($entityData = $this->db->get($index . ChunkDataKey::ENTITIES)) !== false && $entityData !== ""){
@@ -871,7 +888,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	 */
 	private function writeTags(array $targets, string $index, \LevelDBWriteBatch $write) : void{
 		if(count($targets) > 0){
-			$nbt = new LittleEndianNbtSerializer();
+			$nbt = $this->nbtSerializer ??= new LittleEndianNbtSerializer();
 			$write->put($index, $nbt->writeMultiple(array_map(fn(CompoundTag $tag) => new TreeRoot($tag), $targets)));
 		}else{
 			$write->delete($index);

@@ -27,6 +27,7 @@ declare(strict_types=1);
 namespace pocketmine\event;
 
 use pocketmine\timings\Timings;
+use pocketmine\timings\TimingsHandler;
 use function count;
 use function get_class;
 
@@ -52,8 +53,8 @@ abstract class Event{
 			throw new \RuntimeException("Recursive event call detected (reached max depth of " . self::MAX_EVENT_CALL_DEPTH . " calls)");
 		}
 
-		$timings = Timings::getEventTimings($this);
-		$timings->startTiming();
+		$timings = TimingsHandler::isEnabled() ? Timings::getEventTimings($this) : null;
+		$timings?->startTiming();
 
 		$handlers = HandlerListManager::global()->getHandlersFor(static::class);
 
@@ -64,7 +65,7 @@ abstract class Event{
 			}
 		}finally{
 			--self::$eventCallDepth;
-			$timings->stopTiming();
+			$timings?->stopTiming();
 		}
 	}
 

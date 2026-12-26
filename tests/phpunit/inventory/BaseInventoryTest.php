@@ -24,6 +24,8 @@ declare(strict_types=1);
 namespace pocketmine\inventory;
 
 use PHPUnit\Framework\TestCase;
+use pocketmine\entity\Entity;
+use pocketmine\entity\Living;
 use pocketmine\item\Item;
 use pocketmine\item\VanillaItems;
 
@@ -105,5 +107,21 @@ class BaseInventoryTest extends TestCase{
 		$item = VanillaItems::APPLE();
 		$item->setCount($item->getMaxStackSize());
 		self::assertSame($item->getMaxStackSize(), $inventory->getAddableItemQuantity($item));
+	}
+
+	public function testArmorInventoryHasTickableWornItems() : void{
+		$holder = self::createStub(Living::class);
+		(new \ReflectionProperty(Entity::class, "closed"))->setValue($holder, true);
+		$armor = new ArmorInventory($holder);
+		self::assertFalse($armor->hasTickableWornItems());
+
+		$armor->setHelmet(VanillaItems::DIAMOND_HELMET());
+		$armor->setChestplate(VanillaItems::DIAMOND_CHESTPLATE());
+		$armor->setLeggings(VanillaItems::DIAMOND_LEGGINGS());
+		$armor->setBoots(VanillaItems::DIAMOND_BOOTS());
+		self::assertFalse($armor->hasTickableWornItems());
+
+		$armor->setHelmet(VanillaItems::TURTLE_HELMET());
+		self::assertTrue($armor->hasTickableWornItems());
 	}
 }
