@@ -871,10 +871,6 @@ abstract class Entity{
 
 	protected function checkObstruction(float $x, float $y, float $z) : bool{
 		$world = $this->getWorld();
-		if(count($world->getBlockCollisionBoxes($this->boundingBox)) === 0){
-			return false;
-		}
-
 		$floorX = (int) floor($x);
 		$floorY = (int) floor($y);
 		$floorZ = (int) floor($z);
@@ -883,7 +879,8 @@ abstract class Entity{
 		$diffY = $y - $floorY;
 		$diffZ = $z - $floorZ;
 
-		if($world->getBlockAt($floorX, $floorY, $floorZ)->isSolid()){
+		//check the block first, it's a lot cheaper than getting the collision boxes
+		if($world->getBlockAt($floorX, $floorY, $floorZ)->isSolid() && count($world->getBlockCollisionBoxes($this->boundingBox)) > 0){
 			$westNonSolid = !$world->getBlockAt($floorX - 1, $floorY, $floorZ)->isSolid();
 			$eastNonSolid = !$world->getBlockAt($floorX + 1, $floorY, $floorZ)->isSolid();
 			$downNonSolid = !$world->getBlockAt($floorX, $floorY - 1, $floorZ)->isSolid();

@@ -66,6 +66,12 @@ class WorldManager{
 	private bool $autoSave = true;
 	private int $autoSaveTicks = self::TICKS_PER_AUTOSAVE;
 	private int $autoSaveTicker = 0;
+	/**
+	 * Worlds waiting for their autosave. Only one is saved per tick.
+	 * @var World[]
+	 * @phpstan-var array<int, World>
+	 */
+	private array $autoSaveQueue = [];
 
 	public function __construct(
 		private Server $server,
@@ -358,12 +364,9 @@ class WorldManager{
 
 		if($this->autoSave && ++$this->autoSaveTicker >= $this->autoSaveTicks){
 			$this->autoSaveTicker = 0;
-			$this->server->getLogger()->debug("[Auto Save] Saving worlds...");
-			$start = microtime(true);
-			$this->doAutoSave();
-			$time = microtime(true) - $start;
-			$this->server->getLogger()->debug("[Auto Save] Save completed in " . ($time >= 1 ? round($time, 3) . "s" : round($time * 1000) . "ms"));
+			$this->autoSaveQueue += $this->worlds; //don't lose the worlds which are still waiting if the interval is very short
 		}
+		$this->doAutoSave();
 	}
 
 	public function getAutoSave() : bool{
@@ -372,6 +375,9 @@ class WorldManager{
 
 	public function setAutoSave(bool $value) : void{
 		$this->autoSave = $value;
+		if(!$value){
+			$this->autoSaveQueue = [];
+		}
 		foreach($this->worlds as $world){
 			$world->setAutoSave($this->autoSave);
 		}
@@ -392,13 +398,21 @@ class WorldManager{
 	}
 
 	private function doAutoSave() : void{
-		foreach($this->worlds as $world){
+		foreach($this->autoSaveQueue as $worldId => $world){
+			unset($this->autoSaveQueue[$worldId]);
+			if(!isset($this->worlds[$worldId])){
+				continue; //already saved when it was unloaded
+			}
+			$start = microtime(true);
 			foreach($world->getPlayers() as $player){
 				if($player->spawned){
 					$player->save();
 				}
 			}
 			$world->autoSave();
+			$time = microtime(true) - $start;
+			$world->getLogger()->debug("[Auto Save] Save completed in " . ($time >= 1 ? round($time, 3) . "s" : round($time * 1000) . "ms"));
+			break;
 		}
 	}
 }
