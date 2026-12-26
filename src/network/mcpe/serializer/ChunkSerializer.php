@@ -41,8 +41,8 @@ use pocketmine\world\format\PalettedBlockArray;
 use pocketmine\world\format\SubChunk;
 use function count;
 use function function_exists;
+use function implode;
 use function nbt_write;
-use function str_repeat;
 use function unpack;
 use const NBT_FORMAT_NETWORK;
 
@@ -126,24 +126,41 @@ final class ChunkSerializer{
 	 * @return array{int, string} subchunk count and full chunk payload
 	 */
 	public static function serializeFullChunkFromTerrain(string $terrain, int $dimensionId, BlockTranslator $blockTranslator, string $tiles) : array{
+		$blobs = self::serializeBlobsFromTerrain($terrain, $dimensionId, $blockTranslator);
+		return [count($blobs) - 1, implode("", $blobs) . self::serializeUncachedData($tiles)];
+	}
+
+	/**
+	 * @internal Returns the part of the chunk payload which is never stored in the client's cache.
+	 */
+	public static function serializeUncachedData(string $tiles) : string{
+		return "\x00" . $tiles; //zero border blocks
+	}
+
+	/**
+	 * @internal Same as {@link self::serializeFullChunkFromTerrain()}, but returns the pieces which can be cached by the
+	 * client separately.
+	 *
+	 * @phpstan-param DimensionIds::* $dimensionId
+	 * @return string[] one per subchunk, followed by the biomes
+	 * @phpstan-return non-empty-list<string>
+	 */
+	public static function serializeBlobsFromTerrain(string $terrain, int $dimensionId, BlockTranslator $blockTranslator) : array{
 		[$minSubChunkIndex, $maxSubChunkIndex] = self::getDimensionChunkBounds($dimensionId);
 		$reader = new ByteBufferReader($terrain);
 		Byte::readUnsigned($reader); //terrain flags
 		$sectionCount = Byte::readUnsigned($reader);
+		$blobs = [];
 		$blocks = new ByteBufferWriter();
 		$biomes = new ByteBufferWriter();
 		$biomeIdMap = LegacyBiomeIdToStringIdMap::getInstance();
-		$subChunkCount = 0;
 		$pendingEmpty = 0;
 
 		for($y = Chunk::MIN_SUBCHUNK_INDEX; $y <= $maxSubChunkIndex; ++$y){
 			if($sectionCount !== Chunk::MAX_SUBCHUNKS || Byte::readSigned($reader) !== $y){
 				// Chunk subclasses can return sparse or unordered sections. Restore their Y indexes and missing biomes.
 				$chunk = FastChunkSerializer::deserializeTerrain($terrain);
-				return [
-					self::getSubChunkCount($chunk, $dimensionId),
-					self::serializeFullChunk($chunk, $dimensionId, $blockTranslator, $tiles)
-				];
+				return self::serializeBlobs($chunk, $dimensionId, $blockTranslator);
 			}
 			BE::readUnsignedInt($reader); //empty block ID
 			$layerCount = Byte::readUnsigned($reader);
@@ -153,11 +170,10 @@ final class ChunkSerializer{
 					//Only write empty subchunks if a later subchunk has block layers.
 					++$pendingEmpty;
 				}else{
-					if($pendingEmpty > 0){
-						$blocks->writeByteArray(str_repeat("\x08\x00", $pendingEmpty));
-						$pendingEmpty = 0;
+					for(; $pendingEmpty > 0; --$pendingEmpty){
+						$blobs[] = "\x08\x00";
 					}
-					$subChunkCount = $y - $minSubChunkIndex + 1;
+					$blocks->clear();
 					Byte::writeUnsigned($blocks, 8); //version
 					Byte::writeUnsigned($blocks, $layerCount);
 				}
@@ -193,9 +209,35 @@ final class ChunkSerializer{
 					VarInt::writeSignedInt($stream, $networkId);
 				}
 			}
+			if($inBounds && $layerCount > 0){
+				$blobs[] = $blocks->getData();
+			}
 		}
 
-		return [$subChunkCount, $blocks->getData() . $biomes->getData() . "\x00" . $tiles]; //zero border blocks
+		$blobs[] = $biomes->getData();
+		return $blobs;
+	}
+
+	/**
+	 * @phpstan-param DimensionIds::* $dimensionId
+	 * @return string[]
+	 * @phpstan-return non-empty-list<string>
+	 */
+	private static function serializeBlobs(Chunk $chunk, int $dimensionId, BlockTranslator $blockTranslator) : array{
+		[$minSubChunkIndex, $maxSubChunkIndex] = self::getDimensionChunkBounds($dimensionId);
+		$blobs = [];
+		for($i = 0, $count = self::getSubChunkCount($chunk, $dimensionId); $i < $count; ++$i){
+			$stream = new ByteBufferWriter();
+			self::serializeSubChunk($chunk->getSubChunk($minSubChunkIndex + $i), $blockTranslator, $stream, false);
+			$blobs[] = $stream->getData();
+		}
+		$stream = new ByteBufferWriter();
+		$biomeIdMap = LegacyBiomeIdToStringIdMap::getInstance();
+		for($y = $minSubChunkIndex; $y <= $maxSubChunkIndex; ++$y){
+			self::serializeBiomePalette($chunk->getSubChunk($y)->getBiomeArray(), $biomeIdMap, $stream);
+		}
+		$blobs[] = $stream->getData();
+		return $blobs;
 	}
 
 	public static function serializeSubChunk(SubChunk $subChunk, BlockTranslator $blockTranslator, ByteBufferWriter $stream, bool $persistentBlockStates) : void{

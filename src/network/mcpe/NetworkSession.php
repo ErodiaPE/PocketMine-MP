@@ -42,6 +42,7 @@ use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\network\FilterNoisyPacketException;
 use pocketmine\network\mcpe\cache\ChunkCache;
+use pocketmine\network\mcpe\cache\ClientChunkBlobs;
 use pocketmine\network\mcpe\compression\CompressBatchPromise;
 use pocketmine\network\mcpe\compression\Compressor;
 use pocketmine\network\mcpe\compression\DecompressionException;
@@ -65,6 +66,8 @@ use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
 use pocketmine\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use pocketmine\network\mcpe\protocol\ClientboundCloseFormPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
+use pocketmine\network\mcpe\protocol\ClientCacheBlobStatusPacket;
+use pocketmine\network\mcpe\protocol\ClientCacheMissResponsePacket;
 use pocketmine\network\mcpe\protocol\DisconnectPacket;
 use pocketmine\network\mcpe\protocol\ModalFormRequestPacket;
 use pocketmine\network\mcpe\protocol\MovePlayerPacket;
@@ -221,6 +224,9 @@ class NetworkSession{
 	private array $ackPromisesByReceiptId = [];
 
 	private ?InventoryManager $invManager = null;
+
+	/** Null if the client doesn't support caching chunks, or if this is disabled. */
+	private ?ClientChunkBlobs $clientChunkBlobs = null;
 
 	/**
 	 * @var \Closure[]|ObjectSet
@@ -519,8 +525,11 @@ class NetworkSession{
 						continue;
 					}
 
-					$this->gamePacketLimiter->decrement();
 					$packet = $this->packetPool->getPacket($buffer);
+					//these are sent in response to chunks, which can be sent a lot faster than the limit
+					if(!$packet instanceof ClientCacheBlobStatusPacket || $this->clientChunkBlobs?->useExpectedResponse() !== true){
+						$this->gamePacketLimiter->decrement();
+					}
 					if($packet === null){
 						$this->logger->debug("Unknown packet: " . base64_encode($buffer));
 						throw new PacketHandlingException("Unknown packet received");
@@ -1301,7 +1310,7 @@ class NetworkSession{
 	public function notifyTerrainReady() : void{
 		$this->logger->debug("Sending spawn notification, waiting for spawn response");
 		$this->sendDataPacket(PlayStatusPacket::create(PlayStatusPacket::PLAYER_SPAWN));
-		$this->setHandler(new SpawnResponsePacketHandler($this->onClientSpawnResponse(...)));
+		$this->setHandler(new SpawnResponsePacketHandler($this, $this->onClientSpawnResponse(...)));
 	}
 
 	private function onClientSpawnResponse() : void{
@@ -1550,14 +1559,15 @@ class NetworkSession{
 	 */
 	public function startUsingChunk(int $chunkX, int $chunkZ, \Closure $onCompletion) : void{
 		$world = $this->player->getLocation()->getWorld();
-		$promiseOrPacket = ChunkCache::getInstance($world, $this->compressor)->request($chunkX, $chunkZ);
+		$blobs = $this->clientChunkBlobs?->isFull() === false ? $this->clientChunkBlobs : null;
+		$promiseOrPacket = ChunkCache::getInstance($world, $this->compressor, $blobs !== null)->request($chunkX, $chunkZ);
 		if(is_string($promiseOrPacket)){
-			$this->sendChunkPacket($promiseOrPacket, $onCompletion, $world);
+			$this->sendChunkPacket($blobs?->add($promiseOrPacket) ?? $promiseOrPacket, $onCompletion, $world);
 			return;
 		}
 		$promiseOrPacket->onResolve(
 			//this callback may be called synchronously or asynchronously, depending on whether the promise is resolved yet
-			function(CompressBatchPromise $promise) use ($world, $onCompletion, $chunkX, $chunkZ) : void{
+			function(CompressBatchPromise $promise) use ($world, $onCompletion, $chunkX, $chunkZ, $blobs) : void{
 				if(!$this->isConnected()){
 					return;
 				}
@@ -1573,9 +1583,50 @@ class NetworkSession{
 					//to NEEDED if they want to be resent.
 					return;
 				}
-				$this->sendChunkPacket($promise->getResult(), $onCompletion, $world);
+				$result = $promise->getResult();
+				$this->sendChunkPacket($blobs?->add($result) ?? $result, $onCompletion, $world);
 			}
 		);
+	}
+
+	/**
+	 * @internal
+	 */
+	public function onClientCacheStatus(bool $enabled) : void{
+		if(!$enabled){
+			$this->clientChunkBlobs = null;
+		}elseif($this->server->getConfigGroup()->getPropertyBool(YmlServerProperties::CHUNK_SENDING_CLIENT_CACHE, false)){
+			$this->clientChunkBlobs ??= new ClientChunkBlobs();
+		}
+	}
+
+	/**
+	 * @internal
+	 *
+	 * @param int[] $hitHashes
+	 * @param int[] $missHashes
+	 */
+	public function onClientChunkBlobStatus(array $hitHashes, array $missHashes) : bool{
+		if($this->clientChunkBlobs === null){
+			return false;
+		}
+		$blobs = $this->clientChunkBlobs->resolve($hitHashes, $missHashes);
+		if(count($blobs) > 0){
+			$stream = new ByteBufferWriter();
+			PacketBatch::encodePackets($stream, [ClientCacheMissResponsePacket::create($blobs)]);
+			//like chunks, these are too big to be compressed on the main thread
+			$batch = $this->server->prepareBatch($stream->getData(), $this->compressor, false, Timings::$playerNetworkSendCompress);
+			if(is_string($batch)){
+				$this->queueCompressed($batch);
+			}else{
+				$batch->onResolve(function(CompressBatchPromise $promise) : void{
+					if($this->isConnected()){
+						$this->queueCompressed($promise->getResult());
+					}
+				});
+			}
+		}
+		return true;
 	}
 
 	public function stopUsingChunk(int $chunkX, int $chunkZ) : void{

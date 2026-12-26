@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\network\mcpe\handler;
 
+use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\EmoteListPacket;
 use pocketmine\network\mcpe\protocol\InteractPacket;
 use pocketmine\network\mcpe\protocol\MobEquipmentPacket;
@@ -36,10 +37,15 @@ use pocketmine\network\mcpe\protocol\SetLocalPlayerAsInitializedPacket;
 #[SilentDiscard(PlayerAuthInputPacket::class, comment: "Spammed after StartGame even though player has no controls")]
 #[SilentDiscard(ServerboundLoadingScreenPacket::class, comment: "Not used, arrives with SetLocalPlayerAsInitialized")]
 final class SpawnResponsePacketHandler extends PacketHandler{
+	use ClientCacheBlobStatusHandlerTrait;
+
 	/**
 	 * @phpstan-param \Closure() : void $responseCallback
 	 */
-	public function __construct(private \Closure $responseCallback){}
+	public function __construct(
+		private NetworkSession $session,
+		private \Closure $responseCallback
+	){}
 
 	public function handleSetLocalPlayerAsInitialized(SetLocalPlayerAsInitializedPacket $packet) : bool{
 		($this->responseCallback)();

@@ -45,10 +45,13 @@ class ChunkCache implements ChunkListener{
 
 	/**
 	 * Fetches the ChunkCache instance for the given world. This lazily creates cache systems as needed.
+	 *
+	 * @param bool $clientCache true to get chunks for clients which cache blobs, see {@link ClientChunkBlobs}
 	 */
-	public static function getInstance(World $world, Compressor $compressor) : self{
+	public static function getInstance(World $world, Compressor $compressor, bool $clientCache = false) : self{
 		$worldId = spl_object_id($world);
 		$compressorId = spl_object_id($compressor);
+		$cacheId = $compressorId . ($clientCache ? ":blobs" : "");
 		if(!isset(self::$instances[$worldId])){
 			self::$instances[$worldId] = [];
 			$world->addOnUnloadCallback(static function() use ($worldId) : void{
@@ -60,11 +63,11 @@ class ChunkCache implements ChunkListener{
 				\GlobalLogger::get()->debug("Destroyed chunk packet caches for world#$worldId");
 			});
 		}
-		if(!isset(self::$instances[$worldId][$compressorId])){
-			\GlobalLogger::get()->debug("Created new chunk packet cache (world#$worldId, compressor#$compressorId)");
-			self::$instances[$worldId][$compressorId] = new self($world, $compressor);
+		if(!isset(self::$instances[$worldId][$cacheId])){
+			\GlobalLogger::get()->debug("Created new chunk packet cache (world#$worldId, compressor#$cacheId)");
+			self::$instances[$worldId][$cacheId] = new self($world, $compressor, clientCache: $clientCache);
 		}
-		return self::$instances[$worldId][$compressorId];
+		return self::$instances[$worldId][$cacheId];
 	}
 
 	public static function pruneCaches() : void{
@@ -98,7 +101,8 @@ class ChunkCache implements ChunkListener{
 	private function __construct(
 		private World $world,
 		private Compressor $compressor,
-		private int $dimensionId = DimensionIds::OVERWORLD
+		private int $dimensionId = DimensionIds::OVERWORLD,
+		private bool $clientCache = false
 	){}
 
 	private function prepareChunkAsync(int $chunkX, int $chunkZ, int $chunkHash, ?CompressBatchPromise $promise = null) : CompressBatchPromise{
@@ -128,7 +132,8 @@ class ChunkCache implements ChunkListener{
 					$this->dimensionId,
 					$chunk,
 					$promise,
-					$this->compressor
+					$this->compressor,
+					$this->clientCache
 				)
 			);
 			$this->caches[$chunkHash] = $promise;

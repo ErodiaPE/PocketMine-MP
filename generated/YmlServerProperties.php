@@ -58,6 +58,7 @@ final class YmlServerProperties{
 	public const CHUNK_GENERATION_RESERVE_WORKER = 'chunk-generation.reserve-worker';
 	public const CHUNK_SENDING = 'chunk-sending';
 	public const CHUNK_SENDING_BURST_PER_TICK = 'chunk-sending.burst-per-tick';
+	public const CHUNK_SENDING_CLIENT_CACHE = 'chunk-sending.client-cache';
 	public const CHUNK_SENDING_PER_TICK = 'chunk-sending.per-tick';
 	public const CHUNK_SENDING_SPAWN_RADIUS = 'chunk-sending.spawn-radius';
 	public const CHUNK_TICKING = 'chunk-ticking';
