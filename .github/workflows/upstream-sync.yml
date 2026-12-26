@@ -111,7 +111,7 @@ jobs:
 
       - name: Setup PHP for verification
         if: steps.fetch.outputs.new_commits != '0' && steps.merge.outputs.merge_ready == 'true'
-        uses: axolotl-pm/setup-php-action@1.0.0
+        uses: ErodiaPE/setup-php-action@1.0.0
         with:
           php-version: "8.4"
           install-path: "./bin"
