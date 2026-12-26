@@ -720,6 +720,7 @@ class NetworkSession{
 		/** @var ZlibCompressor[] $compressors */
 		$compressors = [];
 		$batches = [];
+		$pending = [];
 		$encryptors = [];
 		foreach($sessions as $id => $session){
 			if(!$session->connected || $session->info === null || count($session->sendBuffer) === 0){
@@ -735,18 +736,22 @@ class NetworkSession{
 				!$session->compressedQueue->isEmpty() || //must wait for asynchronously compressed chunks
 				($session->cipher !== null && $encryptor === null)
 			){
-				$session->flushGamePacketQueue();
+				$pending[$id] = false;
 				continue;
 			}
+			$pending[$id] = true;
 			$compressorId = spl_object_id($compressor);
 			$compressors[$compressorId] = $compressor;
 			$batches[$compressorId][$id] = $session->sendBuffer;
 			$encryptors[$compressorId][$id] = $encryptor;
 		}
 
-		foreach($batches as $compressorId => $compressorBatches){
-			Timings::$playerNetworkSend->startTiming();
-			try{
+		if(count($pending) === 0){
+			return;
+		}
+		Timings::$playerNetworkSend->startTiming();
+		try{
+			foreach($batches as $compressorId => $compressorBatches){
 				Timings::$playerNetworkSendCompressSessionBuffer->startTiming();
 				try{
 					$payloads = $compressors[$compressorId]->encodeBatches($compressorBatches, $encryptors[$compressorId]);
@@ -761,12 +766,17 @@ class NetworkSession{
 					$session->sendBuffer = [];
 					$session->sendBufferAckPromises = [];
 				}
-				foreach($payloads as $id => $_){
-					$sessions[$id]->sendEncodedPayload();
-				}
-			}finally{
-				Timings::$playerNetworkSend->stopTiming();
 			}
+			// Even a PHP fallback send can flush another session. Register every group before calling the transport.
+			foreach($pending as $id => $encoded){
+				if($encoded){
+					$sessions[$id]->sendEncodedPayload();
+				}else{
+					$sessions[$id]->flushGamePacketQueue();
+				}
+			}
+		}finally{
+			Timings::$playerNetworkSend->stopTiming();
 		}
 	}
 
