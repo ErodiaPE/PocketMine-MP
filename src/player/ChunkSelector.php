@@ -35,15 +35,16 @@ final class ChunkSelector{
 	 */
 	public function selectChunks(int $radius, int $centerX, int $centerZ) : \Generator{
 		for($subRadius = 0; $subRadius < $radius; $subRadius++){
-			$subRadiusSquared = $subRadius ** 2;
-			$nextSubRadiusSquared = ($subRadius + 1) ** 2;
+			$subRadiusSquared = $subRadius * $subRadius;
+			$nextSubRadiusSquared = $subRadiusSquared + 2 * $subRadius + 1;
 			$minX = (int) ($subRadius / M_SQRT2);
 
 			$lastZ = 0;
 
 			for($x = $subRadius; $x >= $minX; --$x){
+				$xSquared = $x * $x;
 				for($z = $lastZ; $z <= $x; ++$z){
-					$distanceSquared = ($x ** 2 + $z ** 2);
+					$distanceSquared = $xSquared + $z * $z;
 					if($distanceSquared < $subRadiusSquared){
 						continue;
 					}elseif($distanceSquared >= $nextSubRadiusSquared){

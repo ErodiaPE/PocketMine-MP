@@ -117,6 +117,11 @@ class AsyncPool{
 		return array_keys($this->workers);
 	}
 
+	/** @internal */
+	public function isWorkerRunning(int $workerId) : bool{
+		return isset($this->workers[$workerId]);
+	}
+
 	/**
 	 * Fetches the worker with the specified ID, starting it if it does not exist, and firing any registered worker
 	 * start hooks.
