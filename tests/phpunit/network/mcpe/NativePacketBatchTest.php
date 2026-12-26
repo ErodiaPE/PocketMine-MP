@@ -152,6 +152,39 @@ class NativePacketBatchTest extends TestCase{
 		$sent = $ignored = [];
 		$second = self::session($compressor, EncryptionContext::fakeGCM($key), $sent);
 		$first = self::session($compressor, null, $ignored);
+		self::prepareReentrantSend($first, $second);
+		NetworkSession::flushSendBuffers([$first, $second]);
+
+		$expected = self::phpEncryption($key);
+		self::assertSame([$expected->encrypt("\xff\x01b"), $expected->encrypt("\x00immediate")], $sent);
+	}
+
+	public function testReentrantSendAcrossCompressors() : void{
+		Timings::init();
+		$compressor = new ZlibCompressor(6, 256, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE);
+		$sent = $ignored = [];
+		$second = self::session($compressor, null, $sent);
+		$first = self::session(clone $compressor, null, $ignored);
+		self::prepareReentrantSend($first, $second);
+		NetworkSession::flushSendBuffers([$first, $second]);
+
+		self::assertSame(["\xff\x01b", "\x00immediate"], $sent);
+	}
+
+	public function testReentrantSendFromPhpFallback() : void{
+		Timings::init();
+		$compressor = new ZlibCompressor(6, 256, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE);
+		$sent = $ignored = [];
+		$second = self::session($compressor, null, $sent);
+		$first = self::session($compressor, null, $ignored);
+		(new \ReflectionProperty($first, "enableCompression"))->setValue($first, false);
+		self::prepareReentrantSend($first, $second);
+		NetworkSession::flushSendBuffers([$second, $first]);
+
+		self::assertSame(["\xff\x01b", "\x00immediate"], $sent);
+	}
+
+	private static function prepareReentrantSend(NetworkSession $first, NetworkSession $second) : void{
 		(new \ReflectionProperty($first, "sender"))->setValue($first, new class($second) implements PacketSender{
 			public function __construct(private NetworkSession $other){}
 
@@ -163,10 +196,6 @@ class NativePacketBatchTest extends TestCase{
 		});
 		$first->addToSendBuffer("a");
 		$second->addToSendBuffer("b");
-		NetworkSession::flushSendBuffers([$first, $second]);
-
-		$expected = self::phpEncryption($key);
-		self::assertSame([$expected->encrypt("\xff\x01b"), $expected->encrypt("\x00immediate")], $sent);
 	}
 
 	public function testReentrantDisconnectRejectsEncodedAckPromises() : void{
