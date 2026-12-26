@@ -31,11 +31,14 @@ use pocketmine\world\format\LightArray;
 use pocketmine\world\SimpleChunkManager;
 use pocketmine\world\utils\SubChunkExplorer;
 use pocketmine\world\World;
-use function igbinary_serialize;
-use function igbinary_unserialize;
+use function array_values;
+use function pack;
+use function substr;
+use function unpack;
 
 class LightPopulationTask extends AsyncTask{
 	private const TLS_KEY_COMPLETION_CALLBACK = "onCompletion";
+	private const LIGHT_ARRAY_BYTES = (Chunk::EDGE_LENGTH ** 3) >> 1;
 
 	public string $chunk;
 
@@ -68,28 +71,55 @@ class LightPopulationTask extends AsyncTask{
 
 		$chunk->setLightPopulated();
 
-		$this->resultHeightMap = igbinary_serialize($chunk->getHeightMapArray());
-		$skyLightArrays = [];
-		$blockLightArrays = [];
-		foreach($chunk->getSubChunks() as $y => $subChunk){
-			$skyLightArrays[$y] = $subChunk->getBlockSkyLightArray();
-			$blockLightArrays[$y] = $subChunk->getBlockLightArray();
+		// Workers share the host byte order. Signed shorts preserve negative heights.
+		$this->resultHeightMap = pack("s*", ...$chunk->getHeightMapArray());
+		$sky = "";
+		$block = "";
+		foreach($chunk->getSubChunks() as $subChunk){
+			$sky .= self::encodeLightArray($subChunk->getBlockSkyLightArray());
+			$block .= self::encodeLightArray($subChunk->getBlockLightArray());
 		}
-		$this->resultSkyLightArrays = igbinary_serialize($skyLightArrays);
-		$this->resultBlockLightArrays = igbinary_serialize($blockLightArrays);
+		$this->resultSkyLightArrays = $sky;
+		$this->resultBlockLightArrays = $block;
+	}
+
+	private static function encodeLightArray(LightArray $light) : string{
+		return match(true){
+			$light->isUniform(0) => "\x00",
+			$light->isUniform(15) => "\x0f",
+			default => "\xff" . $light->getData(),
+		};
+	}
+
+	/** @return array<int, LightArray> */
+	private static function decodeLightArrays(string $payload) : array{
+		$arrays = [];
+		$offset = 0;
+		for($y = Chunk::MIN_SUBCHUNK_INDEX; $y <= Chunk::MAX_SUBCHUNK_INDEX; ++$y){
+			$tag = $payload[$offset++];
+			if($tag === "\xff"){
+				$arrays[$y] = new LightArray(substr($payload, $offset, self::LIGHT_ARRAY_BYTES));
+				$offset += self::LIGHT_ARRAY_BYTES;
+			}else{
+				$arrays[$y] = LightArray::fill($tag === "\x00" ? 0 : 15);
+			}
+		}
+		return $arrays;
 	}
 
 	public function onCompletion() : void{
+		$heights = unpack("s*", $this->resultHeightMap);
+		if($heights === false){
+			throw new \UnexpectedValueException("Invalid height map");
+		}
 		/**
 		 * @var int[] $heightMapArray
 		 * @phpstan-var non-empty-list<int> $heightMapArray
 		 */
-		$heightMapArray = igbinary_unserialize($this->resultHeightMap);
+		$heightMapArray = array_values($heights);
 
-		/** @var LightArray[] $skyLightArrays */
-		$skyLightArrays = igbinary_unserialize($this->resultSkyLightArrays);
-		/** @var LightArray[] $blockLightArrays */
-		$blockLightArrays = igbinary_unserialize($this->resultBlockLightArrays);
+		$skyLightArrays = self::decodeLightArrays($this->resultSkyLightArrays);
+		$blockLightArrays = self::decodeLightArrays($this->resultBlockLightArrays);
 
 		/**
 		 * @var \Closure
