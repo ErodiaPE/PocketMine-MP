@@ -21,7 +21,6 @@
 
 declare(strict_types=1);
 
-
 namespace pocketmine\network\mcpe;
 
 use PHPUnit\Framework\TestCase;
