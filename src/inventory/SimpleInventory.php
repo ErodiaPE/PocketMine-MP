@@ -23,8 +23,11 @@ declare(strict_types=1);
 
 namespace pocketmine\inventory;
 
+use pocketmine\block\inventory\DoubleChestInventory;
+use pocketmine\inventory\transaction\TransactionValidationException;
 use pocketmine\item\Item;
 use pocketmine\item\VanillaItems;
+use function spl_object_id;
 
 /**
  * This class provides a complete implementation of a regular inventory.
@@ -72,18 +75,35 @@ class SimpleInventory extends BaseInventory{
 	/**
 	 * Commit validated changes before a listener can close the window or edit another slot.
 	 * @internal
-	 * @param list<array{SimpleInventory, int, Item}> $changes
+	 * @param list<array{SimpleInventory|DoubleChestInventory, int, Item}> $changes
 	 */
 	public static function applySlotChanges(array $changes) : void{
-		$before = [];
-		foreach($changes as [$inventory, $slot]){
-			$before[] = $inventory->getItem($slot);
-		}
+		$writes = [];
+		$notifications = [];
 		foreach($changes as [$inventory, $slot, $item]){
+			$before = $inventory->getItem($slot);
+			if($inventory instanceof DoubleChestInventory){
+				$notifications[] = [$inventory, $slot, $before];
+				$left = $inventory->getLeftSide();
+				if($slot < $left->getSize()){
+					$inventory = $left;
+				}else{
+					$slot -= $left->getSize();
+					$inventory = $inventory->getRightSide();
+				}
+			}
+			$key = spl_object_id($inventory) . "@" . $slot;
+			if(isset($writes[$key])){
+				throw new TransactionValidationException("Duplicate storage slot");
+			}
+			$writes[$key] = [$inventory, $slot, $item];
+			$notifications[] = [$inventory, $slot, $before];
+		}
+		foreach($writes as [$inventory, $slot, $item]){
 			$inventory->internalSetItem($slot, clone $item);
 		}
-		foreach($changes as $i => [$inventory, $slot]){
-			$inventory->onSlotChange($slot, $before[$i]);
+		foreach($notifications as [$inventory, $slot, $before]){
+			$inventory->onSlotChange($slot, $before);
 		}
 	}
 

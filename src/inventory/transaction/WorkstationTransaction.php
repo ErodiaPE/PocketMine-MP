@@ -23,6 +23,8 @@ declare(strict_types=1);
 
 namespace pocketmine\inventory\transaction;
 
+use pocketmine\block\inventory\DoubleChestInventory;
+use pocketmine\block\inventory\EnderChestInventory;
 use pocketmine\inventory\SimpleInventory;
 use pocketmine\inventory\transaction\action\DropItemAction;
 use pocketmine\inventory\transaction\action\SlotChangeAction;
@@ -63,7 +65,14 @@ class WorkstationTransaction extends InventoryTransaction{
 		$changes = [];
 		$drops = [];
 		foreach($this->actions as $action){
-			if($action instanceof SlotChangeAction && ($inventory = $action->getInventory()) instanceof SimpleInventory){
+			if($action instanceof SlotChangeAction){
+				$inventory = $action->getInventory();
+				if($inventory instanceof EnderChestInventory){
+					$inventory = $inventory->getEnderInventory();
+				}
+				if(!$inventory instanceof SimpleInventory && !$inventory instanceof DoubleChestInventory){
+					throw new TransactionValidationException("Unsupported inventory");
+				}
 				$changes[] = [$inventory, $action->getSlot(), $action->getTargetItem()];
 			}elseif($action instanceof DropItemAction){
 				$drops[] = $action;

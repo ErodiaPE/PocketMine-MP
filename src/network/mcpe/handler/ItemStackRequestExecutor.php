@@ -27,18 +27,21 @@ use pocketmine\block\inventory\AnvilInventory;
 use pocketmine\block\inventory\EnchantInventory;
 use pocketmine\block\inventory\GrindstoneInventory;
 use pocketmine\crafting\AnvilRecipe;
+use pocketmine\crafting\BundleDyeRecipe;
 use pocketmine\crafting\GrindstoneRecipe;
 use pocketmine\inventory\Inventory;
 use pocketmine\inventory\transaction\action\CreateItemAction;
 use pocketmine\inventory\transaction\action\DestroyItemAction;
 use pocketmine\inventory\transaction\action\DropItemAction;
 use pocketmine\inventory\transaction\AnvilTransaction;
+use pocketmine\inventory\transaction\BundleTransaction;
 use pocketmine\inventory\transaction\CraftingTransaction;
 use pocketmine\inventory\transaction\EnchantingTransaction;
 use pocketmine\inventory\transaction\GrindstoneTransaction;
 use pocketmine\inventory\transaction\InventoryTransaction;
 use pocketmine\inventory\transaction\TransactionBuilder;
 use pocketmine\inventory\transaction\TransactionBuilderInventory;
+use pocketmine\item\Bundle;
 use pocketmine\item\Durable;
 use pocketmine\item\Item;
 use pocketmine\network\mcpe\cache\CraftingDataCache;
@@ -125,6 +128,9 @@ class ItemStackRequestExecutor{
 	 * @throws ItemStackRequestProcessException
 	 */
 	protected function getBuilderInventoryAndSlot(ItemStackRequestSlotInfo $info) : array{
+		if($info->getContainerName()->getContainerId() === ContainerUIIds::DYNAMIC){
+			throw new ItemStackRequestProcessException("Dynamic slots can only be used in a bundle transfer");
+		}
 		[$windowId, $slotId] = ItemStackContainerIdTranslator::translate($info->getContainerName()->getContainerId(), $this->inventoryManager->getCurrentWindowId(), $info->getSlotId());
 		$windowAndSlot = $this->inventoryManager->locateWindowAndSlot($windowId, $slotId);
 		if($windowAndSlot === null){
@@ -140,6 +146,112 @@ class ItemStackRequestExecutor{
 		}
 
 		return [$this->builder->getInventory($inventory), $slot];
+	}
+
+	/**
+	 * Handles the single inventory transfer and any accompanying rearrangement of the same bundle.
+	 * @throws ItemStackRequestProcessException
+	 */
+	private function generateBundleTransaction() : ?BundleTransaction{
+		$transfer = null;
+		$dynamicId = null;
+		$normalAction = false;
+		foreach($this->request->getActions() as $action){
+			if($action instanceof TakeStackRequestAction || $action instanceof PlaceStackRequestAction){
+				$source = $action->getSource();
+				$destination = $action->getDestination();
+			}elseif($action instanceof SwapStackRequestAction){
+				$source = $action->getSlot1();
+				$destination = $action->getSlot2();
+			}else{
+				$normalAction = true;
+				continue;
+			}
+
+			$sourceDynamic = $source->getContainerName()->getContainerId() === ContainerUIIds::DYNAMIC;
+			$destinationDynamic = $destination->getContainerName()->getContainerId() === ContainerUIIds::DYNAMIC;
+			if(!$sourceDynamic && !$destinationDynamic){
+				$normalAction = true;
+				continue;
+			}
+			foreach([$source, $destination] as $location){
+				if($location->getContainerName()->getContainerId() !== ContainerUIIds::DYNAMIC){
+					continue;
+				}
+				$id = $location->getContainerName()->getDynamicId();
+				if($id === null || ($dynamicId !== null && $dynamicId !== $id) ||
+					$location->getSlotId() < 0 || $location->getSlotId() >= Bundle::MAX_SLOTS){
+					throw new ItemStackRequestProcessException("Invalid bundle container or slot");
+				}
+				$dynamicId = $id;
+			}
+			if($sourceDynamic && $destinationDynamic){
+				// The contents are compacted and re-ordered by Bundle according to the actual transfer.
+				continue;
+			}
+			if($transfer !== null || $action instanceof SwapStackRequestAction){
+				throw new ItemStackRequestProcessException("Expected a single transfer between the bundle and another slot");
+			}
+			$transfer = $action;
+		}
+
+		if($dynamicId === null){
+			return null;
+		}
+		if($transfer === null || $normalAction || $this->player->isSpectator()){
+			throw new ItemStackRequestProcessException("Invalid bundle transfer");
+		}
+		$container = $this->inventoryManager->getBundleContainer($dynamicId);
+		if($container === null){
+			throw new ItemStackRequestProcessException("Unknown or stale bundle container");
+		}
+		[$owner, $bundleSlot, $stackIds] = $container;
+		$bundle = $owner->getItem($bundleSlot);
+		if(!$bundle instanceof Bundle || $bundle->getCount() !== 1){
+			throw new ItemStackRequestProcessException("The owning stack is no longer a bundle");
+		}
+
+		$source = $transfer->getSource();
+		$destination = $transfer->getDestination();
+		$extracting = $source->getContainerName()->getContainerId() === ContainerUIIds::DYNAMIC;
+		$outside = $extracting ? $destination : $source;
+		$inside = $extracting ? $source : $destination;
+		$insideSlot = $inside->getSlotId();
+		$count = $transfer->getCount();
+		if($outside->getStackId() === $this->request->getRequestId() || $count < 1){
+			throw new ItemStackRequestProcessException("Invalid bundle transfer stack or count");
+		}
+		[$inventory, $outsideSlot] = $this->getBuilderInventoryAndSlot($outside);
+		if($inventory->getActualInventory() === $owner && $outsideSlot === $bundleSlot){
+			throw new ItemStackRequestProcessException("A bundle cannot be transferred into itself");
+		}
+		if($extracting){
+			if(!isset($stackIds[$insideSlot]) || $inside->getStackId() !== $stackIds[$insideSlot]){
+				throw new ItemStackRequestProcessException("Stale stack in bundle");
+			}
+			$removed = $bundle->removeItem($insideSlot, $count);
+			if($removed === null){
+				throw new ItemStackRequestProcessException("Invalid count for bundle extraction");
+			}
+			$this->addItemToSlot($outside, $removed, $count);
+		}else{
+			$removed = $this->removeItemFromSlot($outside, $count);
+			if($bundle->addItem($removed) !== $count){
+				throw new ItemStackRequestProcessException("The item count exceeds the remaining bundle capacity");
+			}
+		}
+		$this->builder->getInventory($owner)->setItem($bundleSlot, $bundle);
+		[$outsideWindow, $outsideNetSlot] = ItemStackContainerIdTranslator::translate(
+			$outside->getContainerName()->getContainerId(),
+			$this->inventoryManager->getCurrentWindowId(),
+			$outside->getSlotId()
+		);
+		return new BundleTransaction(
+			$this->player,
+			$this->builder->generateActions(),
+			fn() : bool => $this->inventoryManager->getBundleContainer($dynamicId) !== null &&
+				$this->inventoryManager->locateWindowAndSlot($outsideWindow, $outsideNetSlot) === [$inventory->getActualInventory(), $outsideSlot]
+		);
 	}
 
 	/**
@@ -259,7 +371,22 @@ class ItemStackRequestExecutor{
 		//crafting grid to make the API happy. No implementation of getResultsFor() actually uses the crafting grid
 		//right now, so this will work, but this will become a problem in the future for things like shulker boxes and
 		//custom crafting recipes.
-		$craftingResults = $recipe->getResultsFor($this->player->getCraftingGrid());
+		if($recipe instanceof BundleDyeRecipe){
+			$inputs = [];
+			foreach($this->request->getActions() as $action){
+				if($action instanceof CraftingConsumeInputStackRequestAction){
+					[$inventory, $slot] = $this->getBuilderInventoryAndSlot($action->getSource());
+					$inputs[] = $inventory->getItem($slot);
+				}
+			}
+			$result = $recipe->getResultForInputs($inputs);
+			if($result === null || $repetitions !== 1){
+				throw new ItemStackRequestProcessException("Expected a single bundle matching the dye recipe");
+			}
+			$craftingResults = [$result];
+		}else{
+			$craftingResults = $recipe->getResultsFor($this->player->getCraftingGrid());
+		}
 		foreach($craftingResults as $k => $craftingResult){
 			$craftingResult->setCount($craftingResult->getCount() * $repetitions);
 			$this->craftingResults[$k] = $craftingResult;
@@ -423,6 +550,10 @@ class ItemStackRequestExecutor{
 	 * @throws ItemStackRequestProcessException
 	 */
 	public function generateInventoryTransaction() : ?InventoryTransaction{
+		$bundleTransaction = $this->generateBundleTransaction();
+		if($bundleTransaction !== null){
+			return $bundleTransaction;
+		}
 		foreach(Utils::promoteKeys($this->request->getActions()) as $k => $action){
 			try{
 				$this->processItemStackRequestAction($action);
