@@ -35,10 +35,12 @@ use pocketmine\inventory\PlayerInventory;
 use pocketmine\inventory\PlayerOffHandInventory;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\AxisAlignedBB;
+use pocketmine\network\mcpe\BedrockExperiments;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\player\GameMode;
 use pocketmine\player\Player;
 use pocketmine\plugin\Plugin;
+use pocketmine\Server;
 use pocketmine\timings\TimingsHandler;
 use pocketmine\world\World;
 use function count;
@@ -94,6 +96,9 @@ final class ItemPickupTest extends TestCase{
 
 	private function player(float $x, GameMode $gamemode = GameMode::SURVIVAL, ?World $world = null) : Player{
 		$player = $this->entity(Player::class, $x, $world);
+		$server = self::createStub(Server::class);
+		$server->method("getExperiments")->willReturn(new BedrockExperiments([], self::createStub(\Logger::class)));
+		self::set(Entity::class, $player, "server", $server);
 		$player->spawned = true;
 		$session = (new \ReflectionClass(NetworkSession::class))->newInstanceWithoutConstructor();
 		self::set(NetworkSession::class, $session, "connected", true);
