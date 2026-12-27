@@ -145,6 +145,7 @@ use pocketmine\world\generator\VoidGenerator;
 use pocketmine\world\light\BlockLightUpdate;
 use pocketmine\world\light\LightPopulationTask;
 use pocketmine\world\light\SkyLightUpdate;
+use pocketmine\world\map\MapManager;
 use pocketmine\world\particle\BlockBreakParticle;
 use pocketmine\world\particle\Particle;
 use pocketmine\world\sound\BlockPlaceSound;
@@ -1834,6 +1835,7 @@ class World implements ChunkManager{
 			$this->internalSaveChunks(false);
 		}
 		$this->provider->getWorldData()->save();
+		MapManager::saveWorld($this);
 
 		$timings->stopTiming();
 	}

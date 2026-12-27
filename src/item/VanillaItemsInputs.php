@@ -202,6 +202,7 @@ final class VanillaItemsInputs extends RegistrySource{
 		self::register("experience_bottle", fn(IID $id) => new ExperienceBottle($id, "Bottle o' Enchanting"));
 		self::register("feather", fn(IID $id) => new Item($id, "Feather"));
 		self::register("fermented_spider_eye", fn(IID $id) => new Item($id, "Fermented Spider Eye"));
+		self::register("filled_map", fn(IID $id) => new FilledMap($id, "Filled Map"));
 		self::register("firework_rocket", fn(IID $id) => new FireworkRocket($id, "Firework Rocket"));
 		self::register("firework_star", fn(IID $id) => new FireworkStar($id, "Firework Star"));
 		self::register("fire_charge", fn(IID $id) => new FireCharge($id, "Fire Charge"));
@@ -396,7 +397,7 @@ final class VanillaItemsInputs extends RegistrySource{
 	private function registerPlainItems() : void{
 		self::register("lodestone_compass", fn(IID $id) => new LodestoneCompass($id, "Lodestone Compass", [EnchantmentTags::COMPASS]));
 		foreach([
-			"armadillo_scute", "board", "breeze_rod", "camera", "ender_eye", "filled_map", "ice_ball",
+			"armadillo_scute", "board", "breeze_rod", "camera", "ender_eye", "ice_ball",
 			"lead", "ominous_trial_key", "photo_item", "portfolio", "rapid_fertilizer",
 			"trial_key", "wind_charge"
 		] as $name){

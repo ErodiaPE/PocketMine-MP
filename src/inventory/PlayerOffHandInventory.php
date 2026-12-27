@@ -46,7 +46,7 @@ final class PlayerOffHandInventory extends SimpleInventory{
 				//Custom item definitions may opt into off-hand use independently of this experiment.
 				$id = $item->getTypeId();
 				if($id >= ItemTypeIds::FIRST_UNUSED_ITEM_ID || in_array($id, [
-					ItemTypeIds::ARROW, ItemTypeIds::TOTEM, ItemTypeIds::NAUTILUS_SHELL, ItemTypeIds::FIREWORK_ROCKET, ItemTypeIds::SHIELD
+					ItemTypeIds::ARROW, ItemTypeIds::FILLED_MAP, ItemTypeIds::TOTEM, ItemTypeIds::NAUTILUS_SHELL, ItemTypeIds::FIREWORK_ROCKET, ItemTypeIds::SHIELD
 				], true)){
 					return null;
 				}
