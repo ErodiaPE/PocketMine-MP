@@ -30,6 +30,7 @@ use pocketmine\block\tile\Sign;
 use pocketmine\block\utils\SignText;
 use pocketmine\data\bedrock\item\SavedItemStackData;
 use pocketmine\entity\Attribute;
+use pocketmine\entity\ChestBoat;
 use pocketmine\entity\Entity;
 use pocketmine\entity\InvalidSkinException;
 use pocketmine\event\player\PlayerEditBookEvent;
@@ -221,7 +222,11 @@ class InGamePacketHandler extends PacketHandler{
 			$this->player->setRotation($yaw, $pitch);
 		}
 
-		$hasMoved = $this->lastPlayerAuthInputPosition === null || !$this->lastPlayerAuthInputPosition->equals($rawPos);
+		$vehicle = $this->player->getVehicle();
+		// During a mount transition, vehicle predictions can arrive after the link has been removed.
+		// They refer to the hull, so they can never acknowledge a player teleport or move the player.
+		$vehicleFrame = $vehicle !== null || $packet->getVehicleInfo() !== null;
+		$hasMoved = !$vehicleFrame && ($this->lastPlayerAuthInputPosition === null || !$this->lastPlayerAuthInputPosition->equals($rawPos));
 		$newPos = $rawPos->subtract(0, 1.62, 0)->round(4);
 
 		if($this->forceMoveSync && $hasMoved){
@@ -238,6 +243,12 @@ class InGamePacketHandler extends PacketHandler{
 		}
 
 		$inputFlags = $packet->getInputFlags();
+		if($vehicle !== null){
+			$this->lastPlayerAuthInputPosition = null;
+			if($vehicle->acceptInput($this->player, $packet)){
+				$this->forceMoveSync = false;
+			}
+		}
 		if($this->lastPlayerAuthInputFlags === null || !$inputFlags->equals($this->lastPlayerAuthInputFlags)){
 			$this->lastPlayerAuthInputFlags = $inputFlags;
 
@@ -258,7 +269,7 @@ class InGamePacketHandler extends PacketHandler{
 				$this->player->sendData([$this->player]);
 			}
 
-			if($inputFlags->get(PlayerAuthInputFlags::START_JUMPING)){
+			if(!$vehicleFrame && $inputFlags->get(PlayerAuthInputFlags::START_JUMPING)){
 				$this->player->jump();
 			}
 			if($inputFlags->get(PlayerAuthInputFlags::MISSED_SWING)){
@@ -798,6 +809,13 @@ class InGamePacketHandler extends PacketHandler{
 	}
 
 	public function handleInteract(InteractPacket $packet) : bool{
+		$vehicle = $this->player->getVehicle();
+		if($packet->action === InteractPacket::ACTION_LEAVE_VEHICLE){
+			if($vehicle !== null && ($packet->targetActorRuntimeId === $vehicle->getId() || $packet->targetActorRuntimeId === $this->player->getId() || $packet->targetActorRuntimeId === 0)){
+				$vehicle->removePassenger($this->player);
+			}
+			return true;
+		}
 		if($packet->action === InteractPacket::ACTION_MOUSEOVER){
 			//TODO HACK: silence useless spam (MCPE 1.8)
 			//due to some messy Mojang hacks, it sends this when changing the held item now, which causes us to think
@@ -809,6 +827,9 @@ class InGamePacketHandler extends PacketHandler{
 		$target = $this->player->getWorld()->getEntity($packet->targetActorRuntimeId);
 		if($target === null){
 			return false;
+		}
+		if($packet->action === InteractPacket::ACTION_OPEN_INVENTORY && $target instanceof ChestBoat && $vehicle === $target){
+			return $target->openInventory($this->player);
 		}
 		if($packet->action === InteractPacket::ACTION_OPEN_INVENTORY && $target === $this->player){
 			$this->inventoryManager->onClientOpenMainInventory();

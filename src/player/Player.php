@@ -43,6 +43,7 @@ use pocketmine\entity\animation\ConsumingItemAnimation;
 use pocketmine\entity\animation\CriticalHitAnimation;
 use pocketmine\entity\animation\MagicHitAnimation;
 use pocketmine\entity\Attribute;
+use pocketmine\entity\Boat;
 use pocketmine\entity\effect\VanillaEffects;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Human;
@@ -209,7 +210,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	private const MAX_CHAT_BYTE_LENGTH = self::MAX_CHAT_CHAR_LENGTH * 4;
 	private const MAX_REACH_DISTANCE_CREATIVE = 13;
 	private const MAX_REACH_DISTANCE_SURVIVAL = 7;
-	private const MAX_REACH_DISTANCE_ENTITY_INTERACTION = 8;
+	public const MAX_REACH_DISTANCE_ENTITY_INTERACTION = 8;
 
 	public const DEFAULT_FLIGHT_SPEED_MULTIPLIER = 0.05;
 
@@ -251,6 +252,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	protected PlayerInfo $playerInfo;
 
 	protected ?Inventory $currentWindow = null;
+	private ?Boat $vehicle = null;
 	/** @var Inventory[] */
 	protected array $permanentWindows = [];
 	protected PlayerCursorInventory $cursorInventory;
@@ -614,6 +616,11 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		if($this->isAlive() && $player->isAlive() && $player->canSee($this) && !$this->isSpectator()){
 			parent::spawnTo($player);
 		}
+	}
+
+	protected function sendSpawnPacket(Player $player) : void{
+		parent::sendSpawnPacket($player);
+		$this->vehicle?->sendPassengerLink($player, $this);
 	}
 
 	public function getServer() : Server{
@@ -1371,6 +1378,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$this->internalSetGameMode($gm);
 
 		if($this->isSpectator()){
+			$this->vehicle?->removePassenger($this);
 			$this->despawnFromAll();
 		}else{
 			$this->spawnToAll();
@@ -1536,12 +1544,45 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	 * @param Vector3 $newPos Coordinates of the player's feet, centered horizontally at the base of their bounding box.
 	 */
 	public function handleMovement(Vector3 $newPos) : void{
+		if($this->vehicle !== null){
+			return;
+		}
 		Timings::$playerMove->startTiming();
 		try{
 			$this->actuallyHandleMovement($newPos);
 		}finally{
 			Timings::$playerMove->stopTiming();
 		}
+	}
+
+	public function getVehicle() : ?Boat{
+		return $this->vehicle;
+	}
+
+	/** @internal The boat owns the passenger list and assigns the seats. */
+	public function setVehicle(?Boat $vehicle, ?Vector3 $seat = null) : void{
+		$this->vehicle = $vehicle;
+		$this->resetFallDistance();
+		$this->motion = Vector3::zero();
+		$properties = $this->getNetworkProperties();
+		$properties->setGenericFlag(EntityMetadataFlags::RIDING, $vehicle !== null);
+		$properties->setVector3(EntityMetadataProperties::RIDER_SEAT_POSITION, $seat ?? Vector3::zero());
+		$properties->setByte(EntityMetadataProperties::RIDER_ROTATION_LOCKED, $vehicle !== null ? 1 : 0);
+		$properties->setFloat(EntityMetadataProperties::RIDER_MAX_ROTATION, $vehicle !== null ? 90.0 : 0.0);
+		$properties->setFloat(EntityMetadataProperties::RIDER_MIN_ROTATION, $vehicle !== null ? -90.0 : 0.0);
+		$properties->setFloat(EntityMetadataProperties::RIDER_SEAT_ROTATION_OFFSET, $vehicle !== null ? -90.0 : 0.0);
+		if($this->isConnected()){
+			$this->sendData(null);
+		}
+	}
+
+	/** @internal Update the server-side hitbox and chunk membership without teleporting the client. */
+	public function moveWithVehicle(Vector3 $position) : void{
+		if(!$this->location->equals($position)){
+			$this->setPosition($position);
+			$this->nextChunkOrderRun = min($this->nextChunkOrderRun, 20);
+		}
+		$this->resetFallDistance();
 	}
 
 	private function actuallyHandleMovement(Vector3 $newPos) : void{
@@ -1597,6 +1638,15 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$exceededRateLimit = $this->moveRateLimit < 0;
 		$this->moveRateLimit = min(self::MOVE_BACKLOG_SIZE, max(0, $this->moveRateLimit) + self::MOVES_PER_TICK * $multiplier);
 		$this->lastMovementProcess = $now;
+
+		if($this->vehicle !== null){
+			// The link moves the rider on observers. Only the rider's look direction is independent.
+			if($this->lastLocation->yaw !== $this->location->yaw || $this->lastLocation->pitch !== $this->location->pitch){
+				$this->broadcastMovement();
+			}
+			$this->resetLastMovements();
+			return;
+		}
 
 		$lastLoc = $this->lastLocation;
 		$curLoc = $this->location;
@@ -2656,6 +2706,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			throw new \LogicException("Player is still connected");
 		}
 
+		$this->vehicle?->removePassenger($this, false);
 		//prevent the player receiving their own disconnect message
 		$this->server->unsubscribeFromAllBroadcastChannels($this);
 
@@ -2703,6 +2754,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	}
 
 	protected function onDispose() : void{
+		$this->vehicle?->removePassenger($this, false);
 		$this->disconnect("Player destroyed");
 		$this->cursorInventory->removeAllViewers();
 		$this->craftingGrid->removeAllViewers();
@@ -2778,6 +2830,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	}
 
 	protected function onDeath() : void{
+		$this->vehicle?->removePassenger($this, false);
 		//Crafting grid must always be evacuated even if keep-inventory is true. This dumps the contents into the
 		//main inventory and drops the rest on the ground.
 		$this->removeCurrentWindow();
@@ -3062,6 +3115,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 
 	public function teleport(Vector3 $pos, ?float $yaw = null, ?float $pitch = null) : bool{
 		if(parent::teleport($pos, $yaw, $pitch)){
+			$this->vehicle?->removePassenger($this, false);
 
 			$this->removeCurrentWindow();
 			$this->stopSleep();

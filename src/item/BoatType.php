@@ -53,6 +53,22 @@ enum BoatType{
 	case POPLAR;
 	case BAMBOO;
 
+	public function asItem(bool $chest = false) : Boat{
+		return match($this){
+			self::OAK => $chest ? VanillaItems::OAK_CHEST_BOAT() : VanillaItems::OAK_BOAT(),
+			self::SPRUCE => $chest ? VanillaItems::SPRUCE_CHEST_BOAT() : VanillaItems::SPRUCE_BOAT(),
+			self::BIRCH => $chest ? VanillaItems::BIRCH_CHEST_BOAT() : VanillaItems::BIRCH_BOAT(),
+			self::JUNGLE => $chest ? VanillaItems::JUNGLE_CHEST_BOAT() : VanillaItems::JUNGLE_BOAT(),
+			self::ACACIA => $chest ? VanillaItems::ACACIA_CHEST_BOAT() : VanillaItems::ACACIA_BOAT(),
+			self::DARK_OAK => $chest ? VanillaItems::DARK_OAK_CHEST_BOAT() : VanillaItems::DARK_OAK_BOAT(),
+			self::MANGROVE => $chest ? VanillaItems::MANGROVE_CHEST_BOAT() : VanillaItems::MANGROVE_BOAT(),
+			self::CHERRY => $chest ? VanillaItems::CHERRY_CHEST_BOAT() : VanillaItems::CHERRY_BOAT(),
+			self::PALE_OAK => $chest ? VanillaItems::PALE_OAK_CHEST_BOAT() : VanillaItems::PALE_OAK_BOAT(),
+			self::POPLAR => $chest ? VanillaItems::POPLAR_CHEST_BOAT() : VanillaItems::POPLAR_BOAT(),
+			self::BAMBOO => $chest ? VanillaItems::BAMBOO_CHEST_RAFT() : VanillaItems::BAMBOO_RAFT(),
+		};
+	}
+
 	public function getWoodType() : WoodType{
 		return match($this){
 			self::OAK => WoodType::OAK,

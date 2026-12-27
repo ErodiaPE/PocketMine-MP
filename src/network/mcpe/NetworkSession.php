@@ -1383,7 +1383,7 @@ class NetworkSession{
 				$yaw, //TODO: head yaw
 				$mode,
 				$this->player->onGround,
-				0, //TODO: riding entity ID
+				$this->player->getVehicle()?->getId() ?? 0,
 				0 //TODO: tick
 			));
 
