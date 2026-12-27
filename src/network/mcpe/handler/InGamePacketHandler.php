@@ -71,6 +71,7 @@ use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
 use pocketmine\network\mcpe\protocol\PlayerHotbarPacket;
 use pocketmine\network\mcpe\protocol\PlayerSkinPacket;
+use pocketmine\network\mcpe\protocol\PlayerToggleCrafterSlotRequestPacket;
 use pocketmine\network\mcpe\protocol\RequestChunkRadiusPacket;
 use pocketmine\network\mcpe\protocol\serializer\BitSet;
 use pocketmine\network\mcpe\protocol\ServerboundDiagnosticsPacket;
@@ -740,6 +741,19 @@ class InGamePacketHandler extends PacketHandler{
 		//this spams harder than a firehose on left click if "Improved Input Response" is enabled, and we don't even
 		//use it anyway :<
 		throw new FilterNoisyPacketException();
+	}
+
+	public function handlePlayerToggleCrafterSlotRequest(PlayerToggleCrafterSlotRequestPacket $packet) : bool{
+		$tile = $this->inventoryManager->getOpenCrafter();
+		if($tile === null || !$packet->getPosition()->equals(BlockPosition::fromVector3($tile->getPosition()))){
+			return false;
+		}
+
+		if(!$tile->setSlotDisabled($packet->getSlot(), $packet->isDisabled())){
+			// Correct a rejected client prediction without touching either inventory.
+			$this->session->sendDataPacket($tile->createDisabledSlotsUpdatePacket());
+		}
+		return true;
 	}
 
 	public function handleContainerClose(ContainerClosePacket $packet) : bool{

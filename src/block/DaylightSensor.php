@@ -78,6 +78,14 @@ class DaylightSensor extends Transparent implements AnalogRedstoneSignalEmitter{
 		return true;
 	}
 
+	public function onPostPlace() : void{
+		$this->onScheduledUpdate();
+	}
+
+	public function onNearbyBlockChange() : void{
+		$this->position->getWorld()->scheduleDelayedBlockUpdate($this->position, 20);
+	}
+
 	public function onScheduledUpdate() : void{
 		$world = $this->position->getWorld();
 		$signalStrength = $this->recalculateSignalStrength();
@@ -99,5 +107,4 @@ class DaylightSensor extends Transparent implements AnalogRedstoneSignalEmitter{
 		return max(0, (int) round($lightLevel * cos(($sunAngle + ((($sunAngle < 0.5 ? 0 : 1) - $sunAngle) / 5)) * 2 * M_PI)));
 	}
 
-	//TODO
 }

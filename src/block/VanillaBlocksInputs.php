@@ -32,33 +32,57 @@ use pocketmine\block\tile\Banner as TileBanner;
 use pocketmine\block\tile\Barrel as TileBarrel;
 use pocketmine\block\tile\Beacon as TileBeacon;
 use pocketmine\block\tile\Bed as TileBed;
+use pocketmine\block\tile\Beehive as TileBeehive;
 use pocketmine\block\tile\Bell as TileBell;
 use pocketmine\block\tile\BlastFurnace as TileBlastFurnace;
 use pocketmine\block\tile\BrewingStand as TileBrewingStand;
+use pocketmine\block\tile\BrushableBlock as TileBrushableBlock;
+use pocketmine\block\tile\CalibratedSculkSensor as TileCalibratedSculkSensor;
 use pocketmine\block\tile\Campfire as TileCampfire;
 use pocketmine\block\tile\Cauldron as TileCauldron;
+use pocketmine\block\tile\Chalkboard as TileChalkboard;
 use pocketmine\block\tile\Chest as TileChest;
 use pocketmine\block\tile\ChiseledBookshelf as TileChiseledBookshelf;
+use pocketmine\block\tile\CommandBlock as TileCommandBlock;
 use pocketmine\block\tile\Comparator as TileComparator;
+use pocketmine\block\tile\Conduit as TileConduit;
+use pocketmine\block\tile\CopperGolemStatue as TileCopperGolemStatue;
+use pocketmine\block\tile\Crafter as TileCrafter;
 use pocketmine\block\tile\DaylightSensor as TileDaylightSensor;
+use pocketmine\block\tile\DecoratedPot as TileDecoratedPot;
+use pocketmine\block\tile\Dispenser as TileDispenser;
+use pocketmine\block\tile\Dropper as TileDropper;
 use pocketmine\block\tile\EnchantTable as TileEnchantingTable;
 use pocketmine\block\tile\EnderChest as TileEnderChest;
+use pocketmine\block\tile\EndGateway as TileEndGateway;
+use pocketmine\block\tile\EndPortal as TileEndPortal;
 use pocketmine\block\tile\FlowerPot as TileFlowerPot;
 use pocketmine\block\tile\GlowingItemFrame as TileGlowingItemFrame;
 use pocketmine\block\tile\HangingSign as TileHangingSign;
 use pocketmine\block\tile\Hopper as TileHopper;
 use pocketmine\block\tile\ItemFrame as TileItemFrame;
+use pocketmine\block\tile\Jigsaw as TileJigsaw;
 use pocketmine\block\tile\Jukebox as TileJukebox;
 use pocketmine\block\tile\Lectern as TileLectern;
+use pocketmine\block\tile\Lodestone as TileLodestone;
 use pocketmine\block\tile\MobHead as TileMobHead;
 use pocketmine\block\tile\MonsterSpawner as TileMonsterSpawner;
+use pocketmine\block\tile\MovingBlock as TileMovingBlock;
 use pocketmine\block\tile\NormalFurnace as TileNormalFurnace;
 use pocketmine\block\tile\Note as TileNote;
+use pocketmine\block\tile\PistonArm as TilePistonArm;
 use pocketmine\block\tile\PotentSulfur as TilePotentSulfur;
+use pocketmine\block\tile\SculkCatalyst as TileSculkCatalyst;
+use pocketmine\block\tile\SculkSensor as TileSculkSensor;
+use pocketmine\block\tile\SculkShrieker as TileSculkShrieker;
+use pocketmine\block\tile\Shelf as TileShelf;
 use pocketmine\block\tile\ShulkerBox as TileShulkerBox;
 use pocketmine\block\tile\Sign as TileSign;
 use pocketmine\block\tile\Smoker as TileSmoker;
+use pocketmine\block\tile\StructureBlock as TileStructureBlock;
 use pocketmine\block\tile\Tile;
+use pocketmine\block\tile\TrialSpawner as TileTrialSpawner;
+use pocketmine\block\tile\Vault as TileVault;
 use pocketmine\block\utils\AmethystTrait;
 use pocketmine\block\utils\LeavesType;
 use pocketmine\block\utils\SaplingType;
@@ -156,6 +180,7 @@ final class VanillaBlocksInputs extends RegistrySource{
 		self::register("barrier", fn(BID $id) => new Transparent($id, "Barrier", new Info(BreakInfo::indestructible())));
 		self::register("beacon", fn(BID $id) => new Beacon($id, "Beacon", new Info(new BreakInfo(3.0))), TileBeacon::class);
 		self::register("bed", fn(BID $id) => new Bed($id, "Bed Block", new Info(new BreakInfo(0.2))), TileBed::class);
+		self::register("straw_bed", fn(BID $id) => new StrawBed($id, "Straw Bed", new Info(new BreakInfo(0.2))), TileBed::class);
 		self::register("bedrock", fn(BID $id) => new Bedrock($id, "Bedrock", new Info(BreakInfo::indestructible(18000000.0))));
 
 		self::register("beetroots", fn(BID $id) => new Beetroot($id, "Beetroot Block", new Info(BreakInfo::instant())));
@@ -512,6 +537,7 @@ final class VanillaBlocksInputs extends RegistrySource{
 		});
 		$saplingTypeInfo = new Info(BreakInfo::instant(), [Tags::POTTABLE_PLANTS]);
 
+		self::register("mangrove_propagule", fn(BID $id) => new MangrovePropagule($id, "Mangrove Propagule", $saplingTypeInfo));
 		foreach(SaplingType::cases() as $saplingType){
 			$name = $saplingType->getDisplayName();
 			self::register(strtolower($saplingType->name) . "_sapling", fn(BID $id) => new Sapling($id, $name . " Sapling", $saplingTypeInfo, $saplingType));
@@ -547,16 +573,23 @@ final class VanillaBlocksInputs extends RegistrySource{
 		self::register("carpet", fn(BID $id) => new Carpet($id, "Carpet", new Info(new BreakInfo(0.1))));
 		self::register("concrete", fn(BID $id) => new Concrete($id, "Concrete", new Info(BreakInfo::pickaxe(1.8, ToolTier::WOOD))));
 		self::register("concrete_powder", fn(BID $id) => new ConcretePowder($id, "Concrete Powder", new Info(BreakInfo::shovel(0.5))));
-		self::register("wool", fn(BID $id) => new Wool($id, "Wool", new Info(new class(0.8, ToolType::SHEARS) extends BreakInfo{
+		$woolInfo = static fn(float $resistance) => new Info(new class(0.8, ToolType::SHEARS, blastResistance: $resistance) extends BreakInfo{
 			public function getBreakTime(Item $item) : float{
 				$time = parent::getBreakTime($item);
 				if($item->getBlockToolType() === ToolType::SHEARS){
 					$time *= 3; //shears break compatible blocks 15x faster, but wool 5x
 				}
-
 				return $time;
 			}
-		})));
+		});
+		self::register("wool", fn(BID $id) => new Wool($id, "Wool", $woolInfo(4.0)));
+		$woolShapeInfo = $woolInfo(0.8);
+		self::register("wool_slab", fn(BID $id) => new WoolSlab($id, "Wool", $woolShapeInfo));
+		self::register("wool_stairs", fn(BID $id) => new WoolStairs($id, "Wool Stairs", $woolShapeInfo));
+
+		$concreteShapeInfo = new Info(BreakInfo::pickaxe(1.8, ToolTier::WOOD, 0.36 * 5));
+		self::register("concrete_slab", fn(BID $id) => new ColoredSlab($id, "Concrete", $concreteShapeInfo));
+		self::register("concrete_stairs", fn(BID $id) => new ColoredStairs($id, "Concrete Stairs", $concreteShapeInfo));
 
 		self::register("end_stone_brick_wall", fn(BID $id) => new Wall($id, "End Stone Brick Wall", new Info(BreakInfo::pickaxe(3.0, ToolTier::WOOD, 45.0))));
 
@@ -672,6 +705,14 @@ final class VanillaBlocksInputs extends RegistrySource{
 		self::registerChorusBlocks();
 		self::registerOres();
 		self::registerWoodenBlocks();
+		self::registerVegetationBlocks();
+		self::registerAquaticBlocks();
+		self::registerPhysicalBlocks();
+		self::registerUtilityBlocks();
+		self::registerSculkAndTrialBlocks();
+		self::registerMechanismBlocks();
+		self::registerDecorativeBlocks();
+		self::registerTechnicalBlocks();
 		self::registerCauldronBlocks();
 	}
 
@@ -739,6 +780,7 @@ final class VanillaBlocksInputs extends RegistrySource{
 			}
 
 			self::register($idName("planks"), fn(BID $id) => new Planks($id, $name . " Planks", $planksBreakInfo, $woodType));
+			self::register($idName("shelf"), fn(BID $id) => new Shelf($id, $name . " Shelf", $planksBreakInfo, $woodType), TileShelf::class);
 			self::register($idName("fence"), fn(BID $id) => new WoodenFence($id, $name . " Fence", $planksBreakInfo, $woodType));
 			self::register($idName("slab"), fn(BID $id) => new WoodenSlab($id, $name, $planksBreakInfo, $woodType));
 
@@ -1096,6 +1138,8 @@ final class VanillaBlocksInputs extends RegistrySource{
 		self::register("copper", fn(BID $id) => new Copper($id, "Copper Block", $copperBreakInfo));
 		self::register("chiseled_copper", fn(BID $id) => new Copper($id, "Chiseled Copper", $copperBreakInfo));
 		self::register("copper_grate", fn(BID $id) => new CopperGrate($id, "Copper Grate", $copperBreakInfo));
+		self::register("copper_chest", fn(BID $id) => new CopperChest($id, "Copper Chest", $copperBreakInfo), TileChest::class);
+		self::register("copper_golem_statue", fn(BID $id) => new CopperGolemStatue($id, "Copper Golem Statue", $copperBreakInfo), TileCopperGolemStatue::class);
 		self::register("cut_copper", fn(BID $id) => new Copper($id, "Cut Copper Block", $copperBreakInfo));
 		self::register("cut_copper_slab", fn(BID $id) => new CopperSlab($id, "Cut Copper Slab", $copperBreakInfo));
 		self::register("cut_copper_stairs", fn(BID $id) => new CopperStairs($id, "Cut Copper Stairs", $copperBreakInfo));
@@ -1179,6 +1223,148 @@ final class VanillaBlocksInputs extends RegistrySource{
 		self::register("cauldron", fn(BID $id) => new Cauldron($id, "Cauldron", $cauldronBreakInfo), TileCauldron::class);
 		self::register("water_cauldron", fn(BID $id) => new WaterCauldron($id, "Water Cauldron", $cauldronBreakInfo), TileCauldron::class);
 		self::register("lava_cauldron", fn(BID $id) => new LavaCauldron($id, "Lava Cauldron", $cauldronBreakInfo), TileCauldron::class);
+		self::register("powder_snow_cauldron", fn(BID $id) => new PowderSnowCauldron($id, "Powder Snow Cauldron", $cauldronBreakInfo), TileCauldron::class);
 		self::register("potion_cauldron", fn(BID $id) => new PotionCauldron($id, "Potion Cauldron", $cauldronBreakInfo), TileCauldron::class);
+	}
+
+	private function registerVegetationBlocks() : void{
+		$floraShearsInfo = new Info(BreakInfo::instant(ToolType::SHEARS, 1));
+		$floraInstantInfo = new Info(BreakInfo::instant());
+		$floraPottableInfo = new Info(BreakInfo::instant(), [Tags::POTTABLE_PLANTS]);
+		self::register("bush", fn(BID $id) => new Bush($id, "Bush", $floraShearsInfo));
+		self::register("firefly_bush", fn(BID $id) => new FireflyBush($id, "Firefly Bush", $floraInstantInfo));
+		self::register("golden_dandelion", fn(BID $id) => new Flower($id, "Golden Dandelion", $floraPottableInfo));
+		self::register("red_shrub", fn(BID $id) => new Flower($id, "Red Shrub", $floraInstantInfo));
+		self::register("short_dry_grass", fn(BID $id) => new ShortDryGrass($id, "Short Dry Grass", $floraShearsInfo));
+		self::register("tall_dry_grass", fn(BID $id) => new TallDryGrass($id, "Tall Dry Grass", $floraShearsInfo));
+		self::register("leaf_litter", fn(BID $id) => new LeafLitter($id, "Leaf Litter", $floraInstantInfo));
+		self::register("wildflowers", fn(BID $id) => new FlowerPatch($id, "Wildflowers", $floraInstantInfo));
+		self::register("closed_eyeblossom", fn(BID $id) => new Eyeblossom($id, "Closed Eyeblossom", $floraPottableInfo));
+		self::register("open_eyeblossom", fn(BID $id) => new Eyeblossom($id, "Open Eyeblossom", $floraPottableInfo));
+		self::register("pale_hanging_moss", fn(BID $id) => new PaleHangingMoss($id, "Pale Hanging Moss", $floraShearsInfo));
+		$mossBlockInfo = new Info(new BreakInfo(0.1, ToolType::HOE), [Tags::DIRT]);
+		self::register("moss_block", fn(BID $id) => new MossBlock($id, "Moss Block", $mossBlockInfo));
+		self::register("pale_moss_block", fn(BID $id) => new MossBlock($id, "Pale Moss Block", $mossBlockInfo));
+		$mossCarpetInfo = new Info(new BreakInfo(0.1));
+		self::register("moss_carpet", fn(BID $id) => new MossCarpet($id, "Moss Carpet", $mossCarpetInfo));
+		self::register("pale_moss_carpet", fn(BID $id) => new PaleMossCarpet($id, "Pale Moss Carpet", $mossCarpetInfo));
+		self::register("shelf_mushroom", fn(BID $id) => new ShelfMushroom($id, "Shelf Mushroom", new Info(BreakInfo::instant())));
+	}
+
+	private function registerAquaticBlocks() : void{
+		self::register("bubble_column", fn(BID $id) => new BubbleColumn($id, "Bubble Column", new Info(BreakInfo::instant())));
+		self::register("frog_spawn", fn(BID $id) => new FrogSpawn($id, "Frogspawn", new Info(BreakInfo::instant())));
+		self::register("kelp", fn(BID $id) => new Kelp($id, "Kelp", new Info(BreakInfo::instant())));
+		self::register("seagrass", fn(BID $id) => new Seagrass($id, "Seagrass", new Info(BreakInfo::instant())));
+		self::register("sniffer_egg", fn(BID $id) => new SnifferEgg($id, "Sniffer Egg", new Info(new BreakInfo(0.5))));
+		self::register("turtle_egg", fn(BID $id) => new TurtleEgg($id, "Turtle Egg", new Info(new BreakInfo(0.5))));
+	}
+
+	private function registerPhysicalBlocks() : void{
+		$spikeInfo = new Info(BreakInfo::pickaxe(1.5, null, 15.0));
+		self::register("pointed_dripstone", fn(BID $id) => new PointedDripstone($id, "Pointed Dripstone", $spikeInfo));
+		self::register("icicle", fn(BID $id) => new Icicle($id, "Icicle", new Info(BreakInfo::pickaxe(0.5))));
+		self::register("sulfur_spike", fn(BID $id) => new SulfurSpike($id, "Sulfur Spike", $spikeInfo));
+		self::register("dripstone_block", fn(BID $id) => new DripstoneBlock($id, "Dripstone Block", new Info(BreakInfo::pickaxe(1.5, ToolTier::WOOD, 5.0))));
+		self::register("scaffolding", fn(BID $id) => new Scaffolding($id, "Scaffolding", new Info(BreakInfo::instant())));
+		self::register("powder_snow", fn(BID $id) => new PowderSnow($id, "Powder Snow", new Info(new BreakInfo(0.25))));
+		self::register("honey_block", fn(BID $id) => new HoneyBlock($id, "Honey Block", new Info(BreakInfo::instant())));
+		self::register("suspicious_sand", fn(BID $id) => new SuspiciousSand($id, "Suspicious Sand", new Info(BreakInfo::shovel(0.25))), TileBrushableBlock::class);
+		self::register("suspicious_gravel", fn(BID $id) => new SuspiciousGravel($id, "Suspicious Gravel", new Info(BreakInfo::shovel(0.25))), TileBrushableBlock::class);
+		self::register("brittle_ice", fn(BID $id) => new BrittleIce($id, "Brittle Ice", new Info(BreakInfo::pickaxe(0.5))));
+		self::register("ice_crystal", fn(BID $id) => new IceCrystal($id, "Ice Crystal", new Info(BreakInfo::pickaxe(1.5))));
+	}
+
+	private function registerUtilityBlocks() : void{
+		self::register("bee_nest", fn(BID $id) => new BeeNest($id, "Bee Nest", new Info(BreakInfo::axe(0.3))), TileBeehive::class);
+		self::register("beehive", fn(BID $id) => new Beehive($id, "Beehive", new Info(BreakInfo::axe(0.6))), TileBeehive::class);
+		self::register("composter", fn(BID $id) => new Composter($id, "Composter", new Info(BreakInfo::axe(0.6))));
+		self::register("conduit", fn(BID $id) => new ConduitBlock($id, "Conduit", new Info(BreakInfo::pickaxe(3.0, null, 15.0))), TileConduit::class);
+		self::register("creaking_heart", fn(BID $id) => new CreakingHeart($id, "Creaking Heart", new Info(BreakInfo::axe(10.0, null, 50.0))));
+		self::register("decorated_pot", fn(BID $id) => new DecoratedPot($id, "Decorated Pot", new Info(BreakInfo::instant())), TileDecoratedPot::class);
+		self::register("dried_ghast", fn(BID $id) => new DriedGhast($id, "Dried Ghast", new Info(new BreakInfo(0.0, blastResistance: 5.0))));
+		self::register("grindstone", fn(BID $id) => new Grindstone($id, "Grindstone", new Info(BreakInfo::pickaxe(2.0, ToolTier::WOOD, 30.0))));
+		self::register("lodestone", fn(BID $id) => new Opaque($id, "Lodestone", new Info(BreakInfo::pickaxe(3.5, ToolTier::WOOD, 17.5))), TileLodestone::class);
+		self::register("target", fn(BID $id) => new Target($id, "Target", new Info(new BreakInfo(0.5, ToolType::HOE))));
+	}
+
+	private function registerSculkAndTrialBlocks() : void{
+		$sculkInfo = fn(float $hardness) => new Info(new BreakInfo($hardness, ToolType::HOE));
+		self::register("sculk_vein", fn(BID $id) => new SculkVein($id, "Sculk Vein", $sculkInfo(0.2)));
+		self::register("sculk_catalyst", fn(BID $id) => new SculkCatalyst($id, "Sculk Catalyst", $sculkInfo(3.0)), TileSculkCatalyst::class);
+		self::register("sculk_shrieker", fn(BID $id) => new SculkShrieker($id, "Sculk Shrieker", $sculkInfo(3.0)), TileSculkShrieker::class);
+		self::register("sculk_sensor", fn(BID $id) => new SculkSensor($id, "Sculk Sensor", $sculkInfo(1.5)), TileSculkSensor::class);
+		self::register("calibrated_sculk_sensor", fn(BID $id) => new CalibratedSculkSensor($id, "Calibrated Sculk Sensor", $sculkInfo(1.5)), TileCalibratedSculkSensor::class);
+
+		$trialInfo = new Info(BreakInfo::pickaxe(50.0));
+		self::register("trial_spawner", fn(BID $id) => new TrialSpawner($id, "Trial Spawner", $trialInfo), TileTrialSpawner::class);
+		self::register("vault", fn(BID $id) => new Vault($id, "Vault", $trialInfo), TileVault::class);
+	}
+
+	private function registerMechanismBlocks() : void{
+		self::register("dispenser", fn(BID $id) => new Dispenser($id, "Dispenser", new Info(BreakInfo::pickaxe(3.5, ToolTier::WOOD))), TileDispenser::class);
+		self::register("dropper", fn(BID $id) => new Dropper($id, "Dropper", new Info(BreakInfo::pickaxe(3.5, ToolTier::WOOD))), TileDropper::class);
+		self::register("crafter", fn(BID $id) => new Crafter($id, "Crafter", new Info(BreakInfo::pickaxe(1.5, ToolTier::WOOD, 17.5))), TileCrafter::class);
+		self::register("observer", fn(BID $id) => new Observer($id, "Observer", new Info(BreakInfo::pickaxe(3.0, ToolTier::WOOD))));
+
+		$pistonInfo = new Info(BreakInfo::pickaxe(1.5));
+		self::register("piston", fn(BID $id) => new Piston($id, "Piston", $pistonInfo), TilePistonArm::class);
+		self::register("sticky_piston", fn(BID $id) => new StickyPiston($id, "Sticky Piston", $pistonInfo), TilePistonArm::class);
+		self::register("piston_arm_collision", fn(BID $id) => new PistonArmCollision($id, "Piston Arm Collision", $pistonInfo));
+		self::register("sticky_piston_arm_collision", fn(BID $id) => new StickyPistonArmCollision($id, "Sticky Piston Arm Collision", $pistonInfo));
+		self::register("moving_block", fn(BID $id) => new MovingBlock($id, "Moving Block", new Info(BreakInfo::indestructible(0.0))), TileMovingBlock::class);
+	}
+
+	private function registerDecorativeBlocks() : void{
+		$calciteInfo = new Info(BreakInfo::pickaxe(0.75, ToolTier::WOOD));
+		$iceInfo = new Info(BreakInfo::pickaxe(0.5));
+		$snowInfo = new Info(BreakInfo::shovel(0.5));
+
+		self::register("calcite_slab", fn(BID $id) => new Slab($id, "Calcite", $calciteInfo));
+		self::register("calcite_stairs", fn(BID $id) => new Stair($id, "Calcite Stairs", $calciteInfo));
+		self::register("calcite_wall", fn(BID $id) => new Wall($id, "Calcite Wall", $calciteInfo));
+
+		self::register("polished_calcite", fn(BID $id) => new Opaque($id, "Polished Calcite", $calciteInfo));
+		self::register("polished_calcite_slab", fn(BID $id) => new Slab($id, "Polished Calcite", $calciteInfo));
+		self::register("polished_calcite_stairs", fn(BID $id) => new Stair($id, "Polished Calcite Stairs", $calciteInfo));
+		self::register("polished_calcite_wall", fn(BID $id) => new Wall($id, "Polished Calcite Wall", $calciteInfo));
+
+		self::register("polished_calcite_bricks", fn(BID $id) => new Opaque($id, "Polished Calcite Bricks", $calciteInfo));
+		self::register("polished_calcite_brick_slab", fn(BID $id) => new Slab($id, "Polished Calcite Brick", $calciteInfo));
+		self::register("polished_calcite_brick_stairs", fn(BID $id) => new Stair($id, "Polished Calcite Brick Stairs", $calciteInfo));
+		self::register("polished_calcite_brick_wall", fn(BID $id) => new Wall($id, "Polished Calcite Brick Wall", $calciteInfo));
+
+		self::register("packed_ice_bricks", fn(BID $id) => new Opaque($id, "Packed Ice Bricks", $iceInfo));
+		self::register("packed_ice_brick_slab", fn(BID $id) => new Slab($id, "Packed Ice Brick", $iceInfo));
+		self::register("packed_ice_brick_stairs", fn(BID $id) => new Stair($id, "Packed Ice Brick Stairs", $iceInfo));
+		self::register("packed_ice_brick_wall", fn(BID $id) => new Wall($id, "Packed Ice Brick Wall", $iceInfo));
+
+		self::register("snow_bricks", fn(BID $id) => new Opaque($id, "Snow Bricks", $snowInfo));
+		self::register("snow_brick_slab", fn(BID $id) => new Slab($id, "Snow Brick", $snowInfo));
+		self::register("snow_brick_stairs", fn(BID $id) => new Stair($id, "Snow Brick Stairs", $snowInfo));
+		self::register("snow_brick_wall", fn(BID $id) => new Wall($id, "Snow Brick Wall", $snowInfo));
+
+		self::register("chiseled_packed_ice", fn(BID $id) => new Opaque($id, "Chiseled Packed Ice", $iceInfo));
+		self::register("chiseled_soulshale", fn(BID $id) => new Opaque($id, "Chiseled Soulshale", new Info(BreakInfo::pickaxe(2.0, ToolTier::WOOD, 30.0))));
+		self::register("calcite_pillar", fn(BID $id) => new SimplePillar($id, "Calcite Pillar", $calciteInfo));
+	}
+
+	private function registerTechnicalBlocks() : void{
+		$technical = new Info(BreakInfo::indestructible(18000000.0));
+		$education = new Info(new BreakInfo(0.2, blastResistance: 18000.0));
+		self::register("allow", fn(BID $id) => new Opaque($id, "Allow", $education));
+		self::register("deny", fn(BID $id) => new Opaque($id, "Deny", $education));
+		self::register("border_block", fn(BID $id) => new Wall($id, "Border", $education));
+		self::register("camera", fn(BID $id) => new Opaque($id, "Camera", new Info(BreakInfo::instant())));
+		self::register("chalkboard", fn(BID $id) => new Chalkboard($id, "Chalkboard", new Info(new BreakInfo(1.0))), TileChalkboard::class);
+		self::register("command_block", fn(BID $id) => new CommandBlock($id, "Command Block", $technical), TileCommandBlock::class);
+		self::register("chain_command_block", fn(BID $id) => new CommandBlock($id, "Chain Command Block", $technical), TileCommandBlock::class);
+		self::register("repeating_command_block", fn(BID $id) => new CommandBlock($id, "Repeating Command Block", $technical), TileCommandBlock::class);
+		self::register("jigsaw", fn(BID $id) => new Jigsaw($id, "Jigsaw Block", $technical), TileJigsaw::class);
+		self::register("structure_block", fn(BID $id) => new StructureBlock($id, "Structure Block", $technical), TileStructureBlock::class);
+		self::register("end_gateway", fn(BID $id) => new EndPortal($id, "End Gateway", $technical), TileEndGateway::class);
+		self::register("end_portal", fn(BID $id) => new EndPortal($id, "End Portal", $technical), TileEndPortal::class);
+		self::register("client_request_placeholder_block", fn(BID $id) => new Transparent($id, "Client Request Placeholder", $technical));
+		self::register("unknown", fn(BID $id) => new UnknownBedrockBlock($id, "Unknown", new Info(BreakInfo::instant())));
 	}
 }

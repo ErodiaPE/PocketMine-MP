@@ -28,6 +28,7 @@ namespace pocketmine\entity;
 
 use pocketmine\block\Block;
 use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\utils\SculkVibration;
 use pocketmine\block\Water;
 use pocketmine\entity\animation\Animation;
 use pocketmine\event\entity\EntityDamageEvent;
@@ -786,6 +787,10 @@ abstract class Entity{
 		}
 
 		if($teleport || $diffPosition > 0.0001 || $diffRotation > 1.0 || (!$wasStill && $still)){
+			if(!$teleport && $this instanceof Living && $this->onGround &&
+				($this->location->getFloorX() !== $this->lastLocation->getFloorX() || $this->location->getFloorZ() !== $this->lastLocation->getFloorZ())){
+				SculkVibration::emit($this->location, 1, $this, true);
+			}
 			$this->lastLocation = $this->location->asLocation();
 
 			$this->broadcastMovement($teleport);

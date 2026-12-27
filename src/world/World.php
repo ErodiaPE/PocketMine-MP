@@ -29,13 +29,27 @@ namespace pocketmine\world;
 use pocketmine\block\Air;
 use pocketmine\block\Block;
 use pocketmine\block\BlockTypeIds;
+use pocketmine\block\Door;
+use pocketmine\block\FenceGate;
+use pocketmine\block\inventory\DoubleChestInventory;
+use pocketmine\block\Observer;
 use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\SculkCatalyst;
+use pocketmine\block\SculkSensor;
+use pocketmine\block\SculkShrieker;
+use pocketmine\block\tile as tiles;
 use pocketmine\block\tile\Container;
 use pocketmine\block\tile\Spawnable;
 use pocketmine\block\tile\Tile;
 use pocketmine\block\tile\TileFactory;
+use pocketmine\block\Trapdoor;
+use pocketmine\block\TrialSpawner;
 use pocketmine\block\UnknownBlock;
+use pocketmine\block\utils\RedstonePower;
+use pocketmine\block\utils\RedstoneSignalEmitter;
+use pocketmine\block\utils\SculkVibration;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\block\Vault;
 use pocketmine\data\bedrock\BiomeIds;
 use pocketmine\data\bedrock\block\BlockStateData;
 use pocketmine\data\bedrock\block\BlockStateDeserializeException;
@@ -300,6 +314,10 @@ class World implements ChunkManager{
 	private array $packetBuffersByChunk = [];
 
 	private bool $tickingEntities = false;
+
+	/** @var array<int, array{ItemEntity, array<int, Player>}> */
+	private array $pendingItemPickups = [];
+
 	/**
 	 * @var mixed[][] viewer IDs => [viewers, packets]
 	 * @phpstan-var array<string, array{array<int, Player>, list<ClientboundPacket>}>
@@ -342,7 +360,7 @@ class World implements ChunkManager{
 	/** @phpstan-var ReversePriorityQueue<int, Vector3> */
 	private ReversePriorityQueue $scheduledBlockUpdateQueue;
 	/**
-	 * @var int[] blockHash => tick delay
+	 * @var int[] blockHash => earliest scheduled server tick
 	 * @phpstan-var array<BlockPosHash, int>
 	 */
 	private array $scheduledBlockUpdateQueueIndex = [];
@@ -350,10 +368,11 @@ class World implements ChunkManager{
 	/** @phpstan-var \SplQueue<int> */
 	private \SplQueue $neighbourBlockUpdateQueue;
 	/**
-	 * @var true[] blockhash => dummy
-	 * @phpstan-var array<BlockPosHash, true>
+	 * @var int[] blockHash => changed neighbouring faces and signal notifications
+	 * @phpstan-var array<BlockPosHash, int>
 	 */
 	private array $neighbourBlockUpdateQueueIndex = [];
+	private const REDSTONE_UPDATE = 1 << 6;
 
 	/**
 	 * @var bool[] chunkHash => isValid
@@ -908,6 +927,32 @@ class World implements ChunkManager{
 	}
 
 	/**
+	 * Use the collisions already detected by Player. Resolve them after movement so that
+	 * every player gets a chance to reach a drop, regardless of entity tick order.
+	 * @internal
+	 */
+	public function queueItemPickup(ItemEntity $item, Player $player) : void{
+		if(!$this->tickingEntities){
+			$item->pickUpByNearestPlayer([$player]);
+			return;
+		}
+
+		$id = $item->getId();
+		$this->pendingItemPickups[$id] ??= [$item, []];
+		$this->pendingItemPickups[$id][1][$player->getId()] = $player;
+	}
+
+	private function resolveItemPickups(int $currentTick) : void{
+		$pickups = $this->pendingItemPickups;
+		$this->pendingItemPickups = [];
+		foreach($pickups as [$item, $players]){
+			if(!$item->isClosed() && $item->getWorld() === $this){
+				$item->pickUpByNearestPlayer($players, $currentTick);
+			}
+		}
+	}
+
+	/**
 	 * Must be called before sending anything which has to arrive after the movements, such as the removal of an entity.
 	 * @internal
 	 */
@@ -1089,10 +1134,13 @@ class World implements ChunkManager{
 
 		$this->timings->scheduledBlockUpdates->startTiming();
 		//Delayed updates
-		while($this->scheduledBlockUpdateQueue->count() > 0 && $this->scheduledBlockUpdateQueue->current()["priority"] <= $currentTick){
-			/** @var Vector3 $vec */
+		while($this->scheduledBlockUpdateQueue->count() > 0 && ($due = $this->scheduledBlockUpdateQueue->current()["priority"]) <= $currentTick){
 			$vec = $this->scheduledBlockUpdateQueue->extract()["data"];
-			unset($this->scheduledBlockUpdateQueueIndex[World::blockHash($vec->x, $vec->y, $vec->z)]);
+			$index = World::blockHash($vec->x, $vec->y, $vec->z);
+			if(($this->scheduledBlockUpdateQueueIndex[$index] ?? null) !== $due){
+				continue; // Cancelled or superseded by an earlier update.
+			}
+			unset($this->scheduledBlockUpdateQueueIndex[$index]);
 			if(!$this->isInLoadedTerrain($vec)){
 				continue;
 			}
@@ -1105,6 +1153,7 @@ class World implements ChunkManager{
 		//Normal updates
 		while($this->neighbourBlockUpdateQueue->count() > 0){
 			$index = $this->neighbourBlockUpdateQueue->dequeue();
+			$changes = $this->neighbourBlockUpdateQueueIndex[$index];
 			unset($this->neighbourBlockUpdateQueueIndex[$index]);
 			World::getBlockXYZ($index, $x, $y, $z);
 			if(!$this->isChunkLoaded($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE)){
@@ -1124,6 +1173,11 @@ class World implements ChunkManager{
 				$entity->onNearbyBlockChange();
 			}
 			$block->onNearbyBlockChange();
+			if($block instanceof Observer && ($changes & (1 << $block->getFacing())) !== 0){
+				$block->onObservedBlockChange();
+			}elseif(($block instanceof Door || $block instanceof Trapdoor || $block instanceof FenceGate) && $this->getBlockAt($x, $y, $z)->hasSameTypeId($block)){
+				RedstonePower::updateOpenable($block, ($changes & self::REDSTONE_UPDATE) !== 0);
+			}
 		}
 
 		$this->timings->neighbourBlockUpdates->stopTiming();
@@ -1144,6 +1198,7 @@ class World implements ChunkManager{
 			$this->tickingEntities = false;
 		}
 		$this->flushEntityMovements();
+		$this->resolveItemPickups($currentTick);
 		$this->timings->entityTick->stopTiming();
 
 		$this->timings->randomChunkUpdates->startTiming();
@@ -1723,22 +1778,26 @@ class World implements ChunkManager{
 	 * Blocks will be updated with the scheduled update type.
 	 */
 	public function scheduleDelayedBlockUpdate(Vector3 $pos, int $delay) : void{
-		if(
-			!$this->isInWorld($pos->x, $pos->y, $pos->z) ||
-			(isset($this->scheduledBlockUpdateQueueIndex[$index = World::blockHash($pos->x, $pos->y, $pos->z)]) && $this->scheduledBlockUpdateQueueIndex[$index] <= $delay)
-		){
+		if(!$this->isInWorld($pos->x, $pos->y, $pos->z)){
 			return;
 		}
-		$this->scheduledBlockUpdateQueueIndex[$index] = $delay;
-		$this->scheduledBlockUpdateQueue->insert(new Vector3((int) $pos->x, (int) $pos->y, (int) $pos->z), $delay + $this->server->getTick());
+		$index = World::blockHash($pos->x, $pos->y, $pos->z);
+		$due = $this->server->getTick() + $delay;
+		if(isset($this->scheduledBlockUpdateQueueIndex[$index]) && $this->scheduledBlockUpdateQueueIndex[$index] <= $due){
+			return;
+		}
+		$this->scheduledBlockUpdateQueueIndex[$index] = $due;
+		$this->scheduledBlockUpdateQueue->insert(new Vector3((int) $pos->x, (int) $pos->y, (int) $pos->z), $due);
 	}
 
-	private function tryAddToNeighbourUpdateQueue(int $x, int $y, int $z) : void{
+	private function tryAddToNeighbourUpdateQueue(int $x, int $y, int $z, int $changes = 0) : void{
 		if($this->isInWorld($x, $y, $z)){
 			$hash = World::blockHash($x, $y, $z);
 			if(!isset($this->neighbourBlockUpdateQueueIndex[$hash])){
 				$this->neighbourBlockUpdateQueue->enqueue($hash);
-				$this->neighbourBlockUpdateQueueIndex[$hash] = true;
+				$this->neighbourBlockUpdateQueueIndex[$hash] = $changes;
+			}elseif($changes !== 0){
+				$this->neighbourBlockUpdateQueueIndex[$hash] |= $changes;
 			}
 		}
 	}
@@ -1749,10 +1808,79 @@ class World implements ChunkManager{
 	 *
 	 * TODO: make this the primary method in PM6
 	 */
-	private function internalNotifyNeighbourBlockUpdate(int $x, int $y, int $z) : void{
+	private function internalNotifyNeighbourBlockUpdate(int $x, int $y, int $z, bool $changed = false, bool $redstone = false) : void{
 		$this->tryAddToNeighbourUpdateQueue($x, $y, $z);
-		foreach(Facing::OFFSET as [$dx, $dy, $dz]){
-			$this->tryAddToNeighbourUpdateQueue($x + $dx, $y + $dy, $z + $dz);
+		foreach(Facing::OFFSET as $face => [$dx, $dy, $dz]){
+			$flags = $changed ? 1 << Facing::opposite($face) : 0;
+			$this->tryAddToNeighbourUpdateQueue($x + $dx, $y + $dy, $z + $dz, $flags | ($redstone ? self::REDSTONE_UPDATE : 0));
+		}
+		if($redstone){
+			$this->notifyIndirectRedstoneUpdate($x, $y, $z);
+		}
+	}
+
+	/** Strongly powered cubes and wires stepping up or down can affect receivers two blocks away. */
+	private function notifyIndirectRedstoneUpdate(int $x, int $y, int $z) : void{
+		foreach(Facing::OFFSET as $face => [$dx, $dy, $dz]){
+			foreach(Facing::OFFSET as $other => [$ox, $oy, $oz]){
+				if($other < $face || $other === Facing::opposite($face)){
+					continue;
+				}
+				$bx = $x + $dx + $ox;
+				$by = $y + $dy + $oy;
+				$bz = $z + $dz + $oz;
+				$state = $this->getBlockStateIdAt($bx, $by, $bz);
+				if($state === null || !isset($this->blockStateRegistry->redstoneReceivers[$state])){
+					continue;
+				}
+				// Wires can step diagonally. Other receivers need a solid path from the source.
+				if(($state >> Block::INTERNAL_STATE_DATA_BITS) === BlockTypeIds::REDSTONE_WIRE ||
+					RedstonePower::isConductor($this->getBlockAt($x + $dx, $y + $dy, $z + $dz)) ||
+					($face !== $other && RedstonePower::isConductor($this->getBlockAt($x + $ox, $y + $oy, $z + $oz)))){
+					$this->tryAddToNeighbourUpdateQueue($bx, $by, $bz, self::REDSTONE_UPDATE);
+				}
+			}
+		}
+	}
+
+	/** @internal Inventory contents can change without rewriting the block state. */
+	public function notifyComparatorUpdate(Vector3 $position) : void{
+		$x = $position->getFloorX();
+		$z = $position->getFloorZ();
+		$tile = $this->getChunk($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE)?->getTile($x & Chunk::COORD_MASK, $position->getFloorY(), $z & Chunk::COORD_MASK);
+		if($tile instanceof tiles\Chest && $tile->isPaired() && ($inventory = $tile->getInventory()) instanceof DoubleChestInventory){
+			$this->queueComparators($inventory->getLeftSide()->getHolder());
+			$this->queueComparators($inventory->getRightSide()->getHolder());
+		}else{
+			$this->queueComparators($position);
+		}
+	}
+
+	private function queueComparators(Vector3 $position) : void{
+		$x = $position->getFloorX();
+		$y = $position->getFloorY();
+		$z = $position->getFloorZ();
+		foreach(Facing::HORIZONTAL as $face){
+			[$dx, , $dz] = Facing::OFFSET[$face];
+			for($step = 1; $step <= 2; ++$step){
+				$bx = $x + $step * $dx;
+				$bz = $z + $step * $dz;
+				$chunk = $this->getChunk($bx >> Chunk::COORD_BIT_SIZE, $bz >> Chunk::COORD_BIT_SIZE);
+				if($chunk?->getTile($bx & Chunk::COORD_MASK, $y, $bz & Chunk::COORD_MASK) instanceof tiles\Comparator){
+					$this->tryAddToNeighbourUpdateQueue($bx, $y, $bz);
+				}
+			}
+		}
+	}
+
+	/** @internal Trapped chest viewers affect redstone output without changing block state. */
+	public function notifyTrappedChestUpdate(Vector3 $position) : void{
+		$x = $position->getFloorX();
+		$y = $position->getFloorY();
+		$z = $position->getFloorZ();
+		$state = $this->getBlockStateIdAt($x, $y, $z);
+		if($state !== null && ($state >> Block::INTERNAL_STATE_DATA_BITS) === BlockTypeIds::TRAPPED_CHEST){
+			$this->internalNotifyNeighbourBlockUpdate($x, $y, $z, false, true);
 		}
 	}
 
@@ -2323,7 +2451,7 @@ class World implements ChunkManager{
 		}
 		$chunkX = $x >> Chunk::COORD_BIT_SIZE;
 		$chunkZ = $z >> Chunk::COORD_BIT_SIZE;
-		if($this->loadChunk($chunkX, $chunkZ) === null){ //current expected behaviour is to try to load the terrain synchronously
+		if(($chunk = $this->loadChunk($chunkX, $chunkZ)) === null){ //current expected behaviour is to try to load the terrain synchronously
 			throw new WorldException("Cannot set a block in un-generated terrain");
 		}
 
@@ -2342,6 +2470,14 @@ class World implements ChunkManager{
 
 		$block = clone $block;
 
+		$oldStateId = $update || $this->scheduledBlockUpdateQueueIndex !== [] ?
+			$chunk->getBlockStateId($x & Chunk::COORD_MASK, $y, $z & Chunk::COORD_MASK) : null;
+		if($oldStateId !== null && ($oldStateId >> Block::INTERNAL_STATE_DATA_BITS) !== $block->getTypeId() &&
+			(isset($this->blockStateRegistry->redstoneEmitters[$oldStateId]) || isset($this->blockStateRegistry->redstoneReceivers[$oldStateId]) ||
+				isset($this->blockStateRegistry->redstoneEmitters[$stateId]) || isset($this->blockStateRegistry->redstoneReceivers[$stateId]))){
+			// A replacement must not inherit the previous component's pulse.
+			unset($this->scheduledBlockUpdateQueueIndex[World::blockHash($x, $y, $z)]);
+		}
 		$block->position($this, $x, $y, $z);
 		$block->writeStateToWorld();
 		$pos = new Vector3($x, $y, $z);
@@ -2373,7 +2509,9 @@ class World implements ChunkManager{
 
 		if($update){
 			$this->updateAllLight($x, $y, $z);
-			$this->internalNotifyNeighbourBlockUpdate($x, $y, $z);
+			$this->internalNotifyNeighbourBlockUpdate($x, $y, $z, $oldStateId !== $stateId,
+				$block instanceof RedstoneSignalEmitter || ($oldStateId !== null && isset($this->blockStateRegistry->redstoneEmitters[$oldStateId]))
+			);
 		}
 
 		$this->timings->setBlock->stopTiming();
@@ -2488,6 +2626,9 @@ class World implements ChunkManager{
 		}
 
 		$item->onDestroyBlock($target, $returnedItems);
+		if($player !== null){
+			SculkVibration::emit($target->getPosition(), 12, $player);
+		}
 
 		if(count($drops) > 0){
 			$dropPos = $vector->add(0.5, 0.5, 0.5);
@@ -2569,6 +2710,8 @@ class World implements ChunkManager{
 			$ev->call();
 			if(!$ev->isCancelled()){
 				if($ev->useBlock() && $blockClicked->onInteract($item, $face, $clickVector, $player, $returnedItems)){
+					$closing = ($blockClicked instanceof Door || $blockClicked instanceof Trapdoor || $blockClicked instanceof FenceGate) && !$blockClicked->isOpen();
+					SculkVibration::emit($blockClicked->getPosition(), $closing ? 9 : 10, $player);
 					return true;
 				}
 
@@ -2650,6 +2793,9 @@ class World implements ChunkManager{
 
 			$placed = $this->getBlockAt($x, $y, $z);
 			$placed->onPostPlace();
+			if($first && $player !== null){
+				SculkVibration::emit($placed->getPosition(), 13, $player);
+			}
 			if($first && $playSound){
 				$this->addSound($placed->getPosition(), new BlockPlaceSound($placed));
 			}
@@ -3330,6 +3476,27 @@ class World implements ChunkManager{
 
 		$this->initChunk($x, $z, $chunkData, $chunk);
 
+		foreach($chunk->getTiles() as $tile){
+			if($tile instanceof tiles\Conduit){
+				$this->scheduleDelayedBlockUpdate($tile->getPosition(), 1);
+			}
+			if($tile instanceof tiles\Hopper || $tile instanceof tiles\PistonArm){
+				$position = $tile->getPosition();
+				$this->tryAddToNeighbourUpdateQueue($position->getFloorX(), $position->getFloorY(), $position->getFloorZ());
+			}
+			if($tile instanceof Container){
+				$this->notifyHoppersAcrossChunkBoundary($tile->getPosition(), $chunk);
+			}
+			if($tile instanceof tiles\SculkSensor || $tile instanceof tiles\SculkCatalyst || $tile instanceof tiles\SculkShrieker ||
+				$tile instanceof tiles\TrialSpawner || $tile instanceof tiles\Vault){
+				$block = $tile->getBlock();
+				if($block instanceof SculkSensor || $block instanceof SculkCatalyst || $block instanceof SculkShrieker ||
+					$block instanceof TrialSpawner || $block instanceof Vault){
+					$block->resumeUpdates();
+				}
+			}
+		}
+
 		$tiles = array_values($chunk->getTiles());
 		if(!$chunk->isTerrainDirty() && count($tiles) > 0 && count($tiles) === count($chunkData->getTileNBT()) && count($chunkData->getEntityNBT()) === 0){
 			$tileStates = [];
@@ -3361,6 +3528,23 @@ class World implements ChunkManager{
 		$this->timings->syncChunkLoad->stopTiming();
 
 		return $this->chunks[$chunkHash];
+	}
+
+	/** A neighbouring hopper may have loaded before its destination. */
+	private function notifyHoppersAcrossChunkBoundary(Position $pos, Chunk $chunk) : void{
+		$x = $pos->getFloorX();
+		$z = $pos->getFloorZ();
+		if(($x & Chunk::COORD_MASK) !== 0 && ($x & Chunk::COORD_MASK) !== Chunk::COORD_MASK &&
+			($z & Chunk::COORD_MASK) !== 0 && ($z & Chunk::COORD_MASK) !== Chunk::COORD_MASK){
+			return;
+		}
+		foreach(Facing::HORIZONTAL as $face){
+			[$dx, , $dz] = Facing::OFFSET[$face];
+			$adjacent = $this->getChunk(($x + $dx) >> Chunk::COORD_BIT_SIZE, ($z + $dz) >> Chunk::COORD_BIT_SIZE);
+			if($adjacent !== $chunk && $adjacent?->getTile(($x + $dx) & Chunk::COORD_MASK, $pos->getFloorY(), ($z + $dz) & Chunk::COORD_MASK) instanceof tiles\Hopper){
+				$this->tryAddToNeighbourUpdateQueue($x + $dx, $pos->getFloorY(), $z + $dz);
+			}
+		}
 	}
 
 	private function initChunk(int $chunkX, int $chunkZ, ChunkData $chunkData, Chunk $chunk) : void{

@@ -26,6 +26,7 @@ namespace pocketmine\block;
 use pocketmine\block\utils\Lightable;
 use pocketmine\block\utils\PoweredByRedstone;
 use pocketmine\block\utils\PoweredByRedstoneTrait;
+use pocketmine\block\utils\RedstonePower;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 
 class RedstoneLamp extends Opaque implements PoweredByRedstone, Lightable{
@@ -47,5 +48,23 @@ class RedstoneLamp extends Opaque implements PoweredByRedstone, Lightable{
 	public function setLit(bool $lit = true) : self{
 		$this->powered = $lit;
 		return $this;
+	}
+
+	public function onNearbyBlockChange() : void{
+		$world = $this->position->getWorld();
+		$powered = RedstonePower::getInput($this) > 0;
+		if($powered !== $this->powered){
+			if($powered){
+				$world->setBlock($this->position, $this->setPowered(true));
+			}else{
+				$world->scheduleDelayedBlockUpdate($this->position, 4);
+			}
+		}
+	}
+
+	public function onScheduledUpdate() : void{
+		if($this->powered && RedstonePower::getInput($this) === 0){
+			$this->position->getWorld()->setBlock($this->position, $this->setPowered(false));
+		}
 	}
 }

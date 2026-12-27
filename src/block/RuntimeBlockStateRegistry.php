@@ -25,6 +25,8 @@ namespace pocketmine\block;
 
 use pocketmine\block\BlockBreakInfo as BreakInfo;
 use pocketmine\block\BlockIdentifier as BID;
+use pocketmine\block\utils\PoweredByRedstone;
+use pocketmine\block\utils\RedstoneSignalEmitter;
 use pocketmine\utils\AssumptionFailedError;
 use pocketmine\utils\SingletonTrait;
 use pocketmine\world\light\LightUpdate;
@@ -93,6 +95,11 @@ class RuntimeBlockStateRegistry{
 	 * @phpstan-var array<int, true>
 	 */
 	public array $hasEntityCollision = [];
+
+	/** @var array<int, true> State IDs that can indirectly power adjacent mechanisms. */
+	public array $redstoneEmitters = [];
+	/** @var array<int, true> State IDs interested in changes through a solid block or across a step. */
+	public array $redstoneReceivers = [];
 
 	public function __construct(){
 		foreach(VanillaBlocks::getAll() as $block){
@@ -206,6 +213,14 @@ class RuntimeBlockStateRegistry{
 			}
 
 			$this->collisionInfo[$index] = self::calculateCollisionInfo($block);
+			if($block instanceof RedstoneSignalEmitter){
+				$this->redstoneEmitters[$index] = true;
+			}
+			if($block instanceof PoweredByRedstone || $block instanceof RedstoneWire || $block instanceof RedstoneTorch ||
+				$block instanceof Piston || $block instanceof Dispenser || $block instanceof Crafter || $block instanceof TNT ||
+				$block instanceof Door || $block instanceof Trapdoor || $block instanceof FenceGate){
+				$this->redstoneReceivers[$index] = true;
+			}
 			if($block->hasEntityCollision() || (self::overridesBlockMethod($block->hasEntityCollision(...)) && self::overridesBlockMethod($block->readStateFromWorld(...)))){
 				$this->hasEntityCollision[$index] = true;
 			}

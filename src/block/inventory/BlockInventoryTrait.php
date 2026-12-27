@@ -23,6 +23,8 @@ declare(strict_types=1);
 
 namespace pocketmine\block\inventory;
 
+use pocketmine\inventory\TemporaryInventory;
+use pocketmine\item\Item;
 use pocketmine\world\Position;
 
 trait BlockInventoryTrait{
@@ -30,5 +32,22 @@ trait BlockInventoryTrait{
 
 	public function getHolder() : Position{
 		return $this->holder;
+	}
+
+	private function notifyComparatorUpdate() : void{
+		if(!$this instanceof TemporaryInventory && $this->holder->isValid() && $this->holder->getWorld()->isInLoadedTerrain($this->holder)){
+			$this->holder->getWorld()->notifyComparatorUpdate($this->holder);
+		}
+	}
+
+	protected function onSlotChange(int $index, Item $before) : void{
+		parent::onSlotChange($index, $before);
+		$this->notifyComparatorUpdate();
+	}
+
+	/** @param Item[] $itemsBefore */
+	protected function onContentChange(array $itemsBefore) : void{
+		parent::onContentChange($itemsBefore);
+		$this->notifyComparatorUpdate();
 	}
 }

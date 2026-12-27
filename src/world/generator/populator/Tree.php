@@ -61,7 +61,7 @@ class Tree implements Populator{
 				continue;
 			}
 			$tree = TreeFactory::get($random, $this->type);
-			$transaction = $tree?->getBlockTransaction($world, $x, $y, $z, $random);
+			$transaction = $tree->getBlockTransaction($world, $x, $y, $z, $random);
 			$transaction?->apply();
 		}
 	}

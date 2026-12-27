@@ -25,14 +25,20 @@ namespace pocketmine\world\generator\object;
 
 use pocketmine\block\Block;
 use pocketmine\block\Leaves;
+use pocketmine\block\MangrovePropagule;
 use pocketmine\block\Sapling;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
 use function abs;
+use function max;
 
 abstract class Tree{
+	/** Side of the square trunk; (x, z) is its north-west column */
+	protected int $trunkWidth = 1;
+	private bool $obstructed = false;
+
 	public function __construct(
 		protected Block $trunkBlock,
 		protected Block $leafBlock,
@@ -40,13 +46,16 @@ abstract class Tree{
 	){}
 
 	public function canPlaceObject(ChunkManager $world, int $x, int $y, int $z, Random $random) : bool{
+		if(!$world->isInWorld($x, $y - 1, $z) || !$world->isInWorld($x, $y + $this->treeHeight + 2, $z)){
+			return false;
+		}
 		$radiusToCheck = 0;
 		for($yy = 0; $yy < $this->treeHeight + 3; ++$yy){
 			if($yy === 1 || $yy === $this->treeHeight){
 				++$radiusToCheck;
 			}
-			for($xx = -$radiusToCheck; $xx < ($radiusToCheck + 1); ++$xx){
-				for($zz = -$radiusToCheck; $zz < ($radiusToCheck + 1); ++$zz){
+			for($xx = -$radiusToCheck; $xx < ($radiusToCheck + $this->trunkWidth); ++$xx){
+				for($zz = -$radiusToCheck; $zz < ($radiusToCheck + $this->trunkWidth); ++$zz){
 					if(!$this->canOverride($world->getBlockAt($x + $xx, $y + $yy, $z + $zz))){
 						return false;
 					}
@@ -67,10 +76,11 @@ abstract class Tree{
 		}
 
 		$transaction = new BlockTransaction($world);
+		$this->obstructed = false;
 		$this->placeTrunk($x, $y, $z, $random, $this->generateTrunkHeight($random), $transaction);
 		$this->placeCanopy($x, $y, $z, $random, $transaction);
 
-		return $transaction;
+		return $this->obstructed ? null : $transaction;
 	}
 
 	protected function generateTrunkHeight(Random $random) : int{
@@ -78,12 +88,44 @@ abstract class Tree{
 	}
 
 	protected function placeTrunk(int $x, int $y, int $z, Random $random, int $trunkHeight, BlockTransaction $transaction) : void{
-		// The base dirt block
-		$transaction->addBlockAt($x, $y - 1, $z, VanillaBlocks::DIRT());
+		for($xx = $x; $xx < $x + $this->trunkWidth; ++$xx){
+			for($zz = $z; $zz < $z + $this->trunkWidth; ++$zz){
+				// The base dirt block
+				$transaction->addBlockAt($xx, $y - 1, $zz, VanillaBlocks::DIRT());
 
-		for($yy = 0; $yy < $trunkHeight; ++$yy){
-			if($this->canOverride($transaction->fetchBlockAt($x, $y + $yy, $z))){
-				$transaction->addBlockAt($x, $y + $yy, $z, $this->trunkBlock);
+				for($yy = 0; $yy < $trunkHeight; ++$yy){
+					$this->addLog($transaction, $xx, $y + $yy, $zz, $this->trunkBlock);
+				}
+			}
+		}
+	}
+
+	/**
+	 * Places a log, marking the whole tree as obstructed if something else than a log of the same type is in the way.
+	 */
+	protected function addLog(BlockTransaction $transaction, int $x, int $y, int $z, Block $log) : void{
+		$existing = $transaction->fetchBlockAt($x, $y, $z);
+		if($this->canOverride($existing)){
+			$transaction->addBlockAt($x, $y, $z, $log);
+		}elseif($existing->getTypeId() !== $log->getTypeId()){
+			$this->obstructed = true;
+		}
+	}
+
+	/**
+	 * Places a rounded horizontal layer of leaves around a square of the given width, without replacing obstacles.
+	 */
+	protected function placeLeafDisc(BlockTransaction $transaction, int $x, int $y, int $z, int $radius, int $width = 1) : void{
+		for($dx = -$radius; $dx < $width + $radius; ++$dx){
+			$xOff = max(-$dx, 0, $dx - $width + 1);
+			for($dz = -$radius; $dz < $width + $radius; ++$dz){
+				$zOff = max(-$dz, 0, $dz - $width + 1);
+				if(
+					$xOff * $xOff + $zOff * $zOff <= $radius * $radius + $radius &&
+					$this->canOverride($transaction->fetchBlockAt($x + $dx, $y, $z + $dz))
+				){
+					$transaction->addBlockAt($x + $dx, $y, $z + $dz, $this->leafBlock);
+				}
 			}
 		}
 	}
@@ -99,7 +141,7 @@ abstract class Tree{
 					if($xOff === $mid && $zOff === $mid && ($yOff === 0 || $random->nextBoundedInt(2) === 0)){
 						continue;
 					}
-					if(!$transaction->fetchBlockAt($xx, $yy, $zz)->isSolid()){
+					if($this->canOverride($transaction->fetchBlockAt($xx, $yy, $zz))){
 						$transaction->addBlockAt($xx, $yy, $zz, $this->leafBlock);
 					}
 				}
@@ -108,6 +150,6 @@ abstract class Tree{
 	}
 
 	protected function canOverride(Block $block) : bool{
-		return $block->canBeReplaced() || $block instanceof Sapling || $block instanceof Leaves;
+		return $block->canBeReplaced() || $block instanceof Sapling || $block instanceof MangrovePropagule || $block instanceof Leaves;
 	}
 }
