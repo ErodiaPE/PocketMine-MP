@@ -71,20 +71,11 @@ class Composter extends Transparent{
 		return $facing === Facing::UP ? SupportType::EDGE : SupportType::NONE;
 	}
 
-	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
-		$world = $this->position->getWorld();
-		if($this->fillLevel === self::READY_LEVEL){
-			$this->fillLevel = 0;
-			$world->setBlock($this->position, $this);
-			$world->dropItem($this->position->add(0.5, 1, 0.5), VanillaItems::BONE_MEAL());
-			return true;
+	/** Consumes one compostable item, even if it does not raise the fill level. */
+	public function compost(Item $item) : bool{
+		if($this->fillLevel >= self::FULL_LEVEL || $item->isNull()){
+			return false;
 		}
-		if($this->fillLevel === self::FULL_LEVEL){
-			//scheduled updates are lost on chunk unload
-			$world->scheduleDelayedBlockUpdate($this->position, self::MATURE_DELAY_TICKS);
-			return true;
-		}
-
 		$chance = CompostChance::get($item);
 		if($chance === 0){
 			return false;
@@ -93,12 +84,35 @@ class Composter extends Transparent{
 		//the first item always fills an empty composter
 		if($this->fillLevel === 0 || mt_rand(1, 100) <= $chance){
 			++$this->fillLevel;
+			$world = $this->position->getWorld();
 			$world->setBlock($this->position, $this);
 			if($this->fillLevel === self::FULL_LEVEL){
 				$world->scheduleDelayedBlockUpdate($this->position, self::MATURE_DELAY_TICKS);
 			}
 		}
 		return true;
+	}
+
+	public function takeBoneMeal() : ?Item{
+		if($this->fillLevel !== self::READY_LEVEL){
+			return null;
+		}
+		$this->fillLevel = 0;
+		$this->position->getWorld()->setBlock($this->position, $this);
+		return VanillaItems::BONE_MEAL();
+	}
+
+	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
+		if(($boneMeal = $this->takeBoneMeal()) !== null){
+			$this->position->getWorld()->dropItem($this->position->add(0.5, 1, 0.5), $boneMeal);
+			return true;
+		}
+		if($this->fillLevel === self::FULL_LEVEL){
+			//scheduled updates are lost on chunk unload
+			$this->position->getWorld()->scheduleDelayedBlockUpdate($this->position, self::MATURE_DELAY_TICKS);
+			return true;
+		}
+		return $this->compost($item);
 	}
 
 	public function onNearbyBlockChange() : void{

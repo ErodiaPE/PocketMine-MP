@@ -95,12 +95,26 @@ full Bedrock Dedicated Server behaviour. These are the main functional boundarie
 | Storage and archaeology | Inventories, paired copper chests, shelves, decorated pots and sherds, brushing explicitly stored items | Resolving unopened loot tables, all animations and interaction timing |
 | Redstone | Dust, directional power, torch inversion, repeater delays and locks, comparators, observers, lamps, doors, gates, shelves, copper bulbs, tripwire, powered rails, daylight and targets | All Bedrock update order rules, timing edge cases, torch burnout and long-running clocks |
 | Pistons | Extension, sticky retraction, up to 12 full blocks, adhesion and separation of slime and honey | Occupied destinations, container movement, breaking fragile blocks and continuous animation |
-| Automation | Hopper transfers and locking, dropper insertion, dispenser launches for ordinary arrows, eggs and snowballs, crafter recipes and disabled slots, grindstone transactions and experience | Remaining dispenser actions, every recipe and real-client menu behaviour. Tipped and customized arrows are ejected intact. |
+| Hoppers | Always active, including with a saved toggle bit or an adjacent power source. Container transfers, ground item pickup, furnace and brewing slots, decorated pots and composters | Redstone locking is intentionally disabled. Minecart inventories and exact Bedrock update order remain unsupported. |
+| Automation | Dropper insertion, dispenser launches for ordinary arrows, eggs and snowballs, crafter recipes and disabled slots, grindstone transactions and experience | Remaining dispenser actions, every recipe and real-client menu behaviour. Tipped and customized arrows are ejected intact. |
 | Sculk and conduits | Vibration events, wool occlusion, calibrated filtering, shrieker, catalyst, frame detection and Conduit Power in water | Warden, natural sculk spread, rain exposure and hostile mob targeting |
 | Trials and vaults | Participant tracking, waves of supported mobs, cooldowns, key checks, per-player claims and configured rewards | BDS loot tables, all trial entities and their AI |
 | Animals and growing entities | Egg, nest, hive, dried ghast, creaking heart and statue block states | Spawning, hatching, pollination and entity AI |
 | Commands, structures, Education, End | Placement or saved representation according to the block type, including preserved block entity fields | Command execution and editing, jigsaw generation, structure editing, Education restrictions and dimension travel |
 | Items | Typed spawn eggs, records, equipment, bundles, buckets and variants, plus registry and network conversion | Unimplemented mob types, equipment actions, maps and vehicles |
+
+## Hopper behaviour on Erodia
+
+* A hopper can push one item and pull one item in the same update. A successful transfer starts an
+  eight-tick cooldown. An empty receiving hopper also waits before forwarding the item.
+* Idle hoppers listen for nearby inventory changes, item contact and block updates. They do not
+  poll for entities. When many idle hoppers wake in a single world tick, groups of 64 start on
+  successive ticks within one eight-tick interval. Normal transfers keep their cadence.
+* Item pickup offers only the quantity that fits to `BlockItemPickupEvent`. Event handlers
+  can cancel a pickup or redirect the offered items. The original stack is reserved until the
+  pickup finishes, and the block and stack are checked again after the event.
+* The tests in `tests/phpunit/block/Hopper*Test.php` exercise transfer order, saved cooldowns,
+  item counts and tags, chunk boundaries, plugin callbacks and pickup competition.
 
 ## Implementation notes
 

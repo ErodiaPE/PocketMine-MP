@@ -69,6 +69,7 @@ class ItemEntity extends Entity{
 	protected string $thrower = "";
 	protected int $pickupDelay = 0;
 	private int $lastMovementTick = -1;
+	private bool $pickupInProgress = false;
 	protected int $despawnDelay = self::DEFAULT_DESPAWN_DELAY;
 	protected Item $item;
 
@@ -199,7 +200,8 @@ class ItemEntity extends Entity{
 	}
 
 	private function isMergeCandidate() : bool{
-		return $this->pickupDelay !== self::NEVER_DESPAWN && $this->item->getCount() < $this->item->getMaxStackSize();
+		return !$this->pickupInProgress && !$this->isClosed() && !$this->isFlaggedForDespawn() && $this->isAlive() &&
+			$this->pickupDelay !== self::NEVER_DESPAWN && $this->item->getCount() < $this->item->getMaxStackSize();
 	}
 
 	/**
@@ -224,12 +226,12 @@ class ItemEntity extends Entity{
 		$ev = new ItemMergeEvent($this, $consumer);
 		$ev->call();
 
-		if($ev->isCancelled()){
+		if($ev->isCancelled() || !$this->isMergeable($consumer)){
 			return false;
 		}
 
-		$consumer->setStackSize($consumer->item->getCount() + $this->item->getCount());
 		$this->flagForDespawn();
+		$consumer->setStackSize($consumer->item->getCount() + $this->item->getCount());
 		$consumer->pickupDelay = max($consumer->pickupDelay, $this->pickupDelay);
 		$consumer->despawnDelay = max($consumer->despawnDelay, $this->despawnDelay);
 
@@ -246,7 +248,7 @@ class ItemEntity extends Entity{
 	}
 
 	public function canSaveWithChunk() : bool{
-		return !$this->item->isNull() && parent::canSaveWithChunk();
+		return !$this->isFlaggedForDespawn() && !$this->item->isNull() && parent::canSaveWithChunk();
 	}
 
 	public function saveNBT() : CompoundTag{
@@ -353,6 +355,23 @@ class ItemEntity extends Entity{
 		$this->lastMovementTick = $this->lastUpdate;
 	}
 
+	/**
+	 * Reserve this stack across synchronous pickup events and inventory notifications.
+	 * @internal
+	 */
+	final public function beginPickup() : bool{
+		if($this->pickupInProgress || $this->isClosed() || $this->isFlaggedForDespawn() || !$this->isAlive()){
+			return false;
+		}
+		$this->pickupInProgress = true;
+		return true;
+	}
+
+	/** @internal */
+	final public function endPickup() : void{
+		$this->pickupInProgress = false;
+	}
+
 	public function onCollideWithPlayer(Player $player) : void{
 		// The delay can expire between two players' updates during the same tick.
 		$delay = $this->getPickupDelay();
@@ -402,7 +421,14 @@ class ItemEntity extends Entity{
 			if(!$this->canBePickedUpBy($player, $range)){
 				continue;
 			}
-			$this->tryPickup($player);
+			if(!$this->beginPickup()){
+				return;
+			}
+			try{
+				$this->tryPickup($player);
+			}finally{
+				$this->endPickup();
+			}
 			if($this->isClosed() || $this->isFlaggedForDespawn() || !$this->isAlive() || $this->getPickupDelay() !== 0 || $this->getWorld() !== $world){
 				return;
 			}
@@ -447,12 +473,12 @@ class ItemEntity extends Entity{
 			fn(EntityEventBroadcaster $broadcaster, array $recipients) => $broadcaster->onPickUpItem($recipients, $player, $this)
 		);
 
+		$this->flagForDespawn();
 		$inventory = $ev->getInventory();
 		if($inventory !== null){
 			foreach($inventory->addItem($ev->getItem()) as $remains){
 				$this->getWorld()->dropItem($this->location, $remains, new Vector3(0, 0, 0));
 			}
 		}
-		$this->flagForDespawn();
 	}
 }

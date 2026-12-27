@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\block\utils;
 
 use pocketmine\block\inventory\BarrelInventory;
+use pocketmine\block\inventory\BrewingStandInventory;
 use pocketmine\block\inventory\ChestInventory;
 use pocketmine\block\inventory\CrafterInventory;
 use pocketmine\block\inventory\DispenserInventory;
@@ -33,15 +34,25 @@ use pocketmine\block\inventory\HopperInventory;
 use pocketmine\block\inventory\ShulkerBoxInventory;
 use pocketmine\block\tile\Container;
 use pocketmine\block\tile\Tile;
+use pocketmine\crafting\CraftingManager;
+use pocketmine\crafting\ExactRecipeIngredient;
+use pocketmine\crafting\RecipeIngredient;
+use pocketmine\data\bedrock\item\ItemTypeSerializeException;
 use pocketmine\inventory\Inventory;
 use pocketmine\item\Item;
+use pocketmine\item\ItemTypeIds;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\world\Position;
+use function array_merge;
+use function count;
 use function min;
 
 /** @internal */
 final class BlockItemOutput{
+	/** @var \WeakMap<CraftingManager, array{recipeCount: int, exact: array<int, list<ExactRecipeIngredient>>, other: list<RecipeIngredient>}>|null */
+	private static ?\WeakMap $brewingIngredients = null;
+
 	public static function isAvailable(Position $position) : bool{
 		if(!$position->isValid()){
 			return false;
@@ -61,23 +72,24 @@ final class BlockItemOutput{
 		return $tile !== null && !$tile->isClosed() ? $tile : null;
 	}
 
-	public static function getInventory(?Tile $tile) : ?Inventory{
+	public static function getInventory(?Tile $tile, bool $hopper = false) : ?Inventory{
 		if(!$tile instanceof Container){
 			return null;
 		}
 		$inventory = $tile->getInventory();
-		return self::supportsInventory($inventory) ? $inventory : null;
+		return self::supportsInventory($inventory, $hopper) ? $inventory : null;
 	}
 
-	public static function getTransferInventory(Position $position) : ?Inventory{
-		return self::getInventory(self::getLoadedTile($position));
+	public static function getTransferInventory(Position $position, bool $hopper = false) : ?Inventory{
+		return self::getInventory(self::getLoadedTile($position), $hopper);
 	}
 
-	private static function supportsInventory(Inventory $inventory) : bool{
+	private static function supportsInventory(Inventory $inventory, bool $hopper) : bool{
 		return $inventory instanceof HopperInventory || $inventory instanceof FurnaceInventory ||
 			$inventory instanceof ChestInventory || $inventory instanceof DoubleChestInventory ||
 			$inventory instanceof BarrelInventory || $inventory instanceof ShulkerBoxInventory ||
-			$inventory instanceof DispenserInventory || $inventory instanceof CrafterInventory;
+			$inventory instanceof DispenserInventory || $inventory instanceof CrafterInventory ||
+			($hopper && $inventory instanceof BrewingStandInventory);
 	}
 
 	private static function getFurnaceSlot(Item $item, int $facing) : ?int{
@@ -88,41 +100,114 @@ final class BlockItemOutput{
 		};
 	}
 
-	private static function getSlotCapacity(FurnaceInventory $target, Item $item, Item $existing) : int{
+	private static function isBrewingIngredient(BrewingStandInventory $target, Item $item) : bool{
+		$manager = $target->getHolder()->getWorld()->getServer()->getCraftingManager();
+		$typeRecipes = $manager->getPotionTypeRecipes();
+		$containerRecipes = $manager->getPotionContainerChangeRecipes();
+		$recipeCount = count($typeRecipes) + count($containerRecipes);
+		self::$brewingIngredients ??= new \WeakMap();
+		$cached = self::$brewingIngredients[$manager] ?? null;
+		// Brewing recipes can be registered after the first transfer. Registration only appends recipes.
+		if($cached === null || $cached["recipeCount"] !== $recipeCount){
+			$exact = [];
+			$other = [];
+			foreach(array_merge($typeRecipes, $containerRecipes) as $recipe){
+				$ingredient = $recipe->getIngredient();
+				if($ingredient instanceof ExactRecipeIngredient){
+					$exact[$ingredient->getItem()->getStateId()][] = $ingredient;
+				}else{
+					$other[] = $ingredient;
+				}
+			}
+			self::$brewingIngredients[$manager] = $cached = ["recipeCount" => $recipeCount, "exact" => $exact, "other" => $other];
+		}
+
+		foreach($cached["exact"][$item->getStateId()] ?? [] as $ingredient){
+			if($ingredient->accepts($item)){
+				return true;
+			}
+		}
+		foreach($cached["other"] as $ingredient){
+			try{
+				if($ingredient->accepts($item)){
+					return true;
+				}
+			}catch(ItemTypeSerializeException){
+				// Wildcard recipes cannot match an item with no Bedrock serializer.
+			}
+		}
+		return false;
+	}
+
+	private static function getBrewingStandSlot(BrewingStandInventory $target, Item $item, int $facing) : ?int{
+		if($facing === Facing::DOWN){
+			return self::isBrewingIngredient($target, $item) ? BrewingStandInventory::SLOT_INGREDIENT : null;
+		}
+		if($facing === Facing::UP){
+			return null;
+		}
+		switch($item->getTypeId()){
+			case ItemTypeIds::BLAZE_POWDER:
+				return BrewingStandInventory::SLOT_FUEL;
+			case ItemTypeIds::GLASS_BOTTLE:
+			case ItemTypeIds::POTION:
+			case ItemTypeIds::SPLASH_POTION:
+			case ItemTypeIds::LINGERING_POTION:
+				foreach([BrewingStandInventory::SLOT_BOTTLE_LEFT, BrewingStandInventory::SLOT_BOTTLE_MIDDLE, BrewingStandInventory::SLOT_BOTTLE_RIGHT] as $slot){
+					if($target->isSlotEmpty($slot)){
+						return $slot;
+					}
+				}
+		}
+		return null;
+	}
+
+	private static function getSlotCapacity(Inventory $target, Item $item, Item $existing, int $slot) : int{
+		if($target instanceof BrewingStandInventory && $slot !== BrewingStandInventory::SLOT_INGREDIENT && $slot !== BrewingStandInventory::SLOT_FUEL){
+			return $existing->isNull() ? 1 : 0;
+		}
 		return !$existing->isNull() && !$existing->canStackWith($item) ? 0 :
 			min($target->getMaxStackSize(), $item->getMaxStackSize()) - $existing->getCount();
 	}
 
-	public static function canInsert(Inventory $target, Item $item, int $facing) : bool{
-		if($item->isNull() || !self::supportsInventory($target)){
+	public static function canInsert(Inventory $target, Item $item, int $facing, bool $hopper = false) : bool{
+		if($item->isNull() || !self::supportsInventory($target, $hopper)){
 			return false;
 		}
-		if(!$target instanceof FurnaceInventory){
+		if($hopper && $target instanceof ShulkerBoxInventory){
+			return $target->canAddItem($item->getCount() === 1 ? $item : (clone $item)->setCount(1));
+		}
+		if($target instanceof FurnaceInventory){
+			$slot = self::getFurnaceSlot($item, $facing);
+		}elseif($target instanceof BrewingStandInventory){
+			$slot = self::getBrewingStandSlot($target, $item, $facing);
+		}else{
 			return $target->getAddableItemQuantity($item) > 0;
 		}
-		$slot = self::getFurnaceSlot($item, $facing);
-		return $slot !== null && self::getSlotCapacity($target, $item, $target->getItem($slot)) > 0;
+		return $slot !== null && self::getSlotCapacity($target, $item, $target->getItem($slot), $slot) > 0;
 	}
 
 	/** @return Item[] Items that could not be inserted */
-	public static function insert(Inventory $target, Item $item, int $facing) : array{
+	public static function insert(Inventory $target, Item $item, int $facing, bool $hopper = false) : array{
 		if($item->isNull()){
 			return [];
 		}
-		if(!self::supportsInventory($target)){
+		if(!self::supportsInventory($target, $hopper) || ($hopper && $target instanceof ShulkerBoxInventory && !self::canInsert($target, $item, $facing, $hopper))){
 			return [$item];
 		}
-		if(!$target instanceof FurnaceInventory){
+		if($target instanceof FurnaceInventory){
+			// Insertion from above feeds the input; insertion from the sides feeds fuel.
+			$slot = self::getFurnaceSlot($item, $facing);
+		}elseif($target instanceof BrewingStandInventory){
+			$slot = self::getBrewingStandSlot($target, $item, $facing);
+		}else{
 			return $target->addItem($item);
 		}
-
-		// Insertion from above feeds the input; insertion from the sides feeds fuel.
-		$slot = self::getFurnaceSlot($item, $facing);
 		if($slot === null){
 			return [$item];
 		}
 		$existing = $target->getItem($slot);
-		$amount = min($item->getCount(), self::getSlotCapacity($target, $item, $existing));
+		$amount = min($item->getCount(), self::getSlotCapacity($target, $item, $existing, $slot));
 		if($amount <= 0){
 			return [$item];
 		}

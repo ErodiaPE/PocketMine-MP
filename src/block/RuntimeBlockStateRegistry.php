@@ -216,7 +216,7 @@ class RuntimeBlockStateRegistry{
 			if($block instanceof RedstoneSignalEmitter){
 				$this->redstoneEmitters[$index] = true;
 			}
-			if($block instanceof PoweredByRedstone || $block instanceof RedstoneWire || $block instanceof RedstoneTorch ||
+			if(($block instanceof PoweredByRedstone && !$block instanceof Hopper) || $block instanceof RedstoneWire || $block instanceof RedstoneTorch ||
 				$block instanceof Piston || $block instanceof Dispenser || $block instanceof Crafter || $block instanceof TNT ||
 				$block instanceof Door || $block instanceof Trapdoor || $block instanceof FenceGate){
 				$this->redstoneReceivers[$index] = true;

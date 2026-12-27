@@ -54,27 +54,44 @@ class DecoratedPot extends Spawnable{
 	}
 
 	public function setItem(?Item $item) : void{
-		$this->item = $item === null || $item->isNull() ? null : clone $item;
+		$item = $item !== null && !$item->isNull() ? $item : null;
+		if($this->unknownItem === null && ($item === null ? $this->item === null : $this->item?->equalsExact($item) === true)){
+			return;
+		}
+		$this->item = $item === null ? null : clone $item;
 		$this->unknownItem = null;
+		$this->notifyContentsChanged();
+	}
+
+	public function canInsert(Item $item) : bool{
+		return !$item->isNull() && $this->unknownItem === null &&
+			($this->item === null || ($this->item->canStackWith($item) && $this->item->getCount() < $this->item->getMaxStackSize()));
 	}
 
 	/**
 	 * Puts one item from the given stack into the pot, if possible.
 	 */
 	public function insertOne(Item $item) : bool{
-		if($item->isNull() || $this->unknownItem !== null){
+		if(!$this->canInsert($item)){
 			return false;
 		}
 		if($this->item === null){
 			$this->item = $item->pop();
-			return true;
-		}
-		if($this->item->canStackWith($item) && $this->item->getCount() < $this->item->getMaxStackSize()){
+		}else{
 			$item->pop();
 			$this->item->setCount($this->item->getCount() + 1);
-			return true;
 		}
-		return false;
+		$this->notifyContentsChanged();
+		return true;
+	}
+
+	private function notifyContentsChanged() : void{
+		if(!$this->closed && $this->position->isValid()){
+			$world = $this->position->getWorld();
+			if($world->isInLoadedTerrain($this->position)){
+				$world->notifyNeighbourBlockUpdate($this->position);
+			}
+		}
 	}
 
 	public function readSaveData(CompoundTag $nbt) : void{

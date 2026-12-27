@@ -32,6 +32,7 @@ use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\world\World;
+use function count;
 use function max;
 use function min;
 use function spl_object_id;
@@ -41,19 +42,19 @@ class Hopper extends Spawnable implements Container, Nameable{
 	use ContainerTrait;
 	use NameableTrait;
 
+	public const TRANSFER_COOLDOWN_TICKS = 8;
 	private const TAG_TRANSFER_COOLDOWN = "TransferCooldown";
-	private const TRANSFER_COOLDOWN_TICKS = 8;
 
 	private HopperInventory $inventory;
 	private CallbackInventoryListener $transferListener;
 	/** @var array<int, \WeakReference<Inventory>> */
 	private array $watchedInventories = [];
-	/** @var array<int, \WeakReference<ItemEntity>> */
-	private array $itemsInIntake = [];
+	/** @var \WeakMap<ItemEntity, true>|null */
+	private ?\WeakMap $itemsInIntake = null;
 	private int $nextTransferTick = 0;
 	private int $scheduledTick = 0;
-	private bool $transferLocked = false;
 	private bool $transferring = false;
+	private bool $wakeRequested = false;
 	private bool $acceptsGroundItems = true;
 
 	public function __construct(World $world, Vector3 $pos){
@@ -84,7 +85,7 @@ class Hopper extends Spawnable implements Container, Nameable{
 	public function close() : void{
 		if(!$this->closed){
 			$this->watchTransferInventories(null, null);
-			$this->itemsInIntake = [];
+			$this->itemsInIntake = null;
 			$this->inventory->getListeners()->remove($this->transferListener);
 			$this->inventory->removeAllViewers();
 
@@ -108,16 +109,20 @@ class Hopper extends Spawnable implements Container, Nameable{
 		return max(0, $this->nextTransferTick - $this->position->getWorld()->getServer()->getTick());
 	}
 
-	/** @internal */
-	public function setTransferLocked(bool $locked) : void{
-		$this->transferLocked = $locked;
+	private function isWatching(Inventory $inventory) : bool{
+		$reference = $this->watchedInventories[spl_object_id($inventory)] ?? null;
+		return $reference?->get() === $inventory;
 	}
 
 	/** @internal */
-	public function watchTransferInventories(?Inventory $source, ?Inventory $target) : void{
-		$this->acceptsGroundItems = $source === null;
+	public function watchTransferInventories(?Inventory $source, ?Inventory $target, bool $allowGroundItems = true) : void{
+		$this->acceptsGroundItems = $allowGroundItems && $source === null;
 		if(!$this->acceptsGroundItems){
-			$this->itemsInIntake = [];
+			$this->itemsInIntake = null;
+		}
+		if(count($this->watchedInventories) === (int) ($source !== null) + (int) ($target !== null) &&
+			($source === null || $this->isWatching($source)) && ($target === null || $this->isWatching($target))){
+			return;
 		}
 		$watch = [];
 		foreach([$source, $target] as $inventory){
@@ -147,17 +152,22 @@ class Hopper extends Spawnable implements Container, Nameable{
 	}
 
 	/** @internal */
-	public function scheduleTransfer() : void{
-		if($this->closed || $this->transferLocked || $this->transferring || !$this->position->isValid()){
+	public function scheduleTransfer(int $minimumDelay = 1) : void{
+		if($this->transferring){
+			$this->wakeRequested = true;
+			return;
+		}
+		if($this->closed || !$this->position->isValid()){
 			return;
 		}
 		$world = $this->position->getWorld();
 		$now = $world->getServer()->getTick();
-		$due = max($now + 1, $this->nextTransferTick);
-		if($this->scheduledTick === 0 || $this->scheduledTick > $due){
-			$this->scheduledTick = $due;
-			$world->scheduleDelayedBlockUpdate($this->position, $due - $now);
+		if($this->scheduledTick > $now){
+			return;
 		}
+		$delay = $this->nextTransferTick > $now ? $this->nextTransferTick - $now : max($minimumDelay, $world->getHopperWakeDelay($now));
+		$this->scheduledTick = $now + $delay;
+		$world->scheduleDelayedBlockUpdate($this->position, $delay);
 	}
 
 	/** @internal */
@@ -166,12 +176,18 @@ class Hopper extends Spawnable implements Container, Nameable{
 			return false;
 		}
 		$this->scheduledTick = 0;
-		if($this->transferLocked || $this->getTransferCooldown() > 0){
+		if($this->getTransferCooldown() > 0){
 			$this->scheduleTransfer();
 			return false;
 		}
+		$this->wakeRequested = false;
 		$this->transferring = true;
 		return true;
+	}
+
+	/** @internal */
+	public function isTransferring() : bool{
+		return $this->transferring;
 	}
 
 	/** @internal */
@@ -179,6 +195,9 @@ class Hopper extends Spawnable implements Container, Nameable{
 		$this->transferring = false;
 		if($movedItem && !$this->closed){
 			$this->startTransferCooldown();
+		}elseif($this->wakeRequested){
+			// A plugin may have changed an inventory during an aborted transfer.
+			$this->scheduleTransfer(self::TRANSFER_COOLDOWN_TICKS);
 		}
 	}
 
@@ -190,31 +209,31 @@ class Hopper extends Spawnable implements Container, Nameable{
 
 	/** @internal */
 	public function queueItemInIntake(ItemEntity $item) : void{
-		if(!$this->transferLocked && $this->acceptsGroundItems && !isset($this->itemsInIntake[$id = $item->getId()])){
-			$this->itemsInIntake[$id] = \WeakReference::create($item);
+		if(!$this->closed && $this->acceptsGroundItems && !isset($this->itemsInIntake[$item])){
+			$this->itemsInIntake ??= new \WeakMap();
+			$this->itemsInIntake[$item] = true;
 			$this->scheduleTransfer();
 		}
 	}
 
 	/**
 	 * @internal
-	 * @return list<ItemEntity>
+	 * @return \Generator<int, ItemEntity, void, void>
 	 */
-	public function getItemsInIntake() : array{
-		$items = [];
-		foreach($this->itemsInIntake as $id => $reference){
-			$item = $reference->get();
-			if($item !== null && !$item->isClosed() && !$item->isFlaggedForDespawn() && $item->isAlive()){
-				$items[] = $item;
-			}else{
-				unset($this->itemsInIntake[$id]);
+	public function getItemsInIntake() : \Generator{
+		if($this->itemsInIntake !== null){
+			foreach($this->itemsInIntake as $item => $_){
+				if(!$item->isClosed() && !$item->isFlaggedForDespawn() && $item->isAlive()){
+					yield $item;
+				}else{
+					unset($this->itemsInIntake[$item]);
+				}
 			}
 		}
-		return $items;
 	}
 
 	/** @internal */
 	public function forgetItemInIntake(ItemEntity $item) : void{
-		unset($this->itemsInIntake[$item->getId()]);
+		unset($this->itemsInIntake[$item]);
 	}
 }

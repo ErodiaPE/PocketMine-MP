@@ -145,6 +145,7 @@ use function get_class;
 use function gettype;
 use function hrtime;
 use function implode;
+use function intdiv;
 use function is_a;
 use function is_object;
 use function max;
@@ -364,6 +365,9 @@ class World implements ChunkManager{
 	 * @phpstan-var array<BlockPosHash, int>
 	 */
 	private array $scheduledBlockUpdateQueueIndex = [];
+
+	private int $hopperWakeTick = -1;
+	private int $hopperWakeCount = 0;
 
 	/** @phpstan-var \SplQueue<int> */
 	private \SplQueue $neighbourBlockUpdateQueue;
@@ -1771,6 +1775,19 @@ class World implements ChunkManager{
 		if($this->provider->flushAsyncWrites(false)){
 			$this->unconfirmedChunks = [];
 		}
+	}
+
+	/**
+	 * Spread bursts of simultaneous wake-ups across one transfer interval. Small groups start
+	 * next tick as usual. Active hoppers keep their existing cadence and never use this path.
+	 * @internal
+	 */
+	final public function getHopperWakeDelay(int $tick) : int{
+		if($this->hopperWakeTick !== $tick){
+			$this->hopperWakeTick = $tick;
+			$this->hopperWakeCount = 0;
+		}
+		return 1 + (intdiv($this->hopperWakeCount++, 64) % tiles\Hopper::TRANSFER_COOLDOWN_TICKS);
 	}
 
 	/**
@@ -3484,7 +3501,7 @@ class World implements ChunkManager{
 				$position = $tile->getPosition();
 				$this->tryAddToNeighbourUpdateQueue($position->getFloorX(), $position->getFloorY(), $position->getFloorZ());
 			}
-			if($tile instanceof Container){
+			if($tile instanceof Container || $tile instanceof tiles\DecoratedPot){
 				$this->notifyHoppersAcrossChunkBoundary($tile->getPosition(), $chunk);
 			}
 			if($tile instanceof tiles\SculkSensor || $tile instanceof tiles\SculkCatalyst || $tile instanceof tiles\SculkShrieker ||
@@ -3669,6 +3686,13 @@ class World implements ChunkManager{
 		$chunk = $this->chunks[$chunkHash] ?? null;
 
 		if($chunk !== null){
+			// A synchronous inventory listener must not unload the source between debit and credit.
+			foreach($chunk->getTiles() as $tile){
+				if($tile instanceof tiles\Hopper && $tile->isTransferring()){
+					$this->timings->doChunkUnload->stopTiming();
+					return false;
+				}
+			}
 			if(ChunkUnloadEvent::hasHandlers()){
 				$ev = new ChunkUnloadEvent($this, $x, $z, $chunk);
 				$ev->call();
