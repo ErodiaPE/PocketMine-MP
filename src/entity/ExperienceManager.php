@@ -35,6 +35,7 @@ use function ceil;
 use function count;
 use function max;
 use function min;
+use const PHP_FLOAT_EPSILON;
 
 class ExperienceManager{
 
@@ -118,7 +119,12 @@ class ExperienceManager{
 	 * Returns the number of XP points the player has progressed into their current level.
 	 */
 	public function getRemainderXp() : int{
-		return (int) (ExperienceUtils::getXpToCompleteLevel($this->getXpLevel()) * $this->getXpProgress());
+		$level = $this->getXpLevel();
+		$progress = $this->getXpProgress();
+		// Subtracting the level from a double in setCurrentTotalXp() and then
+		// saving XpP as float32 can both round down. Allow for both errors.
+		$tolerance = $level * PHP_FLOAT_EPSILON + $progress * 2 ** -24;
+		return (int) (ExperienceUtils::getXpToCompleteLevel($level) * ($progress + $tolerance));
 	}
 
 	/**
