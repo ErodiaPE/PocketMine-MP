@@ -130,6 +130,7 @@ abstract class Living extends Entity{
 	protected Attribute $absorptionAttr;
 	protected Attribute $knockbackResistanceAttr;
 	protected Attribute $moveSpeedAttr;
+	private ?float $movementSpeedWhileImmobilized = null;
 
 	protected bool $sprinting = false;
 	protected bool $sneaking = false;
@@ -276,8 +277,7 @@ abstract class Living extends Entity{
 		if($value !== $this->isSprinting()){
 			$this->sprinting = $value;
 			$this->networkPropertiesDirty = true;
-			$moveSpeed = $this->getMovementSpeed();
-			$this->setMovementSpeed($value ? ($moveSpeed * 1.3) : ($moveSpeed / 1.3));
+			$this->applyMovementSpeedModifier(1.3, !$value);
 			$this->moveSpeedAttr->markSynchronized(false); //TODO: reevaluate this hack
 		}
 	}
@@ -320,6 +320,30 @@ abstract class Living extends Entity{
 
 	public function setMovementSpeed(float $v, bool $fit = false) : void{
 		$this->moveSpeedAttr->setValue($v, $fit);
+		if($this->movementSpeedWhileImmobilized !== null){
+			$this->movementSpeedWhileImmobilized = $this->moveSpeedAttr->getValue();
+			$this->moveSpeedAttr->setValue(0);
+		}
+	}
+
+	/**
+	 * @internal
+	 * Slowness VII and above clamp movement to zero. Keep tracking speed changes
+	 * while immobilized so removing the effect restores the correct speed.
+	 */
+	public function applyMovementSpeedModifier(float $multiplier, bool $remove = false) : void{
+		$speed = $this->movementSpeedWhileImmobilized ?? $this->getMovementSpeed();
+		if($multiplier <= 0){
+			if($remove){
+				$this->movementSpeedWhileImmobilized = null;
+				$this->setMovementSpeed($speed);
+			}else{
+				$this->movementSpeedWhileImmobilized = $speed;
+				$this->moveSpeedAttr->setValue(0);
+			}
+		}else{
+			$this->setMovementSpeed($remove ? $speed / $multiplier : $speed * $multiplier);
+		}
 	}
 
 	public function saveNBT() : CompoundTag{

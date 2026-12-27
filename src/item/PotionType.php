@@ -205,7 +205,7 @@ enum PotionType{
 				new EffectInstance(VanillaEffects::POISON(), 2400)
 			]],
 			self::STRONG_POISON => ["Strong Poison", fn() => [
-				new EffectInstance(VanillaEffects::POISON(), 440, 1)
+				new EffectInstance(VanillaEffects::POISON(), 450, 1)
 			]],
 			self::REGENERATION => ["Regeneration", fn() => [
 				new EffectInstance(VanillaEffects::REGENERATION(), 900)
@@ -214,7 +214,7 @@ enum PotionType{
 				new EffectInstance(VanillaEffects::REGENERATION(), 2400)
 			]],
 			self::STRONG_REGENERATION => ["Strong Regeneration", fn() => [
-				new EffectInstance(VanillaEffects::REGENERATION(), 440, 1)
+				new EffectInstance(VanillaEffects::REGENERATION(), 450, 1)
 			]],
 			self::STRENGTH => ["Strength", fn() => [
 				new EffectInstance(VanillaEffects::STRENGTH(), 3600)
