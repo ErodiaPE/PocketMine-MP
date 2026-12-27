@@ -34,6 +34,8 @@ use pocketmine\world\format\io\data\BaseNbtWorldData;
 use pocketmine\world\format\io\data\BedrockWorldData;
 use pocketmine\world\format\io\data\JavaWorldData;
 use pocketmine\world\format\io\exception\CorruptedWorldException;
+use pocketmine\world\generator\bridge\VanillaEnd;
+use pocketmine\world\generator\bridge\VanillaNether;
 use pocketmine\world\generator\hell\Nether;
 use pocketmine\world\generator\VoidGenerator;
 use Symfony\Component\Filesystem\Path;
@@ -61,18 +63,26 @@ final class DimensionTest extends TestCase{
 	public function testUnregisteredGeneratorCanResolveSpawnBeforeRegistration() : void{
 		$generator = new class(0, "") extends VoidGenerator{};
 		$options = WorldCreationOptions::create()->setGeneratorClass($generator::class)->setDimension(Dimension::THE_END);
-		self::assertEquals(new Vector3(0, 1, 0), $options->getSpawnPosition());
+		self::assertEquals(new Vector3(0, 64, 0), $options->getSpawnPosition());
 	}
 
-	public function testVoidSpawnFollowsPlatformInEveryDimension() : void{
+	public function testNativeGeneratorDimensionsAndSpawn() : void{
+		foreach([VanillaNether::class => Dimension::NETHER, VanillaEnd::class => Dimension::THE_END] as $class => $dimension){
+			$options = WorldCreationOptions::create()->setGeneratorClass($class);
+			self::assertSame($dimension, $options->getDimension());
+			self::assertEquals(new Vector3(0, 64, 0), $options->getSpawnPosition());
+		}
+	}
+
+	public function testVoidSpawnHasNoPlatformInEveryDimension() : void{
 		$options = WorldCreationOptions::create()->setGeneratorClass(VoidGenerator::class);
 		$generator = new VoidGenerator($options->getSeed(), "");
 		foreach(Dimension::cases() as $dimension){
 			$spawn = $options->setDimension($dimension)->getSpawnPosition();
 			$world = new SimpleChunkManager($dimension->getMinY(), $dimension->getMaxY());
 			$generator->generateChunk($world, 0, 0);
-			self::assertEquals(new Vector3(0, $dimension->getMinY() + 1, 0), $spawn);
-			self::assertSame(VanillaBlocks::COBBLESTONE()->getTypeId(), $world->getBlockAt(0, $spawn->getFloorY() - 1, 0)->getTypeId());
+			self::assertEquals(new Vector3(0, 64, 0), $spawn);
+			self::assertSame(VanillaBlocks::AIR()->getTypeId(), $world->getBlockAt(0, $dimension->getMinY(), 0)->getTypeId());
 		}
 		$custom = new Vector3(25, 30, 40);
 		self::assertSame($custom, $options->setSpawnPosition($custom)->getSpawnPosition());

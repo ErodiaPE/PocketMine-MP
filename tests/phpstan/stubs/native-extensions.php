@@ -95,6 +95,8 @@ function chunklight_propagate(array $nodes, array $lightFilters, callable $secti
  */
 function fastnoise_simplex3d(array $permutations, float $offsetX, float $offsetY, float $offsetZ, int $octaves, float $persistence, float $expansion, int $xSize, int $ySize, int $zSize, int $xSamplingRate, int $ySamplingRate, int $zSamplingRate, int $x, int $y, int $z) : array{}
 
+function erodia_worldgen_chunk(string $dimension, int $seed, bool $structures, int $x, int $z) : string{}
+
 /**
  * @param float[][][] $noise
  * @param list<float> $minima

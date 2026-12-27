@@ -27,6 +27,7 @@ use pocketmine\scheduler\AsyncTask;
 use pocketmine\utils\AssumptionFailedError;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\FastChunkSerializer;
+use pocketmine\world\generator\bridge\GenerationException;
 use pocketmine\world\generator\executor\ThreadLocalGeneratorContext;
 use function array_map;
 use function igbinary_serialize;
@@ -43,15 +44,18 @@ use function igbinary_unserialize;
  */
 class PopulationTask extends AsyncTask{
 	private const TLS_KEY_ON_COMPLETION = "onCompletion";
+	private const TLS_KEY_ON_FAILURE = "onFailure";
 
 	private ?string $chunk;
+	private ?string $failure = null;
 
-	private string $adjacentChunks;
+	private ?string $adjacentChunks = null;
 
 	/**
 	 * @param Chunk[]|null[] $adjacentChunks
 	 * @phpstan-param array<int, Chunk|null> $adjacentChunks
 	 * @phpstan-param OnCompletion $onCompletion
+	 * @phpstan-param (\Closure(GenerationException) : void)|null $onFailure
 	 */
 	public function __construct(
 		private int $worldId,
@@ -59,16 +63,20 @@ class PopulationTask extends AsyncTask{
 		private int $chunkZ,
 		?Chunk $chunk,
 		array $adjacentChunks,
-		\Closure $onCompletion
+		\Closure $onCompletion,
+		?\Closure $onFailure = null
 	){
 		$this->chunk = $chunk !== null ? FastChunkSerializer::serializeTerrain($chunk) : null;
 
-		$this->adjacentChunks = igbinary_serialize(array_map(
-			fn(?Chunk $c) => $c !== null ? FastChunkSerializer::serializeTerrain($c) : null,
-			$adjacentChunks
-		)) ?? throw new AssumptionFailedError("igbinary_serialize() returned null");
+		if($adjacentChunks !== []){
+			$this->adjacentChunks = igbinary_serialize(array_map(
+				fn(?Chunk $c) => $c !== null ? FastChunkSerializer::serializeTerrain($c) : null,
+				$adjacentChunks
+			)) ?? throw new AssumptionFailedError("igbinary_serialize() returned null");
+		}
 
 		$this->storeLocal(self::TLS_KEY_ON_COMPLETION, $onCompletion);
+		$this->storeLocal(self::TLS_KEY_ON_FAILURE, $onFailure);
 	}
 
 	public function onRun() : void{
@@ -83,7 +91,7 @@ class PopulationTask extends AsyncTask{
 		 * @var string[] $serialChunks
 		 * @phpstan-var array<int, string|null> $serialChunks
 		 */
-		$serialChunks = igbinary_unserialize($this->adjacentChunks);
+		$serialChunks = $this->adjacentChunks !== null ? igbinary_unserialize($this->adjacentChunks) : [];
 		$chunks = array_map(
 			function(?string $serialized) : ?Chunk{
 				if($serialized === null){
@@ -96,17 +104,25 @@ class PopulationTask extends AsyncTask{
 			$serialChunks
 		);
 
-		[$chunk, $chunks] = PopulationUtils::populateChunkWithAdjacents(
-			$context->getWorldMinY(),
-			$context->getWorldMaxY(),
-			$context->getGenerator(),
-			$this->chunkX,
-			$this->chunkZ,
-			$chunk,
-			$chunks
-		);
+		try{
+			[$chunk, $chunks] = PopulationUtils::populateChunkWithAdjacents(
+				$context->getWorldMinY(),
+				$context->getWorldMaxY(),
+				$context->getGenerator(),
+				$this->chunkX,
+				$this->chunkZ,
+				$chunk,
+				$chunks
+			);
+		}catch(GenerationException $e){
+			$this->failure = $e->getMessage();
+			return;
+		}
 
 		$this->chunk = FastChunkSerializer::serializeTerrain($chunk);
+		if($chunks === []){
+			return;
+		}
 
 		$serialChunks = [];
 		foreach($chunks as $relativeChunkHash => $c){
@@ -116,6 +132,17 @@ class PopulationTask extends AsyncTask{
 	}
 
 	public function onCompletion() : void{
+		if($this->failure !== null){
+			/** @phpstan-var (\Closure(GenerationException) : void)|null $onFailure */
+			$onFailure = $this->fetchLocal(self::TLS_KEY_ON_FAILURE);
+			if($onFailure !== null){
+				$onFailure(new GenerationException($this->failure));
+			}else{
+				\GlobalLogger::get()->error("Chunk generation failed at $this->chunkX, $this->chunkZ: $this->failure");
+			}
+			return;
+		}
+
 		/**
 		 * @var \Closure $onCompletion
 		 * @phpstan-var OnCompletion $onCompletion
@@ -130,7 +157,7 @@ class PopulationTask extends AsyncTask{
 		 * @var string[]|null[] $serialAdjacentChunks
 		 * @phpstan-var array<int, string|null> $serialAdjacentChunks
 		 */
-		$serialAdjacentChunks = igbinary_unserialize($this->adjacentChunks);
+		$serialAdjacentChunks = $this->adjacentChunks !== null ? igbinary_unserialize($this->adjacentChunks) : [];
 		$adjacentChunks = [];
 		foreach($serialAdjacentChunks as $relativeChunkHash => $c){
 			if($c !== null){

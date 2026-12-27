@@ -25,6 +25,7 @@ namespace pocketmine\world\generator;
 
 use pocketmine\utils\AssumptionFailedError;
 use pocketmine\world\format\Chunk;
+use pocketmine\world\generator\bridge\BridgeGenerator;
 use pocketmine\world\SimpleChunkManager;
 use pocketmine\world\World;
 
@@ -53,6 +54,11 @@ final class PopulationUtils{
 	 * @phpstan-return array{Chunk, array<int, Chunk>}
 	 */
 	public static function populateChunkWithAdjacents(int $minY, int $maxY, Generator $generator, int $chunkX, int $chunkZ, ?Chunk $centerChunk, array $adjacentChunks) : array{
+		if($generator instanceof BridgeGenerator && $centerChunk === null && $adjacentChunks === []){
+			// The bridge returns fully populated terrain and replaces the placeholder chunk.
+			return [$generator->generateTerrain($chunkX, $chunkZ), []];
+		}
+
 		$manager = new SimpleChunkManager($minY, $maxY);
 		self::setOrGenerateChunk($manager, $generator, $chunkX, $chunkZ, $centerChunk);
 

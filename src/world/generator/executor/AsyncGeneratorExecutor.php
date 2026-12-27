@@ -29,6 +29,7 @@ use pocketmine\scheduler\AsyncTask;
 use pocketmine\utils\AssumptionFailedError;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\FastChunkSerializer;
+use pocketmine\world\generator\bridge\GenerationException;
 use pocketmine\world\generator\hell\Nether;
 use pocketmine\world\generator\normal\Normal;
 use pocketmine\world\generator\PopulationTask;
@@ -148,7 +149,10 @@ final class AsyncGeneratorExecutor implements GeneratorExecutor{
 			$chunkZ,
 			$centerChunk,
 			$adjacentChunks,
-			$onCompletion
+			$onCompletion,
+			static function(GenerationException $error) use ($onCompletion) : void{
+				$onCompletion($error, []);
+			}
 		));
 	}
 

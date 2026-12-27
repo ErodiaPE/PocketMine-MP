@@ -24,7 +24,6 @@ declare(strict_types=1);
 namespace pocketmine\world\generator;
 
 use pocketmine\block\Block;
-use pocketmine\block\VanillaBlocks;
 use pocketmine\data\bedrock\BiomeIds;
 use pocketmine\math\Vector3;
 use pocketmine\world\ChunkManager;
@@ -35,32 +34,15 @@ use pocketmine\world\format\SubChunk;
 
 class VoidGenerator extends Generator{
 	public static function getDefaultSpawnPosition(int $seed, Dimension $dimension) : Vector3{
-		return new Vector3(0, $dimension->getMinY() + 1, 0);
+		return new Vector3(0, 64, 0);
 	}
 
 	public function generateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{
-		$chunk = new Chunk([], false);
-
-		$biomeArray = new PalettedBlockArray(BiomeIds::PLAINS);
-		foreach($chunk->getSubChunks() as $y => $subChunk){
-			$chunk->setSubChunk($y, new SubChunk(Block::EMPTY_STATE_ID, [], clone $biomeArray));
+		$subChunks = [];
+		for($y = Chunk::MIN_SUBCHUNK_INDEX; $y <= Chunk::MAX_SUBCHUNK_INDEX; ++$y){
+			$subChunks[$y] = new SubChunk(Block::EMPTY_STATE_ID, [], new PalettedBlockArray(BiomeIds::PLAINS));
 		}
-
-		$stoneState = VanillaBlocks::STONE()->getStateId();
-		$cobbleState = VanillaBlocks::COBBLESTONE()->getStateId();
-		$platformY = $world->getMinY();
-
-		for($x = 0; $x < Chunk::EDGE_LENGTH; $x++){
-			for($z = 0; $z < Chunk::EDGE_LENGTH; $z++){
-				$worldX = ($chunkX * Chunk::EDGE_LENGTH) + $x;
-				$worldZ = ($chunkZ * Chunk::EDGE_LENGTH) + $z;
-
-				if($worldX >= -16 && $worldX <= 16 && $worldZ >= -16 && $worldZ <= 16){
-					$chunk->setBlockStateId($x, $platformY, $z, ($worldX === 0 && $worldZ === 0) ? $cobbleState : $stoneState);
-				}
-			}
-		}
-		$world->setChunk($chunkX, $chunkZ, $chunk);
+		$world->setChunk($chunkX, $chunkZ, new Chunk($subChunks, false));
 	}
 
 	public function populateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{

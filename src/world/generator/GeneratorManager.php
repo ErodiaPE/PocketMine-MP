@@ -26,6 +26,10 @@ namespace pocketmine\world\generator;
 use pocketmine\math\Vector3;
 use pocketmine\utils\SingletonTrait;
 use pocketmine\utils\Utils;
+use pocketmine\world\generator\bridge\Terraform;
+use pocketmine\world\generator\bridge\VanillaEnd;
+use pocketmine\world\generator\bridge\VanillaNether;
+use pocketmine\world\generator\bridge\VanillaOverworld;
 use pocketmine\world\generator\hell\Nether;
 use pocketmine\world\generator\normal\Normal;
 use function array_keys;
@@ -56,6 +60,10 @@ final class GeneratorManager{
 		$this->addAlias("normal", "default");
 		$this->addGenerator(Nether::class, "nether", fn() => null);
 		$this->addAlias("nether", "hell");
+		$this->addGenerator(VanillaOverworld::class, "vanilla", VanillaOverworld::validatePreset(...));
+		$this->addGenerator(VanillaNether::class, "vanilla_nether", VanillaNether::validatePreset(...));
+		$this->addGenerator(VanillaEnd::class, "vanilla_end", VanillaEnd::validatePreset(...));
+		$this->addGenerator(Terraform::class, "terraform", Terraform::validatePreset(...));
 		$this->addGenerator(VoidGenerator::class, "void", fn() => null, fast: true);
 	}
 

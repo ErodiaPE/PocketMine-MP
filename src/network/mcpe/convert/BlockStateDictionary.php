@@ -23,11 +23,13 @@ declare(strict_types=1);
 
 namespace pocketmine\network\mcpe\convert;
 
+use pocketmine\data\bedrock\BedrockDataFiles;
 use pocketmine\data\bedrock\block\BlockStateData;
 use pocketmine\data\bedrock\block\BlockTypeNames;
 use pocketmine\nbt\NbtDataException;
 use pocketmine\nbt\TreeRoot;
 use pocketmine\network\mcpe\protocol\serializer\NetworkNbtSerializer;
+use pocketmine\utils\Filesystem;
 use pocketmine\utils\Utils;
 use function array_key_first;
 use function array_map;
@@ -183,6 +185,24 @@ final class BlockStateDictionary{
 	}
 
 	public static function loadFromString(string $blockPaletteContents, string $metaMapContents, bool $networkIdsAreHashes = false) : self{
+		return new self(self::parseEntries($blockPaletteContents, $metaMapContents), $networkIdsAreHashes);
+	}
+
+	/**
+	 * Immutable entries shared between generation and packet conversion on this worker.
+	 * @internal
+	 * @return list<BlockStateDictionaryEntry>
+	 */
+	public static function getCanonicalEntries() : array{
+		static $entries = null;
+		return $entries ??= self::parseEntries(
+			Filesystem::fileGetContents(BedrockDataFiles::CANONICAL_BLOCK_STATES_NBT),
+			Filesystem::fileGetContents(BedrockDataFiles::BLOCK_STATE_META_MAP_JSON)
+		);
+	}
+
+	/** @return list<BlockStateDictionaryEntry> */
+	private static function parseEntries(string $blockPaletteContents, string $metaMapContents) : array{
 		$metaMap = json_decode($metaMapContents, flags: JSON_THROW_ON_ERROR);
 		if(!is_array($metaMap)){
 			throw new \InvalidArgumentException("Invalid metaMap, expected array for root type, got " . get_debug_type($metaMap));
@@ -209,9 +229,9 @@ final class BlockStateDictionary{
 				throw new \InvalidArgumentException("Invalid metaMap offset $i, expected int, got " . get_debug_type($meta));
 			}
 			$uniqueName = $uniqueNames[$state->getName()] ??= $state->getName();
-			$entries[$i] = new BlockStateDictionaryEntry($uniqueName, $state->getStates(), $meta);
+			$entries[] = new BlockStateDictionaryEntry($uniqueName, $state->getStates(), $meta);
 		}
 
-		return new self($entries, $networkIdsAreHashes);
+		return $entries;
 	}
 }

@@ -67,6 +67,46 @@ jobs:
       - name: Verify translations
         run: php .github/workflows/verify-translations.php ${{ github.workspace }}/resources/translations
 
+  worldgen:
+    name: World generation with ext-worldgen 0.1.4
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ErodiaPE/setup-php-action@1.0.0
+        with:
+          php-version: '8.5'
+          install-path: ./bin
+      - run: composer install --prefer-dist --no-interaction
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install tested PHP module and TerraformGenerator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir worldgen
+          cd worldgen
+          module=worldgen-Linux-x86_64-PHP-8.5-ZTS-0.1.4.zip
+          setup=worldgen-TerraformGenerator-setup-0.1.4.zip
+          gh release download 0.1.4 --repo ErodiaPE/ext-worldgen -p "$module" -p "$setup"
+          echo "5dd6c792087ac1f6351100df373da4b169e47369812caaf0c81aee6adae957d0  $module" | sha256sum -c
+          echo "acd6f55cacb738d0f78a874fa889b8c0209bc08a1dafb0ffb82fdd7c727163c9  $setup" | sha256sum -c
+          unzip -q "$module" -d module
+          unzip -q "$setup" -d setup
+          cd setup/terraform
+          sh gradlew installEngine
+      - name: Test generators with both native and Java support required
+        run: |
+          php -d "extension=$PWD/worldgen/module/worldgen.so" \
+            -d "worldgen.terraform_dir=$PWD/worldgen/setup/terraform/build/engine" \
+            vendor/bin/phpunit --bootstrap vendor/autoload.php --fail-on-warning --fail-on-skipped \
+            tests/phpunit/world/generator/{Worldgen,WorldgenBlocks,VoidGenerator}Test.php
+
   native-extensions:
     name: Native extensions tests (PHP ${{ matrix.php }})
     runs-on: ubuntu-24.04
