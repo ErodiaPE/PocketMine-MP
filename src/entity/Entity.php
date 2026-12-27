@@ -810,8 +810,13 @@ abstract class Entity{
 		return $vector3;
 	}
 
+	/** @return Player[] */
+	protected function getMovementViewers() : array{
+		return $this->hasSpawned;
+	}
+
 	protected function broadcastMovement(bool $teleport = false) : void{
-		$this->getWorld()->broadcastEntityMovement($this->hasSpawned, MoveActorAbsolutePacket::create(
+		$this->getWorld()->broadcastEntityMovement($this->getMovementViewers(), MoveActorAbsolutePacket::create(
 			$this->id,
 			$this->getOffsetPosition($this->location),
 			$this->location->pitch,
@@ -829,7 +834,7 @@ abstract class Entity{
 	}
 
 	protected function broadcastMotion() : void{
-		$this->getWorld()->broadcastEntityMovement($this->hasSpawned, SetActorMotionPacket::create($this->id, $this->getMotion(), tick: 0), false);
+		$this->getWorld()->broadcastEntityMovement($this->getMovementViewers(), SetActorMotionPacket::create($this->id, $this->getMotion(), tick: 0), false);
 	}
 
 	/** The movement must not arrive after the removal of the entity. */

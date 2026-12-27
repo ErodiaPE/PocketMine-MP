@@ -345,7 +345,7 @@ final class VanillaItemsInputs extends RegistrySource{
 			$suffix = $type === BoatType::BAMBOO ? "raft" : "boat";
 			$displaySuffix = ucwords($suffix);
 			self::register(strtolower($type->name) . "_" . $suffix, fn(IID $id) => new Boat($id, $type->getDisplayName() . " " . $displaySuffix, $type));
-			self::register(strtolower($type->name) . "_chest_" . $suffix, fn(IID $id) => new Boat($id, $type->getDisplayName() . " Chest " . $displaySuffix, $type));
+			self::register(strtolower($type->name) . "_chest_" . $suffix, fn(IID $id) => new Boat($id, $type->getDisplayName() . " Chest " . $displaySuffix, $type, hasChest: true));
 		}
 
 		self::registerVariantItems();

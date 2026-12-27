@@ -41,6 +41,7 @@ use pocketmine\block\inventory\StonecutterInventory;
 use pocketmine\block\tile\Crafter as TileCrafter;
 use pocketmine\crafting\FurnaceType;
 use pocketmine\data\bedrock\EnchantmentIdMap;
+use pocketmine\inventory\ChestBoatInventory;
 use pocketmine\inventory\Inventory;
 use pocketmine\inventory\transaction\action\SlotChangeAction;
 use pocketmine\inventory\transaction\InventoryTransaction;
@@ -249,6 +250,9 @@ class InventoryManager{
 		}
 		$inventory = $this->networkIdToInventoryMap[$windowId] ?? null;
 		if($inventory !== null && $inventory->slotExists($netSlotId)){
+			if($inventory instanceof ChestBoatInventory && !$inventory->getHolder()->canAccessInventory($this->player)){
+				return null;
+			}
 			if($inventory instanceof CrafterInventory && $this->getOpenCrafter()?->getInventory() !== $inventory){
 				return null;
 			}
@@ -397,6 +401,9 @@ class InventoryManager{
 	protected static function createContainerOpen(int $id, Inventory $inv) : ?array{
 		//TODO: we should be using some kind of tagging system to identify the types. Instanceof is flaky especially
 		//if the class isn't final, not to mention being inflexible.
+		if($inv instanceof ChestBoatInventory){
+			return [ContainerOpenPacket::entityInv($id, WindowTypes::CHEST_BOAT, $inv->getHolder()->getId())];
+		}
 		if($inv instanceof BlockInventory){
 			$blockPosition = BlockPosition::fromVector3($inv->getHolder());
 			$windowType = match(true){
@@ -447,6 +454,7 @@ class InventoryManager{
 	}
 
 	public function onCurrentWindowRemove() : void{
+		$this->pendingOpenWindowCallback = null;
 		if(isset($this->networkIdToInventoryMap[$this->lastInventoryNetworkId])){
 			$this->remove($this->lastInventoryNetworkId);
 			$this->session->sendDataPacket(ContainerClosePacket::create($this->lastInventoryNetworkId, $this->currentWindowType, true));

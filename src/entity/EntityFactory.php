@@ -96,6 +96,14 @@ final class EntityFactory{
 			return new Arrow(Helper::parseLocation($nbt, $world), null, $nbt->getByte(Arrow::TAG_CRIT, 0) === 1, $nbt);
 		}, ['Arrow', 'minecraft:arrow']);
 
+		$this->register(Boat::class, function(World $world, CompoundTag $nbt) : Boat{
+			return new Boat(Helper::parseLocation($nbt, $world), $nbt);
+		}, ['Boat', 'minecraft:boat']);
+
+		$this->register(ChestBoat::class, function(World $world, CompoundTag $nbt) : ChestBoat{
+			return new ChestBoat(Helper::parseLocation($nbt, $world), $nbt);
+		}, ['ChestBoat', 'minecraft:chest_boat']);
+
 		$this->register(Egg::class, function(World $world, CompoundTag $nbt) : Egg{
 			return new Egg(Helper::parseLocation($nbt, $world), null, $nbt);
 		}, ['Egg', 'minecraft:egg']);
