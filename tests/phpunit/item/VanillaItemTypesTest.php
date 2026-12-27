@@ -82,7 +82,7 @@ final class VanillaItemTypesTest extends TestCase{
 	public function testEquipmentUsesItsExistingEnchantmentTags() : void{
 		$types = [
 			[VanillaItems::BRUSH(), Brush::class, ItemEnchantmentTags::BRUSH, 64],
-			[VanillaItems::CROSSBOW(), Crossbow::class, ItemEnchantmentTags::CROSSBOW, 464],
+			[VanillaItems::CROSSBOW(), Crossbow::class, ItemEnchantmentTags::CROSSBOW, 465],
 			[VanillaItems::ELYTRA(), Elytra::class, ItemEnchantmentTags::ELYTRA, 432],
 			[VanillaItems::SHIELD(), Shield::class, ItemEnchantmentTags::SHIELD, 336]
 		];

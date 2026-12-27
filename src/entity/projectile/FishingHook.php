@@ -328,6 +328,9 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 		) < 15){
 			return;
 		}
+		if($this->random->nextBoundedInt(4) === 0 && $world->isRainingAt($this->location)){
+			$tickDiff *= 2;
+		}
 		$this->waitTicks = ($this->waitTicks ?? self::rollWaitTicks($this->random, $this->lureLevel)) - $tickDiff;
 		if($this->waitTicks <= 0){
 			$this->approachTicks = $this->random->nextRange(20, 59);

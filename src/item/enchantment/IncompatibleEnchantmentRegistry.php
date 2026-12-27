@@ -47,6 +47,11 @@ final class IncompatibleEnchantmentRegistry{
 		$this->register(Groups::PROTECTION, [Enchantments::PROTECTION(), Enchantments::FIRE_PROTECTION(), Enchantments::BLAST_PROTECTION(), Enchantments::PROJECTILE_PROTECTION()]);
 		$this->register(Groups::BOW_INFINITE, [Enchantments::INFINITY(), Enchantments::MENDING()]);
 		$this->register(Groups::BLOCK_DROPS, [Enchantments::FORTUNE(), Enchantments::SILK_TOUCH()]);
+		$this->register(Groups::MELEE_DAMAGE, [Enchantments::SHARPNESS(), Enchantments::SMITE(), Enchantments::BANE_OF_ARTHROPODS(), Enchantments::DENSITY(), Enchantments::BREACH()]);
+		$this->register(Groups::BOOT_TRAVEL, [Enchantments::FROST_WALKER(), Enchantments::DEPTH_STRIDER()]);
+		$this->register(Groups::CROSSBOW_SHOT, [Enchantments::PIERCING(), Enchantments::MULTISHOT()]);
+		$this->register(Groups::TRIDENT_RETURN, [Enchantments::RIPTIDE(), Enchantments::LOYALTY()]);
+		$this->register(Groups::TRIDENT_LIGHTNING, [Enchantments::RIPTIDE(), Enchantments::CHANNELING()]);
 	}
 
 	/**

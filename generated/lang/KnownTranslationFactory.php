@@ -252,6 +252,10 @@ final class KnownTranslationFactory{
 		return new Translatable(KnownTranslationKeys::COMMANDS_EFFECT_USAGE, []);
 	}
 
+	public static function commands_enchant_cantEnchant() : Translatable{
+		return new Translatable(KnownTranslationKeys::COMMANDS_ENCHANT_CANTENCHANT, []);
+	}
+
 	public static function commands_enchant_noItem() : Translatable{
 		return new Translatable(KnownTranslationKeys::COMMANDS_ENCHANT_NOITEM, []);
 	}
@@ -898,6 +902,10 @@ final class KnownTranslationFactory{
 
 	public static function enchantment_lootBonusFishing() : Translatable{
 		return new Translatable(KnownTranslationKeys::ENCHANTMENT_LOOTBONUSFISHING, []);
+	}
+
+	public static function enchantment_lunge() : Translatable{
+		return new Translatable(KnownTranslationKeys::ENCHANTMENT_LUNGE, []);
 	}
 
 	public static function enchantment_mending() : Translatable{

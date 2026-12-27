@@ -41,22 +41,16 @@ class Zombie extends Living{
 	}
 
 	public function getDrops() : array{
-		$drops = [
-			VanillaItems::ROTTEN_FLESH()->setCount(mt_rand(0, 2))
-		];
+		$looting = $this->getLootingLevel();
+		$count = mt_rand(0, 2) + $this->getLootingBonus($looting);
+		$drops = $count > 0 ? [VanillaItems::ROTTEN_FLESH()->setCount($count)] : [];
 
-		if(mt_rand(0, 199) < 5){
-			switch(mt_rand(0, 2)){
-				case 0:
-					$drops[] = VanillaItems::IRON_INGOT();
-					break;
-				case 1:
-					$drops[] = VanillaItems::CARROT();
-					break;
-				case 2:
-					$drops[] = VanillaItems::POTATO();
-					break;
-			}
+		if($this->getLastAttackingPlayer() !== null && mt_rand(0, 199) < 5 + 2 * $looting){
+			$drops[] = match(mt_rand(0, 2)){
+				0 => VanillaItems::IRON_INGOT(),
+				1 => VanillaItems::CARROT(),
+				2 => VanillaItems::POTATO()
+			};
 		}
 
 		return $drops;

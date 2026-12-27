@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\item;
 
+use pocketmine\entity\projectile\Arrow;
 use pocketmine\event\entity\EntityDamageByBlockEvent;
 use pocketmine\event\entity\EntityDamageByChildEntityEvent;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
@@ -68,6 +69,9 @@ final class Shield extends Durable implements Releasable{
 			}
 			$cause = $source->getCause();
 			if($cause === EntityDamageEvent::CAUSE_PROJECTILE){
+				if($attacker instanceof Arrow && $attacker->getPiercingLevel() > 0){
+					return false;
+				}
 				//Use the incoming trajectory, even if the shooter has since moved behind the player.
 				$motion = $attacker->getMotion();
 				return $direction->x * $motion->x + $direction->y * $motion->z < 0;

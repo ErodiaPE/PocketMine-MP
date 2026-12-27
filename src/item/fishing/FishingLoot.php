@@ -109,7 +109,9 @@ final class FishingLoot{
 			[5, Items::SADDLE(...)],
 			[5, fn() => EnchantingHelper::enchantLoot($random, self::damage($random, Items::BOW(), 75), 30)],
 			[5, fn() => EnchantingHelper::enchantLoot($random, self::damage($random, Items::FISHING_ROD(), 75), 30)],
-			[6, fn() => EnchantingHelper::enchantLoot($random, Items::BOOK(), 30, [Enchantments::SWIFT_SNEAK()])]
+			[6, fn() => EnchantingHelper::enchantLoot($random, Items::BOOK(), 30, [
+				Enchantments::SOUL_SPEED(), Enchantments::SWIFT_SNEAK(), Enchantments::WIND_BURST()
+			])]
 		]);
 	}
 

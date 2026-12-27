@@ -57,11 +57,15 @@ final class AvailableEnchantmentRegistry{
 		$this->register(Enchantments::PROJECTILE_PROTECTION(), [Tags::ARMOR], []);
 		$this->register(Enchantments::THORNS(), [Tags::ARMOR], []);
 		$this->register(Enchantments::RESPIRATION(), [Tags::HELMET], []);
+		$this->register(Enchantments::DEPTH_STRIDER(), [Tags::BOOTS], []);
 		$this->register(Enchantments::AQUA_AFFINITY(), [Tags::HELMET], []);
 		$this->register(Enchantments::FROST_WALKER(), [/* no primary items */], [Tags::BOOTS]);
 		$this->register(Enchantments::SHARPNESS(), [Tags::SWORD, Tags::AXE, Tags::SPEAR], []);
+		$this->register(Enchantments::SMITE(), [Tags::SWORD, Tags::AXE, Tags::SPEAR, Tags::MACE], []);
+		$this->register(Enchantments::BANE_OF_ARTHROPODS(), [Tags::SWORD, Tags::AXE, Tags::SPEAR, Tags::MACE], []);
 		$this->register(Enchantments::KNOCKBACK(), [Tags::SWORD, Tags::SPEAR], []);
 		$this->register(Enchantments::FIRE_ASPECT(), [Tags::SWORD, Tags::SPEAR, Tags::MACE], []);
+		$this->register(Enchantments::LOOTING(), [Tags::SWORD, Tags::SPEAR], []);
 		$this->register(Enchantments::EFFICIENCY(), [Tags::BLOCK_TOOLS], [Tags::SHEARS]);
 		$this->register(Enchantments::FORTUNE(), [Tags::BLOCK_TOOLS], []);
 		$this->register(Enchantments::SILK_TOUCH(), [Tags::BLOCK_TOOLS], [Tags::SHEARS]);
@@ -82,8 +86,21 @@ final class AvailableEnchantmentRegistry{
 			[Tags::ARMOR, Tags::WEAPONS, Tags::FISHING_ROD,
 				Tags::SHEARS, Tags::FLINT_AND_STEEL, Tags::SHIELD, Tags::CARROT_ON_STICK, Tags::ELYTRA, Tags::BRUSH]
 		);
+		$this->register(Enchantments::BINDING(), [], [Tags::ARMOR, Tags::MASK, Tags::ELYTRA]);
 		$this->register(Enchantments::VANISHING(), [], [Tags::ALL]);
+		$this->register(Enchantments::IMPALING(), [Tags::TRIDENT], []);
+		$this->register(Enchantments::RIPTIDE(), [Tags::TRIDENT], []);
+		$this->register(Enchantments::LOYALTY(), [Tags::TRIDENT], []);
+		$this->register(Enchantments::CHANNELING(), [Tags::TRIDENT], []);
+		$this->register(Enchantments::MULTISHOT(), [Tags::CROSSBOW], []);
+		$this->register(Enchantments::PIERCING(), [Tags::CROSSBOW], []);
+		$this->register(Enchantments::QUICK_CHARGE(), [Tags::CROSSBOW], []);
+		$this->register(Enchantments::SOUL_SPEED(), [], [Tags::BOOTS]);
 		$this->register(Enchantments::SWIFT_SNEAK(), [], [Tags::LEGGINGS]);
+		$this->register(Enchantments::WIND_BURST(), [], [Tags::MACE]);
+		$this->register(Enchantments::DENSITY(), [Tags::MACE], []);
+		$this->register(Enchantments::BREACH(), [Tags::MACE], []);
+		$this->register(Enchantments::LUNGE(), [Tags::SPEAR], []);
 	}
 
 	/**

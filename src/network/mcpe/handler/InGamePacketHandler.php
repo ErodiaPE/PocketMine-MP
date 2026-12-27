@@ -23,10 +23,12 @@ declare(strict_types=1);
 
 namespace pocketmine\network\mcpe\handler;
 
+use pmmp\encoding\DataDecodeException;
 use pocketmine\block\BaseSign;
 use pocketmine\block\Lectern;
 use pocketmine\block\tile\Sign;
 use pocketmine\block\utils\SignText;
+use pocketmine\data\bedrock\item\SavedItemStackData;
 use pocketmine\entity\Attribute;
 use pocketmine\entity\Entity;
 use pocketmine\entity\InvalidSkinException;
@@ -37,12 +39,14 @@ use pocketmine\inventory\transaction\InventoryTransaction;
 use pocketmine\inventory\transaction\TransactionBuilder;
 use pocketmine\inventory\transaction\TransactionCancelledException;
 use pocketmine\inventory\transaction\TransactionValidationException;
+use pocketmine\item\Crossbow;
 use pocketmine\item\VanillaItems;
 use pocketmine\item\WritableBook;
 use pocketmine\item\WritableBookPage;
 use pocketmine\item\WrittenBook;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
+use pocketmine\nbt\tag\ByteTag;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\network\FilterNoisyPacketException;
@@ -70,6 +74,7 @@ use pocketmine\network\mcpe\protocol\MobEquipmentPacket;
 use pocketmine\network\mcpe\protocol\ModalFormResponsePacket;
 use pocketmine\network\mcpe\protocol\MovePlayerPacket;
 use pocketmine\network\mcpe\protocol\NetworkStackLatencyPacket;
+use pocketmine\network\mcpe\protocol\PacketDecodeException;
 use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
 use pocketmine\network\mcpe\protocol\PlayerHotbarPacket;
@@ -559,6 +564,23 @@ class InGamePacketHandler extends PacketHandler{
 	}
 
 	private function handleUseItemTransaction(UseItemTransactionData $data) : bool{
+		if($data->getActionType() === UseItemTransactionData::ACTION_CLICK_AIR || $data->getActionType() === UseItemTransactionData::ACTION_CLICK_BLOCK){
+			$hand = $this->player->getInteractionHand();
+			$inventory = $hand->getInventory($this->player);
+			$held = $inventory->getItemInHand();
+			if($held instanceof Crossbow){
+				if($this->player->isUsingItem() && $this->player->getUsingItemHand() === $hand){
+					// The server tick completes the charge. Repeated clicks while holding use must not restart it.
+					return true;
+				}
+				if($held->isCharged() && $this->clientReportsUnchargedCrossbow($held, $data)){
+					// The client can repeat a charging click before receiving the newly charged crossbow.
+					$this->inventoryManager->onSlotChange($inventory, $inventory->getHeldItemIndex());
+					return true;
+				}
+			}
+		}
+
 		switch($data->getActionType()){
 			case UseItemTransactionData::ACTION_CLICK_BLOCK:
 				//TODO: start hack for client spam bug
@@ -624,6 +646,25 @@ class InGamePacketHandler extends PacketHandler{
 		}
 
 		return false;
+	}
+
+	private function clientReportsUnchargedCrossbow(Crossbow $held, UseItemTransactionData $data) : bool{
+		$clientStack = $data->getItemInHand()->getItemStack();
+		$typeConverter = $this->session->getTypeConverter();
+		if($clientStack->getRawExtraData() === "" || $clientStack->getId() !== $typeConverter->coreItemStackToNet($held)->getId()){
+			return false;
+		}
+		try{
+			$nbt = $typeConverter->deserializeItemStackExtraData($clientStack->getRawExtraData(), $clientStack->getId())->getNbt();
+		}catch(PacketDecodeException|DataDecodeException){
+			return false;
+		}
+		if($nbt === null){
+			return true; // An undamaged, unenchanted crossbow has no NBT until charged.
+		}
+		$chargedItem = $nbt->getTag(Crossbow::TAG_CHARGED_ITEM);
+		$count = $chargedItem instanceof CompoundTag ? $chargedItem->getTag(SavedItemStackData::TAG_COUNT) : null;
+		return !$count instanceof ByteTag || $count->getValue() === 0;
 	}
 
 	/**

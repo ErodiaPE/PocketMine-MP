@@ -34,6 +34,19 @@ use function max;
  */
 class EntityDamageByEntityEvent extends EntityDamageEvent{
 	private int $damagerEntityId;
+	private float $armorPenetration = 0.0;
+
+	public function getArmorPenetration() : float{
+		return $this->armorPenetration;
+	}
+
+	/** Amount subtracted from the fraction of damage blocked by armour, before enchantments and resistance. */
+	public function setArmorPenetration(float $penetration) : void{
+		if($penetration < 0 || $penetration > 1){
+			throw new \InvalidArgumentException("Expected armour penetration between 0 and 1");
+		}
+		$this->armorPenetration = $penetration;
+	}
 
 	/**
 	 * @param float[] $modifiers

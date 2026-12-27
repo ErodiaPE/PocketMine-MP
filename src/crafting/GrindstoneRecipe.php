@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\crafting;
 
 use pocketmine\item\Durable;
+use pocketmine\item\enchantment\Enchantment;
 use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\item\Item;
 use pocketmine\item\ItemTypeIds;
@@ -32,6 +33,10 @@ use function intdiv;
 use function max;
 
 final class GrindstoneRecipe{
+
+	private static function isCurse(Enchantment $enchantment) : bool{
+		return $enchantment === VanillaEnchantments::BINDING() || $enchantment === VanillaEnchantments::VANISHING();
+	}
 
 	/** @return array{Item, int}|null */
 	public static function calculate(Item $first, Item $second) : ?array{
@@ -52,7 +57,7 @@ final class GrindstoneRecipe{
 			$result->setDamage(max(0, $result->getDamage() + $second->getDamage() - $maximum - intdiv($maximum, 20)));
 			foreach($second->getEnchantments() as $enchantment){
 				$type = $enchantment->getType();
-				if($type === VanillaEnchantments::VANISHING() && $enchantment->getLevel() > $result->getEnchantmentLevel($type)){
+				if(self::isCurse($type) && $enchantment->getLevel() > $result->getEnchantmentLevel($type)){
 					$result->addEnchantment($enchantment);
 				}
 			}
@@ -62,7 +67,7 @@ final class GrindstoneRecipe{
 		foreach([$first, $second] as $input){
 			foreach($input->getEnchantments() as $enchantment){
 				$type = $enchantment->getType();
-				if($type !== VanillaEnchantments::VANISHING()){
+				if(!self::isCurse($type)){
 					$experience += max(1, $type->getMinEnchantingPower($enchantment->getLevel()));
 					$result->removeEnchantment($type);
 				}

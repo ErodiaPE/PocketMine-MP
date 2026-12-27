@@ -85,6 +85,7 @@ final class FishingRodTest extends TestCase{
 		$bookEnchantments = $registry->getPrimaryEnchantmentsForItem(VanillaItems::BOOK());
 		self::assertNotContains(Enchantments::MENDING(), $bookEnchantments);
 		self::assertNotContains(Enchantments::SWIFT_SNEAK(), $bookEnchantments);
+		self::assertNotContains(Enchantments::WIND_BURST(), $bookEnchantments);
 	}
 
 	public function testLureReducesTheWaitByOneHundredTicksPerLevel() : void{
@@ -100,6 +101,30 @@ final class FishingRodTest extends TestCase{
 		$minRoll->method("nextRange")->willReturnCallback(fn(int $min, int $max) : int => $min);
 		self::assertSame(100, FishingHook::rollWaitTicks($minRoll, 0));
 		self::assertSame(1, FishingHook::rollWaitTicks($minRoll, 3));
+	}
+
+	public function testRainCanSpeedUpTheWaitAfterLureIsApplied() : void{
+		$world = self::createStub(World::class);
+		$world->method("isLoaded")->willReturn(true);
+		$world->method("isRainingAt")->willReturnOnConsecutiveCalls(false, true);
+		$player = $this->player($world);
+		$world->method("getServer")->willReturn($player->getServer());
+		$hook = new FishingHook(new Location(4, 63, 0, $world, 0, 0), $player, 3, 0);
+		try{
+			$random = self::createStub(Random::class);
+			$random->method("nextBoolean")->willReturn(false);
+			$random->method("nextBoundedInt")->willReturn(0);
+			$random->method("nextRange")->willReturnCallback(fn(int $min, int $max) : int => $max);
+			(new \ReflectionProperty(FishingHook::class, "random"))->setValue($hook, $random);
+			$tick = new \ReflectionMethod(FishingHook::class, "tickWait");
+			$wait = new \ReflectionProperty(FishingHook::class, "waitTicks");
+			$tick->invoke($hook, 1);
+			self::assertSame(299, $wait->getValue($hook));
+			$tick->invoke($hook, 1);
+			self::assertSame(297, $wait->getValue($hook));
+		}finally{
+			$hook->close();
+		}
 	}
 
 	public function testLuckOfTheSeaChangesLootCategoryWeights() : void{
@@ -124,7 +149,9 @@ final class FishingRodTest extends TestCase{
 			if($loot instanceof EnchantedBook){
 				++$books;
 				self::assertTrue($loot->hasEnchantments());
+				self::assertFalse($loot->hasEnchantment(Enchantments::SOUL_SPEED()));
 				self::assertFalse($loot->hasEnchantment(Enchantments::SWIFT_SNEAK()));
+				self::assertFalse($loot->hasEnchantment(Enchantments::WIND_BURST()));
 			}
 		}
 		self::assertGreaterThan(0, $books);

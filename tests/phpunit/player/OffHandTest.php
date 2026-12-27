@@ -38,6 +38,7 @@ use pocketmine\entity\Human;
 use pocketmine\entity\HungerManager;
 use pocketmine\entity\Living;
 use pocketmine\entity\Location;
+use pocketmine\entity\projectile\Arrow;
 use pocketmine\event\entity\EntityDamageByBlockEvent;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
@@ -282,7 +283,7 @@ final class OffHandTest extends TestCase{
 		}
 	}
 
-	private function playerFacingAttacker(Player $attacker) : Player{
+	private function playerFacingAttacker(Entity $attacker) : Player{
 		$manager = self::createStub(WorldManager::class);
 		$manager->method("findEntity")->willReturn($attacker);
 		$server = self::createStub(Server::class);
@@ -291,6 +292,28 @@ final class OffHandTest extends TestCase{
 		$world->method("isLoaded")->willReturn(true);
 		$world->method("getServer")->willReturn($server);
 		return $this->player(GameMode::SURVIVAL, true, $world);
+	}
+
+	public function testOnlyPiercingArrowsBypassARaisedShieldFromTheFront() : void{
+		$world = self::createStub(World::class);
+		$world->method("getServer")->willReturn(self::createStub(Server::class));
+		$world->method("isLoaded")->willReturn(true);
+		$arrow = new Arrow(new Location(0, 65, 2, $world, 0, 0), null, false);
+		try{
+			$arrow->setMotion(new Vector3(0, 0, -1));
+			$player = $this->playerFacingAttacker($arrow);
+			$player->getOffHandInventory()->setItemInHand(VanillaItems::SHIELD());
+			self::assertTrue($player->withInteractionHand(Hand::OFFHAND, $player->useHeldItem(...)));
+			$this->tick += Shield::RAISE_TICKS;
+			foreach([0, 1] as $level){
+				$arrow->setPiercingLevel($level);
+				$hit = new EntityDamageByEntityEvent($arrow, $player, EntityDamageEvent::CAUSE_PROJECTILE, 5);
+				$player->applyDamageModifiers($hit);
+				self::assertSame($level === 0, $hit->isBlockedByShield());
+			}
+		}finally{
+			$arrow->close();
+		}
 	}
 
 	public function testBlockingProtectsPlayerAndDamagesOnlyRaisedShield() : void{

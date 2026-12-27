@@ -62,6 +62,10 @@ final class PlayerOffHandInventory extends SimpleInventory{
 
 	public function getHolder() : Human{ return $this->holder; }
 
+	public function getHeldItemIndex() : int{
+		return 0;
+	}
+
 	public function getItemInHand() : Item{
 		return $this->getItem(0);
 	}

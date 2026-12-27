@@ -25,6 +25,7 @@ namespace pocketmine\item\enchantment;
 
 use pocketmine\utils\SingletonTrait;
 use pocketmine\utils\StringToTParser;
+use pocketmine\utils\Utils;
 
 /**
  * Handles parsing enchantments from strings. This is used to interpret names in the /enchant command.
@@ -37,31 +38,13 @@ final class StringToEnchantmentParser extends StringToTParser{
 	private static function make() : self{
 		$result = new self();
 
-		$result->register("blast_protection", fn() => VanillaEnchantments::BLAST_PROTECTION());
-		$result->register("efficiency", fn() => VanillaEnchantments::EFFICIENCY());
-		$result->register("feather_falling", fn() => VanillaEnchantments::FEATHER_FALLING());
-		$result->register("fire_aspect", fn() => VanillaEnchantments::FIRE_ASPECT());
-		$result->register("fire_protection", fn() => VanillaEnchantments::FIRE_PROTECTION());
-		$result->register("flame", fn() => VanillaEnchantments::FLAME());
-		$result->register("fortune", fn() => VanillaEnchantments::FORTUNE());
-		$result->register("frost_walker", fn() => VanillaEnchantments::FROST_WALKER());
-		$result->register("infinity", fn() => VanillaEnchantments::INFINITY());
-		$result->register("knockback", fn() => VanillaEnchantments::KNOCKBACK());
-		$result->register("luck_of_the_sea", fn() => VanillaEnchantments::LUCK_OF_THE_SEA());
-		$result->register("lure", fn() => VanillaEnchantments::LURE());
-		$result->register("mending", fn() => VanillaEnchantments::MENDING());
-		$result->register("power", fn() => VanillaEnchantments::POWER());
-		$result->register("projectile_protection", fn() => VanillaEnchantments::PROJECTILE_PROTECTION());
-		$result->register("protection", fn() => VanillaEnchantments::PROTECTION());
-		$result->register("punch", fn() => VanillaEnchantments::PUNCH());
-		$result->register("respiration", fn() => VanillaEnchantments::RESPIRATION());
-		$result->register("aqua_affinity", fn() => VanillaEnchantments::AQUA_AFFINITY());
-		$result->register("sharpness", fn() => VanillaEnchantments::SHARPNESS());
-		$result->register("silk_touch", fn() => VanillaEnchantments::SILK_TOUCH());
-		$result->register("swift_sneak", fn() => VanillaEnchantments::SWIFT_SNEAK());
-		$result->register("thorns", fn() => VanillaEnchantments::THORNS());
-		$result->register("unbreaking", fn() => VanillaEnchantments::UNBREAKING());
-		$result->register("vanishing", fn() => VanillaEnchantments::VANISHING());
+		foreach(Utils::stringifyKeys(VanillaEnchantments::getAll()) as $name => $enchantment){
+			$result->register($name, fn() => $enchantment);
+		}
+		$result->registerAlias("binding", "binding_curse");
+		$result->registerAlias("binding", "curse_of_binding");
+		$result->registerAlias("vanishing", "vanishing_curse");
+		$result->registerAlias("vanishing", "curse_of_vanishing");
 
 		return $result;
 	}

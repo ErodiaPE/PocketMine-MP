@@ -1693,7 +1693,7 @@ class NetworkSession{
 			$this->syncWorldDifficulty($world->getDifficulty());
 			$this->syncWorldSpawnPoint($world->getSpawnLocation());
 			$this->syncPlayerSpawnPoint($player->getSpawn());
-			//TODO: weather needs to be synced here (when implemented)
+			$world->sendWeather($player);
 		}
 	}
 
