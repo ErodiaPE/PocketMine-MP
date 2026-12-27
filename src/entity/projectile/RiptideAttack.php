@@ -34,7 +34,6 @@ use pocketmine\item\Trident as TridentItem;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
-use pocketmine\ServerProperties;
 use pocketmine\world\sound\TridentRiptideSound;
 use pocketmine\world\World;
 
@@ -98,7 +97,7 @@ final class RiptideAttack{
 		if($delta->lengthSquared() < 0.0001){
 			return;
 		}
-		$pvp = $player->getServer()->getConfigGroup()->getConfigBool(ServerProperties::PVP);
+		$pvp = $player->getWorld()->isPvpAllowed();
 		$impact = self::findImpact($player, $from, $to, $delta, $pvp);
 		if($impact === null){
 			return;

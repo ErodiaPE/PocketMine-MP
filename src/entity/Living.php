@@ -69,6 +69,7 @@ use pocketmine\timings\Timings;
 use pocketmine\utils\Binary;
 use pocketmine\utils\Limits;
 use pocketmine\utils\Utils;
+use pocketmine\world\GameRule;
 use pocketmine\world\particle\SoulParticle;
 use pocketmine\world\sound\BurpSound;
 use pocketmine\world\sound\EntityLandSound;
@@ -783,7 +784,8 @@ abstract class Living extends Entity{
 	}
 
 	protected function onDeath() : void{
-		$ev = new EntityDeathEvent($this, $this->getDrops(), $this->getXpDropAmount());
+		$dropLoot = $this->getWorld()->isGameRuleEnabled(GameRule::DO_MOB_LOOT);
+		$ev = new EntityDeathEvent($this, $dropLoot ? $this->getDrops() : [], $dropLoot ? $this->getXpDropAmount() : 0);
 		$ev->call();
 		TrialSpawner::onMobDeath($this);
 		foreach($ev->getDrops() as $item){

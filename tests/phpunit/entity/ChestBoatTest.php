@@ -48,6 +48,7 @@ final class ChestBoatTest extends TestCase{
 		$this->world = self::createMock(World::class);
 		$this->world->method("getServer")->willReturn(self::createStub(Server::class));
 		$this->world->method("isLoaded")->willReturn(true);
+		$this->world->method("isGameRuleEnabled")->willReturn(true);
 		$this->location = new Location(0.5, 65, 0.5, $this->world, 0, 0);
 	}
 

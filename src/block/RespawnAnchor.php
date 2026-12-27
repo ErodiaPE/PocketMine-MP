@@ -33,6 +33,7 @@ use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\utils\TextFormat;
 use pocketmine\world\Explosion;
+use pocketmine\world\GameRule;
 use pocketmine\world\Position;
 use pocketmine\world\sound\RespawnAnchorChargeSound;
 use pocketmine\world\sound\RespawnAnchorSetSpawnSound;
@@ -103,6 +104,9 @@ final class RespawnAnchor extends Opaque{
 	}
 
 	private function explode(?Player $player) : void{
+		if(!$this->position->getWorld()->isGameRuleEnabled(GameRule::RESPAWN_BLOCKS_EXPLODE)){
+			return;
+		}
 		$ev = new BlockPreExplodeEvent($this, 5, $player);
 		$ev->setIncendiary(true);
 

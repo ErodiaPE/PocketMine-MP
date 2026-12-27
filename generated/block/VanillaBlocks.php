@@ -201,7 +201,7 @@ final class VanillaBlocks{
 	private static Opaque $_mCHISELED_NETHER_BRICKS;
 	private static Opaque $_mCHISELED_PACKED_ICE;
 	private static Opaque $_mCHISELED_POLISHED_BLACKSTONE;
-	private static SimplePillar $_mCHISELED_QUARTZ;
+	private static ChiseledQuartz $_mCHISELED_QUARTZ;
 	private static Opaque $_mCHISELED_RED_SANDSTONE;
 	private static Opaque $_mCHISELED_RESIN_BRICKS;
 	private static Opaque $_mCHISELED_SANDSTONE;
@@ -890,7 +890,7 @@ final class VanillaBlocks{
 	private static Lantern $_mSOUL_LANTERN;
 	private static SoulSand $_mSOUL_SAND;
 	private static Opaque $_mSOUL_SOIL;
-	private static Torch $_mSOUL_TORCH;
+	private static SoulTorch $_mSOUL_TORCH;
 	private static Sponge $_mSPONGE;
 	private static SporeBlossom $_mSPORE_BLOSSOM;
 	private static WoodenButton $_mSPRUCE_BUTTON;
@@ -1204,7 +1204,7 @@ final class VanillaBlocks{
 			"chiseled_nether_bricks" => fn(Opaque $v) => self::$_mCHISELED_NETHER_BRICKS = $v,
 			"chiseled_packed_ice" => fn(Opaque $v) => self::$_mCHISELED_PACKED_ICE = $v,
 			"chiseled_polished_blackstone" => fn(Opaque $v) => self::$_mCHISELED_POLISHED_BLACKSTONE = $v,
-			"chiseled_quartz" => fn(SimplePillar $v) => self::$_mCHISELED_QUARTZ = $v,
+			"chiseled_quartz" => fn(ChiseledQuartz $v) => self::$_mCHISELED_QUARTZ = $v,
 			"chiseled_red_sandstone" => fn(Opaque $v) => self::$_mCHISELED_RED_SANDSTONE = $v,
 			"chiseled_resin_bricks" => fn(Opaque $v) => self::$_mCHISELED_RESIN_BRICKS = $v,
 			"chiseled_sandstone" => fn(Opaque $v) => self::$_mCHISELED_SANDSTONE = $v,
@@ -1893,7 +1893,7 @@ final class VanillaBlocks{
 			"soul_lantern" => fn(Lantern $v) => self::$_mSOUL_LANTERN = $v,
 			"soul_sand" => fn(SoulSand $v) => self::$_mSOUL_SAND = $v,
 			"soul_soil" => fn(Opaque $v) => self::$_mSOUL_SOIL = $v,
-			"soul_torch" => fn(Torch $v) => self::$_mSOUL_TORCH = $v,
+			"soul_torch" => fn(SoulTorch $v) => self::$_mSOUL_TORCH = $v,
 			"sponge" => fn(Sponge $v) => self::$_mSPONGE = $v,
 			"spore_blossom" => fn(SporeBlossom $v) => self::$_mSPORE_BLOSSOM = $v,
 			"spruce_button" => fn(WoodenButton $v) => self::$_mSPRUCE_BUTTON = $v,
@@ -2856,7 +2856,7 @@ final class VanillaBlocks{
 		return clone self::$_mCHISELED_POLISHED_BLACKSTONE;
 	}
 
-	public static function CHISELED_QUARTZ() : SimplePillar{
+	public static function CHISELED_QUARTZ() : ChiseledQuartz{
 		if(!isset(self::$_mCHISELED_QUARTZ)){ self::init(); }
 		return clone self::$_mCHISELED_QUARTZ;
 	}
@@ -6301,7 +6301,7 @@ final class VanillaBlocks{
 		return clone self::$_mSOUL_SOIL;
 	}
 
-	public static function SOUL_TORCH() : Torch{
+	public static function SOUL_TORCH() : SoulTorch{
 		if(!isset(self::$_mSOUL_TORCH)){ self::init(); }
 		return clone self::$_mSOUL_TORCH;
 	}

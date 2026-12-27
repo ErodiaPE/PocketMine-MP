@@ -50,6 +50,7 @@ use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataFlags;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
 use pocketmine\player\Player;
 use pocketmine\world\format\Chunk;
+use pocketmine\world\GameRule;
 use function abs;
 use function array_search;
 use function array_splice;
@@ -445,7 +446,7 @@ class Boat extends Entity{
 		if($damage instanceof EntityDamageByEntityEvent && ($damager = $damage->getDamager()) instanceof Player && $damager->isCreative()){
 			return;
 		}
-		if($damage?->getCause() !== EntityDamageEvent::CAUSE_VOID){
+		if($damage?->getCause() !== EntityDamageEvent::CAUSE_VOID && $this->getWorld()->isGameRuleEnabled(GameRule::DO_ENTITY_DROPS)){
 			$this->getWorld()->dropItem($this->location, $this->getBoatItem());
 		}
 	}

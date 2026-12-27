@@ -42,6 +42,7 @@ use pocketmine\nbt\tag\ListTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\player\Player;
 use pocketmine\world\format\io\GlobalItemDataHandlers;
+use pocketmine\world\GameRule;
 use function array_map;
 use function count;
 use function str_ends_with;
@@ -66,6 +67,9 @@ class DecoratedPot extends Transparent implements HorizontalFacing, Waterloggabl
 	}
 
 	public function onProjectileHit(Projectile $projectile, RayTraceResult $hitResult) : void{
+		if(!$this->position->getWorld()->isGameRuleEnabled(GameRule::PROJECTILES_CAN_BREAK_BLOCKS)){
+			return;
+		}
 		$owner = $projectile->getOwningEntity();
 		if($owner === null && $projectile->getOwningEntityId() !== null){
 			return; //the shooter is gone, so we can't check whether they were allowed to break this

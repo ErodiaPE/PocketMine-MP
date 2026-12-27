@@ -90,7 +90,11 @@ class PaleHangingMoss extends Flowable{
 		return false;
 	}
 
-	public function getFlameEncouragement() : int{ return 5; }
+	public function getFlameEncouragement() : int{
+		return 15;
+	}
 
-	public function getFlammability() : int{ return 100; }
+	public function getFlammability() : int{
+		return 100;
+	}
 }

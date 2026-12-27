@@ -206,11 +206,11 @@ class Leaves extends Transparent implements Waterloggable{
 	}
 
 	public function getFlameEncouragement() : int{
-		return 30;
+		return $this->leavesType === LeavesType::AZALEA || $this->leavesType === LeavesType::FLOWERING_AZALEA ? 15 : 30;
 	}
 
 	public function getFlammability() : int{
-		return 60;
+		return $this->leavesType === LeavesType::AZALEA || $this->leavesType === LeavesType::FLOWERING_AZALEA ? 100 : 60;
 	}
 
 	public function getSupportType(int $facing) : SupportType{

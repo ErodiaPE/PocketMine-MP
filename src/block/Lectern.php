@@ -72,7 +72,7 @@ class Lectern extends Transparent implements HorizontalFacing, RedstoneSignalEmi
 	}
 
 	public function getFlammability() : int{
-		return 30;
+		return 20;
 	}
 
 	public function getDrops(Item $item) : array{
@@ -165,5 +165,9 @@ class Lectern extends Transparent implements HorizontalFacing, RedstoneSignalEmi
 			$this->producingSignal = false;
 			$this->position->getWorld()->setBlock($this->position, $this);
 		}
+	}
+
+	public function getFlameEncouragement() : int{
+		return 5;
 	}
 }

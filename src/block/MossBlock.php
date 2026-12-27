@@ -133,7 +133,11 @@ class MossBlock extends Opaque{
 		}
 	}
 
-	public function getFlameEncouragement() : int{ return 5; }
+	public function getFlameEncouragement() : int{
+		return $this->getTypeId() === BlockTypeIds::PALE_MOSS_BLOCK ? 15 : 0;
+	}
 
-	public function getFlammability() : int{ return 100; }
+	public function getFlammability() : int{
+		return $this->getTypeId() === BlockTypeIds::PALE_MOSS_BLOCK ? 100 : 0;
+	}
 }

@@ -110,6 +110,7 @@ use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\LevelEventPacket;
 use pocketmine\network\mcpe\protocol\SetTimePacket;
 use pocketmine\network\mcpe\protocol\types\BlockPosition;
+use pocketmine\network\mcpe\protocol\types\BoolGameRule;
 use pocketmine\network\mcpe\protocol\types\LevelEvent;
 use pocketmine\network\mcpe\protocol\UpdateBlockPacket;
 use pocketmine\player\Player;
@@ -118,6 +119,7 @@ use pocketmine\promise\PromiseResolver;
 use pocketmine\scheduler\AsyncPool;
 use pocketmine\Server;
 use pocketmine\ServerConfigGroup;
+use pocketmine\ServerProperties;
 use pocketmine\utils\AssumptionFailedError;
 use pocketmine\utils\Limits;
 use pocketmine\utils\ReversePriorityQueue;
@@ -126,6 +128,7 @@ use pocketmine\world\biome\Biome;
 use pocketmine\world\biome\BiomeRegistry;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\ChunkData;
+use pocketmine\world\format\io\data\BaseNbtWorldData;
 use pocketmine\world\format\io\DimensionedWorldData;
 use pocketmine\world\format\io\exception\CorruptedChunkException;
 use pocketmine\world\format\io\GlobalBlockStateHandlers;
@@ -154,6 +157,7 @@ use pocketmine\world\utils\SubChunkExplorer;
 use pocketmine\YmlServerProperties;
 use function abs;
 use function array_chunk;
+use function array_filter;
 use function array_key_exists;
 use function array_key_last;
 use function array_keys;
@@ -163,6 +167,7 @@ use function array_pop;
 use function array_sum;
 use function array_values;
 use function assert;
+use function ceil;
 use function cos;
 use function count;
 use function floor;
@@ -372,6 +377,7 @@ class World implements ChunkManager{
 
 	private int $time;
 	private ?Weather $weather = null;
+	private ?GameRules $gameRules = null;
 	public bool $stopTime = false;
 
 	private float $sunAnglePercentage = 0.0;
@@ -470,7 +476,6 @@ class World implements ChunkManager{
 	private int $sleepTicks = 0;
 
 	private int $chunkTickRadius;
-	private int $tickedBlocksPerSubchunkPerTick = self::DEFAULT_TICKED_BLOCKS_PER_SUBCHUNK_PER_TICK;
 	/**
 	 * @var true[]
 	 * @phpstan-var array<int, true>
@@ -689,7 +694,10 @@ class World implements ChunkManager{
 			$this->logger->warning("\"chunk-ticking.per-tick\" setting is deprecated, but you've used it to disable chunk ticking. Set \"chunk-ticking.tick-radius\" to 0 in \"pocketmine.yml\" instead.");
 			$this->chunkTickRadius = 0;
 		}
-		$this->tickedBlocksPerSubchunkPerTick = $cfg->getPropertyInt(YmlServerProperties::CHUNK_TICKING_BLOCKS_PER_SUBCHUNK_PER_TICK, self::DEFAULT_TICKED_BLOCKS_PER_SUBCHUNK_PER_TICK);
+		$this->gameRules = new GameRules($cfg->getPropertyInt(YmlServerProperties::CHUNK_TICKING_BLOCKS_PER_SUBCHUNK_PER_TICK, self::DEFAULT_TICKED_BLOCKS_PER_SUBCHUNK_PER_TICK));
+		if($data instanceof BaseNbtWorldData){
+			$this->gameRules->load($data->getCompoundTag());
+		}
 		$this->maxConcurrentChunkPopulationTasks = $cfg->getPropertyInt(YmlServerProperties::CHUNK_GENERATION_POPULATION_QUEUE_SIZE, 2);
 
 		$this->autoSaveBudgetNs = min(50, max(0, $cfg->getPropertyInt(YmlServerProperties::CHUNK_SAVING_AUTOSAVE_BUDGET_MS, 0))) * 1_000_000;
@@ -1129,6 +1137,40 @@ class World implements ChunkManager{
 		return $this->chunkListeners[World::chunkHash($chunkX, $chunkZ)] ?? [];
 	}
 
+	private function getGameRules() : GameRules{
+		return $this->gameRules ??= new GameRules();
+	}
+
+	public function getGameRule(GameRule $rule) : bool|int{
+		return $this->getGameRules()->get($rule);
+	}
+
+	/** Returns whether a boolean game rule is on. */
+	public function isGameRuleEnabled(GameRule $rule) : bool{
+		return $this->getGameRules()->isEnabled($rule);
+	}
+
+	/** Changes a game rule of this world only, and saves it with the world. */
+	public function setGameRule(GameRule $rule, bool|int $value) : void{
+		$this->getGameRules()->set($rule, $value);
+		foreach($this->players as $player){
+			$player->getNetworkSession()->syncGameRules($this);
+		}
+	}
+
+	/**
+	 * @internal
+	 * @return array<string, BoolGameRule>
+	 */
+	public function getNetworkGameRules() : array{
+		return $this->getGameRules()->toNetwork();
+	}
+
+	/** Returns whether players may hurt each other here, according to both server.properties and the game rules. */
+	public function isPvpAllowed() : bool{
+		return $this->isGameRuleEnabled(GameRule::PVP) && $this->server->getConfigGroup()->getConfigBool(ServerProperties::PVP);
+	}
+
 	public function isRaining() : bool{
 		return $this->weather?->isRaining() ?? false;
 	}
@@ -1229,10 +1271,10 @@ class World implements ChunkManager{
 	}
 
 	protected function actuallyDoTick(int $currentTick) : void{
-		if($this->weather?->tick() === true){
+		if($this->isGameRuleEnabled(GameRule::DO_WEATHER_CYCLE) && $this->weather?->tick() === true){
 			$this->sendWeather();
 		}
-		if(!$this->stopTime){
+		if(!$this->stopTime && $this->isGameRuleEnabled(GameRule::DO_DAYLIGHT_CYCLE)){
 			//this simulates an overflow, as would happen in any language which doesn't do stupid things to var types
 			if($this->time === PHP_INT_MAX){
 				$this->time = PHP_INT_MIN;
@@ -1407,19 +1449,19 @@ class World implements ChunkManager{
 			return;
 		}
 
-		$resetTime = true;
-		foreach($this->getPlayers() as $p){
-			if(!$p->isSleeping()){
-				$resetTime = false;
-				break;
-			}
-		}
+		$sleeping = count(array_filter($this->players, fn(Player $p) => $p->isSleeping()));
+		$required = max(1, (int) ceil(count($this->players) * $this->getGameRules()->getInt(GameRule::PLAYERS_SLEEPING_PERCENTAGE) / 100));
 
-		if($resetTime){
+		if($sleeping >= $required){
 			$time = $this->getTimeOfDay();
 
 			if($time >= World::TIME_NIGHT && $time < World::TIME_SUNRISE){
-				$this->setTime($this->getTime() + World::TIME_FULL - $time);
+				if($this->isGameRuleEnabled(GameRule::DO_DAYLIGHT_CYCLE)){
+					$this->setTime($this->getTime() + World::TIME_FULL - $time);
+				}
+				if($this->isRaining() && $this->isGameRuleEnabled(GameRule::DO_WEATHER_CYCLE)){
+					$this->setWeather(false);
+				}
 
 				foreach($this->getPlayers() as $p){
 					$p->stopSleep();
@@ -1764,13 +1806,14 @@ class World implements ChunkManager{
 				}
 			}
 		}
+		$tickedBlocks = $this->getGameRules()->getInt(GameRule::RANDOM_TICK_SPEED);
 		foreach($this->randomTickSubChunks[$chunkHash] as $Y){
 			$subChunk = $chunk->getSubChunk($Y);
 			if(!$subChunk->mayContainStates($randomTickBlocks, $this->randomTickBlocksId)){
 				continue;
 			}
 			$k = 0;
-			for($i = 0; $i < $this->tickedBlocksPerSubchunkPerTick; ++$i){
+			for($i = 0; $i < $tickedBlocks; ++$i){
 				if(($i % 5) === 0){
 					//60 bits will be used by 5 blocks (12 bits each)
 					$k = mt_rand(0, (1 << 60) - 1);
@@ -1828,7 +1871,11 @@ class World implements ChunkManager{
 		$timings->startTiming();
 
 		$this->provider->getWorldData()->setTime($this->time);
-		$this->weather?->save($this->provider->getWorldData());
+		$worldData = $this->provider->getWorldData();
+		$this->weather?->save($worldData);
+		if($worldData instanceof BaseNbtWorldData){
+			$this->getGameRules()->save($worldData->getCompoundTag());
+		}
 		if($waitForDisk){
 			$this->saveChunks();
 		}else{
@@ -2945,13 +2992,14 @@ class World implements ChunkManager{
 			$item = VanillaItems::AIR();
 		}
 
+		$dropLoot = $this->isGameRuleEnabled(GameRule::DO_TILE_DROPS);
 		$drops = [];
-		if($player === null || $player->hasFiniteResources()){
+		if($dropLoot && ($player === null || $player->hasFiniteResources())){
 			$drops = array_merge(...array_map(fn(Block $block) => $block->getDrops($item), $affectedBlocks));
 		}
 
 		$xpDrop = 0;
-		if($player !== null && $player->hasFiniteResources()){
+		if($dropLoot && $player !== null && $player->hasFiniteResources()){
 			$xpDrop = array_sum(array_map(fn(Block $block) => $block->getXpDropForTool($item), $affectedBlocks));
 		}
 

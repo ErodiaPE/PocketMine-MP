@@ -51,6 +51,7 @@ use pocketmine\network\mcpe\protocol\UpdateBlockSyncedPacket;
 use pocketmine\player\Player;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\GlobalBlockStateHandlers;
+use pocketmine\world\GameRule;
 use pocketmine\world\sound\BlockBreakSound;
 use function abs;
 use function array_filter;
@@ -152,7 +153,9 @@ class FallingBlock extends Entity{
 				$blockResult = $blockTarget ?? $this->block;
 				$block = $world->getBlock($pos);
 				if(!$block->canBeReplaced() || !$world->isInWorld($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ()) || ($this->onGround && abs($this->location->y - $this->location->getFloorY()) > 0.001)){
-					$world->dropItem($this->location, $this->block->asItem());
+					if($world->isGameRuleEnabled(GameRule::DO_ENTITY_DROPS)){
+						$world->dropItem($this->location, $this->block->asItem());
+					}
 					$world->addSound($pos->add(0.5, 0.5, 0.5), new BlockBreakSound($blockResult));
 				}else{
 					$ev = new EntityBlockChangeEvent($this, $block, $blockResult);

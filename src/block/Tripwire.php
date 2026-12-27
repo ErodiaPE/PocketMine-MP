@@ -29,6 +29,9 @@ use pocketmine\item\Item;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
+use pocketmine\math\Vector3;
+use pocketmine\player\Player;
+use pocketmine\world\BlockTransaction;
 use function count;
 
 class Tripwire extends Flowable implements FlowingWaterloggable{
@@ -78,6 +81,11 @@ class Tripwire extends Flowable implements FlowingWaterloggable{
 
 	public function asItem() : Item{
 		return VanillaItems::STRING();
+	}
+
+	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
+		$this->suspended = true;
+		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
 	}
 
 	public function onPostPlace() : void{

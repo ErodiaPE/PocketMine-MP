@@ -43,6 +43,10 @@ class HoneyBlock extends Transparent{
 		return SupportType::CENTER;
 	}
 
+	public function getFrictionFactor() : float{
+		return 0.8;
+	}
+
 	public function onEntityLand(Entity $entity) : ?float{
 		$entity->setFallDistance($entity->getFallDistance() * 0.2);
 		return null;

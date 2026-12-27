@@ -83,7 +83,7 @@ class FenceGate extends Transparent implements HorizontalFacing, WoodMaterial, W
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
 		if($player !== null){
-			$this->facing = $player->getHorizontalFacing();
+			$this->facing = Facing::opposite($player->getHorizontalFacing());
 		}
 
 		$this->inWall = $this->checkInWall();

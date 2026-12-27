@@ -28,6 +28,7 @@ namespace pocketmine\block;
 
 use pocketmine\block\utils\AnyFacing;
 use pocketmine\block\utils\AnyFacingTrait;
+use pocketmine\block\utils\FacingTowardsPlayerTrait;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\item\Item;
 use pocketmine\math\Axis;
@@ -38,6 +39,7 @@ use pocketmine\world\BlockTransaction;
 
 class Jigsaw extends Opaque implements AnyFacing, Waterloggable{
 	use AnyFacingTrait;
+	use FacingTowardsPlayerTrait;
 
 	private int $rotation = 0;
 
@@ -58,13 +60,13 @@ class Jigsaw extends Opaque implements AnyFacing, Waterloggable{
 	}
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
-		$this->setFacing($face);
-		if($player !== null && Facing::axis($face) === Axis::Y){
-			$this->rotation = match($player->getHorizontalFacing()){
+		if($player !== null){
+			$this->facing = $this->getFacingTowardsPlayer($blockReplace, $player);
+			$this->rotation = Facing::axis($this->facing) !== Axis::Y ? 0 : match($player->getHorizontalFacing()){
 				Facing::SOUTH => 0,
-				Facing::WEST => 1,
+				Facing::WEST => $this->facing === Facing::UP ? 1 : 3,
 				Facing::NORTH => 2,
-				Facing::EAST => 3,
+				Facing::EAST => $this->facing === Facing::UP ? 3 : 1,
 				default => throw new \LogicException("Expected a horizontal facing")
 			};
 		}

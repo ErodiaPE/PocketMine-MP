@@ -31,6 +31,7 @@ use pocketmine\block\utils\SupportType;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\entity\projectile\Projectile;
 use pocketmine\item\Item;
+use pocketmine\math\Axis;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 use pocketmine\math\RayTraceResult;
@@ -91,13 +92,11 @@ final class Bell extends Transparent implements HorizontalFacing, Waterloggable{
 		if(!$this->canBeSupportedAt($blockReplace, Facing::opposite($face))){
 			return false;
 		}
-		if($face === Facing::UP){
+		if(Facing::axis($face) === Axis::Y){
 			if($player !== null){
 				$this->setFacing(Facing::opposite($player->getHorizontalFacing()));
 			}
-			$this->setAttachmentType(BellAttachmentType::FLOOR);
-		}elseif($face === Facing::DOWN){
-			$this->setAttachmentType(BellAttachmentType::CEILING);
+			$this->setAttachmentType($face === Facing::UP ? BellAttachmentType::FLOOR : BellAttachmentType::CEILING);
 		}else{
 			$this->setFacing($face);
 			$this->setAttachmentType(

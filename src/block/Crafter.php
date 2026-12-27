@@ -26,7 +26,7 @@ namespace pocketmine\block;
 use pocketmine\block\tile\Crafter as TileCrafter;
 use pocketmine\block\utils\BlockItemOutput;
 use pocketmine\block\utils\CrafterOrientation;
-use pocketmine\block\utils\PlayerLookFacingTrait;
+use pocketmine\block\utils\FacingTowardsPlayerTrait;
 use pocketmine\block\utils\RedstonePower;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\item\Item;
@@ -36,7 +36,7 @@ use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 
 class Crafter extends Opaque{
-	use PlayerLookFacingTrait;
+	use FacingTowardsPlayerTrait;
 
 	private CrafterOrientation $orientation = CrafterOrientation::NORTH_UP;
 	private bool $crafting = false;
@@ -141,10 +141,10 @@ class Crafter extends Opaque{
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
 		if($player !== null){
-			$front = Facing::opposite($this->getLookFacing($player));
-			//the top is only used when the front is vertical
-			$top = $front === Facing::DOWN ? Facing::opposite($player->getHorizontalFacing()) : $player->getHorizontalFacing();
-			$this->orientation = CrafterOrientation::fromFacings($front, $top);
+			$this->orientation = CrafterOrientation::fromFacings(
+				$this->getFacingTowardsPlayer($blockReplace, $player),
+				Facing::opposite($player->getHorizontalFacing())
+			);
 		}
 		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
 	}

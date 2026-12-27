@@ -26,16 +26,16 @@ namespace pocketmine\block;
 use pocketmine\block\tile\Barrel as TileBarrel;
 use pocketmine\block\utils\AnyFacing;
 use pocketmine\block\utils\AnyFacingTrait;
+use pocketmine\block\utils\FacingTowardsPlayerTrait;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\item\Item;
-use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
-use function abs;
 
 class Barrel extends Opaque implements AnyFacing{
 	use AnyFacingTrait;
+	use FacingTowardsPlayerTrait;
 
 	protected bool $open = false;
 
@@ -56,19 +56,7 @@ class Barrel extends Opaque implements AnyFacing{
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
 		if($player !== null){
-			if(abs($player->getPosition()->x - $this->position->x) < 2 && abs($player->getPosition()->z - $this->position->z) < 2){
-				$y = $player->getEyePos()->y;
-
-				if($y - $this->position->y > 2){
-					$this->facing = Facing::UP;
-				}elseif($this->position->y - $y > 0){
-					$this->facing = Facing::DOWN;
-				}else{
-					$this->facing = Facing::opposite($player->getHorizontalFacing());
-				}
-			}else{
-				$this->facing = Facing::opposite($player->getHorizontalFacing());
-			}
+			$this->facing = $this->getFacingTowardsPlayer($blockReplace, $player);
 		}
 
 		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);

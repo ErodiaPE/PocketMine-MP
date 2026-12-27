@@ -70,6 +70,7 @@ use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\ClientCacheBlobStatusPacket;
 use pocketmine\network\mcpe\protocol\ClientCacheMissResponsePacket;
 use pocketmine\network\mcpe\protocol\DisconnectPacket;
+use pocketmine\network\mcpe\protocol\GameRulesChangedPacket;
 use pocketmine\network\mcpe\protocol\ModalFormRequestPacket;
 use pocketmine\network\mcpe\protocol\MovePlayerPacket;
 use pocketmine\network\mcpe\protocol\NetworkChunkPublisherUpdatePacket;
@@ -1693,6 +1694,7 @@ class NetworkSession{
 			$this->syncWorldDifficulty($world->getDifficulty());
 			$this->syncWorldSpawnPoint($world->getSpawnLocation());
 			$this->syncPlayerSpawnPoint($player->getSpawn());
+			$this->syncGameRules($world);
 			$world->sendWeather($player);
 		}
 	}
@@ -1747,6 +1749,10 @@ class NetworkSession{
 
 	public function syncWorldTime(int $worldTime) : void{
 		$this->sendDataPacket(SetTimePacket::create($worldTime));
+	}
+
+	public function syncGameRules(World $world) : void{
+		$this->sendDataPacket(GameRulesChangedPacket::create($world->getNetworkGameRules()));
 	}
 
 	public function syncWorldDifficulty(int $worldDifficulty) : void{

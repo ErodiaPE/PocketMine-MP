@@ -41,6 +41,10 @@ class IceCrystal extends Transparent implements AnyFacing, Waterloggable{
 		$w->facing($this->facing);
 	}
 
+	public function getLightLevel() : int{
+		return 4;
+	}
+
 	protected function recalculateCollisionBoxes() : array{
 		return [];
 	}
@@ -65,13 +69,5 @@ class IceCrystal extends Transparent implements AnyFacing, Waterloggable{
 		if(!$this->canBeSupportedAt($this, $this->facing)){
 			$this->position->getWorld()->useBreakOn($this->position);
 		}
-	}
-
-	public function getDropsForCompatibleTool(Item $item) : array{
-		return [];
-	}
-
-	public function isAffectedBySilkTouch() : bool{
-		return true;
 	}
 }

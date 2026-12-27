@@ -27,7 +27,7 @@ use pocketmine\block\tile\Dispenser as TileDispenser;
 use pocketmine\block\utils\AnyFacing;
 use pocketmine\block\utils\AnyFacingTrait;
 use pocketmine\block\utils\BlockItemOutput;
-use pocketmine\block\utils\PlayerLookFacingTrait;
+use pocketmine\block\utils\FacingTowardsPlayerTrait;
 use pocketmine\block\utils\RedstonePower;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\entity\Human;
@@ -70,7 +70,7 @@ use function min;
 
 class Dispenser extends Opaque implements AnyFacing{
 	use AnyFacingTrait;
-	use PlayerLookFacingTrait;
+	use FacingTowardsPlayerTrait;
 
 	protected bool $triggered = false;
 
@@ -430,7 +430,7 @@ class Dispenser extends Opaque implements AnyFacing{
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
 		if($player !== null){
-			$this->facing = Facing::opposite($this->getLookFacing($player));
+			$this->facing = $this->getFacingTowardsPlayer($blockReplace, $player);
 		}
 		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
 	}

@@ -30,7 +30,7 @@ class DriedKelp extends Opaque{
 	}
 
 	public function getFlammability() : int{
-		return 60;
+		return 5;
 	}
 
 	public function getFuelTime() : int{

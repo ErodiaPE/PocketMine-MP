@@ -36,6 +36,7 @@ use pocketmine\item\ItemTypeIds;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
+use pocketmine\world\BlockTransaction;
 use pocketmine\world\sound\BlockBreakSound;
 use function max;
 
@@ -77,6 +78,11 @@ class SuspiciousSand extends Opaque implements Fallable{
 	public function setHanging(bool $hanging) : self{
 		$this->hanging = $hanging;
 		return $this;
+	}
+
+	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
+		$this->hanging = true;
+		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
 	}
 
 	protected function getBrushedResult() : Block{

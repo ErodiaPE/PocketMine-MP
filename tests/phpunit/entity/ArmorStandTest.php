@@ -65,6 +65,7 @@ final class ArmorStandTest extends TestCase{
 		$this->world = self::createMock(World::class);
 		$this->world->method("getServer")->willReturn(self::createStub(Server::class));
 		$this->world->method("isLoaded")->willReturn(true);
+		$this->world->method("isGameRuleEnabled")->willReturn(true);
 		$this->world->method("isChunkLoaded")->willReturn(true);
 		$this->world->method("isInWorld")->willReturn(true);
 		$this->world->method("addEntity")->willReturnCallback(function(Entity $entity) : void{

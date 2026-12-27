@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\entity;
 
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use pocketmine\block\Block;
 use pocketmine\block\VanillaBlocks;
@@ -37,6 +38,8 @@ use pocketmine\event\HandlerListManager;
 use pocketmine\event\RegisteredListener;
 use pocketmine\inventory\ArmorInventory;
 use pocketmine\inventory\Hand;
+use pocketmine\inventory\PlayerCraftingInventory;
+use pocketmine\inventory\PlayerCursorInventory;
 use pocketmine\inventory\PlayerInventory;
 use pocketmine\inventory\PlayerOffHandInventory;
 use pocketmine\item\Armor;
@@ -49,6 +52,7 @@ use pocketmine\item\VanillaItems;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\BedrockExperiments;
+use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
 use pocketmine\player\GameMode;
@@ -57,6 +61,7 @@ use pocketmine\plugin\Plugin;
 use pocketmine\Server;
 use pocketmine\timings\Timings;
 use pocketmine\timings\TimingsHandler;
+use pocketmine\world\GameRule;
 use pocketmine\world\particle\SoulParticle;
 use pocketmine\world\sound\Sound;
 use pocketmine\world\World;
@@ -65,8 +70,10 @@ use pocketmine\world\WorldManager;
 final class CombatDamageTest extends TestCase{
 	private const DELTA = 1e-8;
 
-	private World $world;
+	private World&Stub $world;
 	private ?CombatDamagePlayer $damager = null;
+	/** @var array<string, bool> */
+	private array $gameRules = [];
 
 	protected function setUp() : void{
 		$server = self::createStub(Server::class);
@@ -78,7 +85,67 @@ final class CombatDamageTest extends TestCase{
 		$world->method("getServer")->willReturn($server);
 		$world->method("getBlockAt")->willReturn(VanillaBlocks::AIR());
 		$world->method("isLoaded")->willReturn(true);
+		$world->method("isGameRuleEnabled")->willReturnCallback(fn(GameRule $rule) => $this->gameRules[$rule->value] ?? $rule->getDefault());
 		$this->world = $world;
+	}
+
+	public function testGameRulesControlPlayerDamage() : void{
+		Timings::init();
+		foreach([
+			[GameRule::FALL_DAMAGE, EntityDamageEvent::CAUSE_FALL],
+			[GameRule::DROWNING_DAMAGE, EntityDamageEvent::CAUSE_DROWNING],
+			[GameRule::FREEZE_DAMAGE, EntityDamageEvent::CAUSE_FREEZING],
+			[GameRule::FIRE_DAMAGE, EntityDamageEvent::CAUSE_FIRE],
+			[GameRule::FIRE_DAMAGE, EntityDamageEvent::CAUSE_FIRE_TICK],
+			[GameRule::FIRE_DAMAGE, EntityDamageEvent::CAUSE_LAVA]
+		] as [$rule, $cause]){
+			foreach([true, false] as $enabled){
+				$this->gameRules = [$rule->value => $enabled];
+				$player = CombatDamagePlayer::create($this->world);
+				$health = $player->getHealth();
+				$event = new EntityDamageEvent($player, $cause, 1);
+				$player->attack($event);
+				self::assertSame(!$enabled, $event->isCancelled(), $rule->value);
+				self::assertSame($health - ($enabled ? 1 : 0), $player->getHealth(), $rule->value);
+			}
+		}
+	}
+
+	public function testNaturalRegenerationRule() : void{
+		foreach([true, false] as $enabled){
+			$this->gameRules = [GameRule::NATURAL_REGENERATION->value => $enabled];
+			$player = CombatDamagePlayer::create($this->world);
+			$player->setHealth(10);
+			$player->getHungerManager()->tick(80);
+			self::assertSame($enabled ? 12.0 : 10.0, $player->getHealth(), "One from peaceful difficulty, one from being fed");
+		}
+	}
+
+	public function testMobLootRule() : void{
+		$experience = [];
+		$this->world->method("dropExperience")->willReturnCallback(function(Vector3 $pos, int $amount) use (&$experience) : array{
+			$experience[] = $amount;
+			return [];
+		});
+		foreach([true, false] as $enabled){
+			$this->gameRules = [GameRule::DO_MOB_LOOT->value => $enabled];
+			CombatDamageTarget::create($this->world)->kill();
+		}
+		self::assertCount(2, $experience);
+		self::assertGreaterThan(0, $experience[0]);
+		self::assertSame(0, $experience[1]);
+	}
+
+	public function testKeepInventoryRule() : void{
+		foreach([true, false] as $enabled){
+			$this->gameRules = [GameRule::KEEP_INVENTORY->value => $enabled];
+			$player = CombatDamagePlayer::create($this->world);
+			$player->prepareForDeath();
+			$player->getXpManager()->setXpLevel(5);
+			$player->kill();
+			self::assertSame(!$enabled, $player->getInventory()->getItemInHand()->isNull());
+			self::assertSame($enabled ? 5 : 0, $player->getXpManager()->getXpLevel());
+		}
 	}
 
 	public function testAttackerEffectsApplyOnlyToMelee() : void{
@@ -671,6 +738,14 @@ final class CombatDamagePlayer extends Player{
 		$this->inventory->setItemInHand(VanillaItems::DIAMOND_SWORD());
 		$this->hungerManager = new HungerManager($this);
 		$this->setFalling(false);
+	}
+
+	public function prepareForDeath() : void{
+		$this->xpManager = new ExperienceManager($this);
+		$this->displayName = "Test";
+		$this->craftingGrid = new PlayerCraftingInventory($this);
+		$this->cursorInventory = new PlayerCursorInventory($this);
+		$this->networkSession = (new \ReflectionClass(NetworkSession::class))->newInstanceWithoutConstructor();
 	}
 
 	public function setFalling(bool $falling, float $y = 64) : void{

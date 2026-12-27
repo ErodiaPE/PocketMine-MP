@@ -25,7 +25,11 @@ namespace pocketmine\block;
 
 use pocketmine\block\utils\SpikeGrowthTrait;
 use pocketmine\data\runtime\RuntimeDataDescriber;
+use pocketmine\item\Item;
 use pocketmine\math\Facing;
+use pocketmine\math\Vector3;
+use pocketmine\player\Player;
+use pocketmine\world\BlockTransaction;
 use pocketmine\world\Dimension;
 
 class Icicle extends PointedDripstone{
@@ -49,6 +53,11 @@ class Icicle extends PointedDripstone{
 	public function setAttached(bool $attached) : self{
 		$this->attached = $attached;
 		return $this;
+	}
+
+	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
+		$this->attached = true;
+		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
 	}
 
 	protected function canGrowAt(Block $target) : bool{
