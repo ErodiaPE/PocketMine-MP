@@ -3543,11 +3543,12 @@ class World implements ChunkManager{
 			$this->logger->debug("Rejecting population promise for chunk $x $z");
 			$promise = $this->chunkPopulationRequestMap[$chunkHash];
 			unset($this->chunkPopulationRequestMap[$chunkHash]);
-			$promise->reject();
 			if(isset($this->activeChunkPopulationTasks[$chunkHash])){
 				$this->logger->debug("Marking population task for chunk $x $z as orphaned");
 				$this->activeChunkPopulationTasks[$chunkHash] = false;
 			}
+			// A rejection handler can immediately request the same coordinates again.
+			$promise->reject();
 		}
 
 		$this->timings->doChunkUnload->stopTiming();
@@ -3805,8 +3806,9 @@ class World implements ChunkManager{
 	private function checkChunkPopulationPreconditions(int $chunkX, int $chunkZ) : array{
 		$chunkHash = World::chunkHash($chunkX, $chunkZ);
 		$resolver = $this->chunkPopulationRequestMap[$chunkHash] ?? null;
-		if($resolver !== null && isset($this->activeChunkPopulationTasks[$chunkHash])){
-			//generation is already running
+		if(isset($this->activeChunkPopulationTasks[$chunkHash])){
+			// An orphan still owns its completion callback, even when an edit has
+			// invalidated its chunk lock. Queue any replacement until it retires.
 			return [$resolver, false];
 		}
 
@@ -3958,6 +3960,10 @@ class World implements ChunkManager{
 		if(!$this->activeChunkPopulationTasks[$index]){
 			$this->logger->debug("Discarding orphaned population result for chunk x=$x,z=$z");
 			unset($this->activeChunkPopulationTasks[$index]);
+			if(isset($this->chunkPopulationRequestMap[$index])){
+				$this->addChunkHashToPopulationRequestQueue($index);
+			}
+			$this->drainPopulationRequestQueue();
 		}elseif($chunk instanceof GenerationException){
 			$this->logger->error("Cannot generate chunk x=$x,z=$z: " . $chunk->getMessage());
 			$promise = $this->chunkPopulationRequestMap[$index] ?? null;
@@ -3996,9 +4002,10 @@ class World implements ChunkManager{
 			//We can't remove the promise from the array before setting the chunks in the world because that would lead
 			//to the same problem. Therefore, it's necessary that this code be split into two if/else, with this in the
 			//middle.
+			$stillActive = $this->activeChunkPopulationTasks[$index];
 			unset($this->activeChunkPopulationTasks[$index]);
 
-			if($dirtyChunks === 0){
+			if($dirtyChunks === 0 && $stillActive){
 				$promise = $this->chunkPopulationRequestMap[$index] ?? null;
 				if($promise !== null){
 					unset($this->chunkPopulationRequestMap[$index]);
@@ -4007,10 +4014,8 @@ class World implements ChunkManager{
 					//Handlers of ChunkPopulateEvent, ChunkLoadEvent, or just ChunkListeners can cause this
 					$this->logger->debug("Unable to resolve population promise for chunk x=$x,z=$z - populated chunk was forcibly unloaded while setting modified chunks");
 				}
-			}else{
-				//request failed, stick it back on the queue
-				//we didn't resolve the promise or touch it in any way, so any fake chunk loaders are still valid and
-				//don't need to be added a second time.
+			}elseif(isset($this->chunkPopulationRequestMap[$index])){
+				// A terrain edit or forced unload during a listener requires a fresh attempt.
 				$this->addChunkHashToPopulationRequestQueue($index);
 			}
 

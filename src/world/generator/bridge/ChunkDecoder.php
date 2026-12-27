@@ -28,10 +28,9 @@ use pmmp\encoding\ByteBufferReader;
 use pmmp\encoding\DataDecodeException;
 use pmmp\encoding\LE;
 use pocketmine\block\Block;
-use pocketmine\data\bedrock\BedrockDataFiles;
 use pocketmine\data\bedrock\block\BlockStateDeserializeException;
 use pocketmine\network\mcpe\convert\BlockStateDictionary;
-use pocketmine\utils\Filesystem;
+use pocketmine\network\mcpe\convert\BlockStateDictionaryEntry;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\GlobalBlockStateHandlers;
 use pocketmine\world\format\PalettedBlockArray;
@@ -40,18 +39,29 @@ use function in_array;
 
 /** @internal */
 final class ChunkDecoder{
-	private static ?BlockStateDictionary $dictionary = null;
+	/** @var array<int, BlockStateDictionaryEntry>|null */
+	private static ?array $entriesByHash = null;
 	/** @var array<int, int> Bedrock network hash => PocketMine state ID */
 	private static array $stateIds = [];
 	private static int $revision = -1;
 
+	/** @return array<int, BlockStateDictionaryEntry> */
+	private static function indexStates() : array{
+		$index = [];
+		foreach(BlockStateDictionary::getCanonicalEntries() as $entry){
+			$id = $entry->getNetworkIdHash();
+			if(isset($index[$id])){
+				throw new GenerationException("Duplicate Bedrock block hash $id");
+			}
+			$index[$id] = $entry;
+		}
+		return $index;
+	}
+
 	private static function resolve(int $hash) : int{
-		$dictionary = self::$dictionary ??= BlockStateDictionary::loadFromString(
-			Filesystem::fileGetContents(BedrockDataFiles::CANONICAL_BLOCK_STATES_NBT),
-			Filesystem::fileGetContents(BedrockDataFiles::BLOCK_STATE_META_MAP_JSON),
-			true
-		);
-		$state = $dictionary->generateDataFromStateId($hash) ?? throw new GenerationException("Unknown Bedrock block hash $hash, check the generator version");
+		self::$entriesByHash ??= self::indexStates();
+		$entry = self::$entriesByHash[$hash] ?? throw new GenerationException("Unknown Bedrock block hash $hash, check the generator version");
+		$state = $entry->generateStateData();
 		$deserializer = GlobalBlockStateHandlers::getDeserializer();
 		try{
 			return $deserializer->deserialize($state);

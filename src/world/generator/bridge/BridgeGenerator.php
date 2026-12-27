@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\world\generator\bridge;
 
 use pocketmine\world\ChunkManager;
+use pocketmine\world\format\Chunk;
 use pocketmine\world\generator\Generator;
 use pocketmine\world\generator\InvalidGeneratorOptionsException;
 use function erodia_worldgen_chunk;
@@ -76,6 +77,11 @@ abstract class BridgeGenerator extends Generator{
 	}
 
 	final public function generateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{
+		$world->setChunk($chunkX, $chunkZ, $this->generateTerrain($chunkX, $chunkZ));
+	}
+
+	/** @internal */
+	final public function generateTerrain(int $chunkX, int $chunkZ) : Chunk{
 		if(!function_exists("erodia_worldgen_chunk")){
 			throw new GenerationException("Enable the worldgen PHP extension to generate " . static::DIMENSION . " terrain");
 		}
@@ -84,7 +90,7 @@ abstract class BridgeGenerator extends Generator{
 		}catch(\Exception|\ValueError $e){
 			throw new GenerationException($e->getMessage(), 0, $e);
 		}
-		$world->setChunk($chunkX, $chunkZ, ChunkDecoder::decode($data));
+		return ChunkDecoder::decode($data);
 	}
 
 	final public function populateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{

@@ -91,10 +91,8 @@ class TypeConverter{
 		//TODO: inject stuff via constructor
 		$this->blockItemIdMap = BlockItemIdMap::getInstance();
 
-		$canonicalBlockStatesRaw = Filesystem::fileGetContents(BedrockDataFiles::CANONICAL_BLOCK_STATES_NBT);
-		$metaMappingRaw = Filesystem::fileGetContents(BedrockDataFiles::BLOCK_STATE_META_MAP_JSON);
 		$this->blockTranslator = new BlockTranslator(
-			BlockStateDictionary::loadFromString($canonicalBlockStatesRaw, $metaMappingRaw, $blockNetworkIdsAreHashes),
+			new BlockStateDictionary(BlockStateDictionary::getCanonicalEntries(), $blockNetworkIdsAreHashes),
 			GlobalBlockStateHandlers::getSerializer()
 		);
 

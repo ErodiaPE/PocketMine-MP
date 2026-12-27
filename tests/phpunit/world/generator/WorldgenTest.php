@@ -26,10 +26,12 @@ namespace pocketmine\world\generator;
 use PHPUnit\Framework\TestCase;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\data\bedrock\BiomeIds;
+use pocketmine\world\ChunkLoader;
 use pocketmine\world\ChunkManager;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\generator\bridge\ChunkDecoder;
 use pocketmine\world\generator\bridge\GenerationException;
+use pocketmine\world\generator\bridge\VanillaEnd;
 use pocketmine\world\generator\executor\ThreadLocalGeneratorContext;
 use pocketmine\world\World;
 use function array_fill;
@@ -286,6 +288,42 @@ class WorldgenTest extends TestCase{
 	public function testDecodeInvalidPayload(string $payload) : void{
 		$this->expectException(GenerationException::class);
 		ChunkDecoder::decode($payload);
+	}
+
+	public function testOrphanedPopulationQueuesOneReplacement() : void{
+		$reflection = new \ReflectionClass(World::class);
+		$world = $reflection->newInstanceWithoutConstructor();
+		$hash = World::chunkHash(-3, 5);
+		$reflection->getProperty("activeChunkPopulationTasks")->setValue($world, [$hash => false]);
+		$queue = new \SplQueue();
+		$reflection->getProperty("chunkPopulationRequestQueue")->setValue($world, $queue);
+		$loader = new class implements ChunkLoader{};
+		$first = $world->orderChunkPopulation(-3, 5, $loader);
+		self::assertFalse($first->isResolved());
+		self::assertSame($first, $world->requestChunkPopulation(-3, 5, $loader));
+		self::assertCount(1, $queue);
+	}
+
+	public function testIndependentPopulationTask() : void{
+		if(!extension_loaded("worldgen")){
+			self::markTestSkipped("Requires worldgen");
+		}
+		$id = PHP_INT_MAX;
+		$results = [];
+		$task = new PopulationTask($id, 0, 0, null, [], static function(Chunk $chunk, array $adjacent) use (&$results) : void{
+			self::assertSame([], $adjacent);
+			self::assertTrue($chunk->isPopulated());
+			$results[] = $chunk;
+		});
+		ThreadLocalGeneratorContext::register(new ThreadLocalGeneratorContext(new VanillaEnd(self::SEED, ""), World::Y_MIN, World::Y_MAX), $id);
+		try{
+			$task->onRun();
+			$task->onCompletion();
+		}finally{
+			ThreadLocalGeneratorContext::unregister($id);
+		}
+		self::assertCount(1, $results);
+		self::assertNotNull($results[0]->getHighestBlockAt(8, 8));
 	}
 
 	public function testPopulationTaskPropagatesGenerationFailure() : void{

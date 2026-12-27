@@ -49,7 +49,7 @@ class PopulationTask extends AsyncTask{
 	private ?string $chunk;
 	private ?string $failure = null;
 
-	private string $adjacentChunks;
+	private ?string $adjacentChunks = null;
 
 	/**
 	 * @param Chunk[]|null[] $adjacentChunks
@@ -68,10 +68,12 @@ class PopulationTask extends AsyncTask{
 	){
 		$this->chunk = $chunk !== null ? FastChunkSerializer::serializeTerrain($chunk) : null;
 
-		$this->adjacentChunks = igbinary_serialize(array_map(
-			fn(?Chunk $c) => $c !== null ? FastChunkSerializer::serializeTerrain($c) : null,
-			$adjacentChunks
-		)) ?? throw new AssumptionFailedError("igbinary_serialize() returned null");
+		if($adjacentChunks !== []){
+			$this->adjacentChunks = igbinary_serialize(array_map(
+				fn(?Chunk $c) => $c !== null ? FastChunkSerializer::serializeTerrain($c) : null,
+				$adjacentChunks
+			)) ?? throw new AssumptionFailedError("igbinary_serialize() returned null");
+		}
 
 		$this->storeLocal(self::TLS_KEY_ON_COMPLETION, $onCompletion);
 		$this->storeLocal(self::TLS_KEY_ON_FAILURE, $onFailure);
@@ -89,7 +91,7 @@ class PopulationTask extends AsyncTask{
 		 * @var string[] $serialChunks
 		 * @phpstan-var array<int, string|null> $serialChunks
 		 */
-		$serialChunks = igbinary_unserialize($this->adjacentChunks);
+		$serialChunks = $this->adjacentChunks !== null ? igbinary_unserialize($this->adjacentChunks) : [];
 		$chunks = array_map(
 			function(?string $serialized) : ?Chunk{
 				if($serialized === null){
@@ -118,6 +120,9 @@ class PopulationTask extends AsyncTask{
 		}
 
 		$this->chunk = FastChunkSerializer::serializeTerrain($chunk);
+		if($chunks === []){
+			return;
+		}
 
 		$serialChunks = [];
 		foreach($chunks as $relativeChunkHash => $c){
@@ -152,7 +157,7 @@ class PopulationTask extends AsyncTask{
 		 * @var string[]|null[] $serialAdjacentChunks
 		 * @phpstan-var array<int, string|null> $serialAdjacentChunks
 		 */
-		$serialAdjacentChunks = igbinary_unserialize($this->adjacentChunks);
+		$serialAdjacentChunks = $this->adjacentChunks !== null ? igbinary_unserialize($this->adjacentChunks) : [];
 		$adjacentChunks = [];
 		foreach($serialAdjacentChunks as $relativeChunkHash => $c){
 			if($c !== null){
