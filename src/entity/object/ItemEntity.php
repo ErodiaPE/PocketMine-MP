@@ -23,6 +23,8 @@ declare(strict_types=1);
 
 namespace pocketmine\entity\object;
 
+use pocketmine\block\BubbleColumn;
+use pocketmine\block\Lava;
 use pocketmine\entity\animation\ItemEntityStackSizeChangeAnimation;
 use pocketmine\entity\Entity;
 use pocketmine\entity\EntitySizeInfo;
@@ -42,9 +44,12 @@ use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\network\mcpe\protocol\types\inventory\ItemStackWrapper;
 use pocketmine\player\Player;
 use pocketmine\timings\Timings;
+use function abs;
 use function asort;
 use function count;
+use function floatval;
 use function max;
+use function min;
 use function shuffle;
 use const SORT_NUMERIC;
 
@@ -70,6 +75,7 @@ class ItemEntity extends Entity{
 	protected int $pickupDelay = 0;
 	private int $lastMovementTick = -1;
 	private bool $pickupInProgress = false;
+	private bool $floatingResting = false;
 	protected int $despawnDelay = self::DEFAULT_DESPAWN_DELAY;
 	protected Item $item;
 
@@ -238,9 +244,81 @@ class ItemEntity extends Entity{
 		return true;
 	}
 
+	public function hasMovementUpdate() : bool{
+		return $this->forceMovementUpdate ||
+			floatval($this->motion->x) !== 0.0 ||
+			floatval($this->motion->y) !== 0.0 ||
+			floatval($this->motion->z) !== 0.0 ||
+			(!$this->onGround && !$this->floatingResting);
+	}
+
 	protected function tryChangeMovement() : void{
+		$this->floatingResting = false;
 		$this->checkObstruction($this->location->x, $this->location->y, $this->location->z);
+		if($this->applyLiquidBuoyancy()){
+			return;
+		}
 		parent::tryChangeMovement();
+	}
+
+	/**
+	 * Floats items to the surface of water (and fire-proof items in lava), matching Bedrock buoyancy.
+	 */
+	private function applyLiquidBuoyancy() : bool{
+		if(!$this->gravityEnabled){
+			return false;
+		}
+		$world = $this->getWorld();
+		$x = $this->location->getFloorX();
+		$y = $this->location->getFloorY();
+		$z = $this->location->getFloorZ();
+		$block = $world->getBlockAt($x, $y, $z);
+
+		$liquid = $block->getWater();
+		$inLava = false;
+		if($liquid === null){
+			if($this->isFireProof() && $block instanceof Lava){
+				$liquid = $block;
+				$inLava = true;
+			}else{
+				return false;
+			}
+		}
+
+		$above = $world->getBlockAt($x, $y + 1, $z);
+		$continuous = $inLava
+			? $above instanceof Lava
+			: ($above->getWater() !== null || $above instanceof BubbleColumn);
+		$buoyancyLine = $this->location->y + 1 / 9;
+		$depth = $continuous ? 1.0 : ($y + 1.0 - $liquid->getFluidHeightPercent()) - $buoyancyLine;
+		if($depth <= 0.0){
+			return false;
+		}
+
+		$this->resetFallDistance();
+		$hDrag = $inLava ? 0.95 : 0.99;
+		$mX = $this->motion->x * $hDrag;
+		$mZ = $this->motion->z * $hDrag;
+		$mY = $this->motion->y;
+
+		if($mY < 0.0){
+			$mY = $mY * 0.8 + ($inLava ? 0.01 : 0.015);
+		}elseif($mY < 0.06){
+			$mY = min(0.06, $mY + ($inLava ? 0.005 : 0.008));
+		}
+		if(!$continuous && $depth < 0.08){
+			$mY = min($mY, $depth * 0.5);
+		}
+
+		$atSurface = (!$continuous && $depth < 0.005 && abs($mY) < 0.005) || ($this->isCollidedVertically && !$this->onGround);
+		if($atSurface && abs($mX) < 0.001 && abs($mZ) < 0.001 && $liquid->getFlowVector()->lengthSquared() === 0.0){
+			$this->floatingResting = true;
+			$this->motion = Vector3::zero();
+			return true;
+		}
+
+		$this->motion = new Vector3($mX, $mY, $mZ);
+		return true;
 	}
 
 	protected function applyDragBeforeGravity() : bool{
