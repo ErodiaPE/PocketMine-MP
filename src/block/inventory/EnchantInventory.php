@@ -53,16 +53,13 @@ class EnchantInventory extends SimpleInventory implements BlockInventory, Tempor
 	protected function onSlotChange(int $index, Item $before) : void{
 		if($index === self::SLOT_INPUT){
 			foreach($this->viewers as $viewer){
-				$this->options = [];
 				$item = $this->getInput();
 				$options = Helper::generateOptions($this->holder, $item, $viewer->getEnchantmentSeed());
 
 				$event = new PlayerEnchantingOptionsRequestEvent($viewer, $this, $options);
 				$event->call();
-				if(!$event->isCancelled() && count($event->getOptions()) > 0){
-					$this->options = array_values($event->getOptions());
-					$viewer->getNetworkSession()->getInvManager()?->syncEnchantingTableOptions($this->options);
-				}
+				$this->options = $event->isCancelled() ? [] : array_values($event->getOptions());
+				$viewer->getNetworkSession()->getInvManager()?->syncEnchantingTableOptions($this->options);
 			}
 		}
 
@@ -83,6 +80,7 @@ class EnchantInventory extends SimpleInventory implements BlockInventory, Tempor
 	}
 
 	public function getOption(int $optionId) : ?EnchantingOption{
-		return $this->options[$optionId] ?? null;
+		$option = $this->options[$optionId] ?? null;
+		return $option !== null && count($option->getEnchantments()) > 0 ? $option : null;
 	}
 }

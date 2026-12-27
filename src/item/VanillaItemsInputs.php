@@ -309,7 +309,7 @@ final class VanillaItemsInputs extends RegistrySource{
 		self::register("record_strad", fn(IID $id) => new Record($id, RecordType::DISK_STRAD, "Record Strad"));
 		self::register("record_wait", fn(IID $id) => new Record($id, RecordType::DISK_WAIT, "Record Wait"));
 		self::register("record_ward", fn(IID $id) => new Record($id, RecordType::DISK_WARD, "Record Ward"));
-		self::register("recovery_compass", fn(IID $id) => new Item($id, "Recovery Compass"));
+		self::register("recovery_compass", fn(IID $id) => new Item($id, "Recovery Compass", [EnchantmentTags::COMPASS]));
 		self::register("redstone_dust", fn(IID $id) => new Redstone($id, "Redstone"));
 		self::register("resin_brick", fn(IID $id) => new Item($id, "Resin Brick"));
 		self::register("rotten_flesh", fn(IID $id) => new RottenFlesh($id, "Rotten Flesh"));
@@ -331,7 +331,7 @@ final class VanillaItemsInputs extends RegistrySource{
 		self::register("sweet_berries", fn(IID $id) => new SweetBerries($id, "Sweet Berries"));
 		self::register("torchflower_seeds", fn(IID $id) => new TorchflowerSeeds($id, "Torchflower Seeds"));
 		self::register("totem", fn(IID $id) => new Totem($id, "Totem of Undying"));
-		self::register("trident", fn(IID $id) => new Trident($id, "Trident"));
+		self::register("trident", fn(IID $id) => new Trident($id, "Trident", [EnchantmentTags::TRIDENT]));
 		self::registerDelayed("warped_sign", fn(string $name) : ItemBlockWallOrFloor => new ItemBlockWallOrFloor(self::makeIID($name), Blocks::WARPED_SIGN(), Blocks::WARPED_WALL_SIGN()));
 		self::registerDelayed("warped_hanging_sign", fn(string $name) : HangingSign => new HangingSign(self::makeIID($name), "Warped Hanging Sign", Blocks::WARPED_CEILING_CENTER_HANGING_SIGN(), Blocks::WARPED_CEILING_EDGES_HANGING_SIGN(), Blocks::WARPED_WALL_HANGING_SIGN()));
 		self::registerDelayed("water_bucket", fn(string $name) : LiquidBucket => new LiquidBucket(self::makeIID($name), "Water Bucket", Blocks::WATER()));
@@ -375,7 +375,7 @@ final class VanillaItemsInputs extends RegistrySource{
 		self::register("carrot_on_a_stick", fn(IID $id) => new SteeringItem($id, "Carrot on a Stick", EntityIds::PIG, 25, [EnchantmentTags::CARROT_ON_STICK]));
 		self::register("crossbow", fn(IID $id) => new Crossbow($id, "Crossbow", [EnchantmentTags::CROSSBOW]));
 		self::register("elytra", fn(IID $id) => new Elytra($id, "Elytra", [EnchantmentTags::ELYTRA]));
-		self::register("mace", fn(IID $id) => new Mace($id, "Mace"));
+		self::register("mace", fn(IID $id) => new Mace($id, "Mace", [EnchantmentTags::MACE]));
 		self::register("shield", fn(IID $id) => new Shield($id, "Shield", [EnchantmentTags::SHIELD]));
 		self::register("warped_fungus_on_a_stick", fn(IID $id) => new SteeringItem($id, "Warped Fungus on a Stick", EntityIds::STRIDER, 100, [EnchantmentTags::CARROT_ON_STICK]));
 		self::register("wolf_armor", fn(IID $id) => new WolfArmor($id, "Wolf Armor"));
@@ -393,9 +393,10 @@ final class VanillaItemsInputs extends RegistrySource{
 	}
 
 	private function registerPlainItems() : void{
+		self::register("lodestone_compass", fn(IID $id) => new Item($id, "Lodestone Compass", [EnchantmentTags::COMPASS]));
 		foreach([
 			"armadillo_scute", "armor_stand", "board", "breeze_rod", "camera", "ender_eye", "filled_map", "ice_ball",
-			"lead", "lodestone_compass", "ominous_trial_key", "photo_item", "portfolio", "rapid_fertilizer",
+			"lead", "ominous_trial_key", "photo_item", "portfolio", "rapid_fertilizer",
 			"trial_key", "wind_charge"
 		] as $name){
 			self::register($name, fn(IID $id) => new Item($id, self::displayName($name)));
@@ -508,7 +509,7 @@ final class VanillaItemsInputs extends RegistrySource{
 			self::register($idPrefix . "_axe", fn(IID $id) => new Axe($id, $namePrefix . " Axe", $tier, [EnchantmentTags::AXE]));
 			self::register($idPrefix . "_hoe", fn(IID $id) => new Hoe($id, $namePrefix . " Hoe", $tier, [EnchantmentTags::HOE]));
 			self::register($idPrefix . "_pickaxe", fn(IID $id) => new Pickaxe($id, $namePrefix . " Pickaxe", $tier, [EnchantmentTags::PICKAXE]));
-			self::register($idPrefix . "_spear", fn(IID $id) => new Spear($id, $namePrefix . " Spear", $tier));
+			self::register($idPrefix . "_spear", fn(IID $id) => new Spear($id, $namePrefix . " Spear", $tier, [EnchantmentTags::SPEAR]));
 			self::register($idPrefix . "_shovel", fn(IID $id) => new Shovel($id, $namePrefix . " Shovel", $tier, [EnchantmentTags::SHOVEL]));
 			self::register($idPrefix . "_sword", fn(IID $id) => new Sword($id, $namePrefix . " Sword", $tier, [EnchantmentTags::SWORD]));
 		}
