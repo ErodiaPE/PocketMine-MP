@@ -144,8 +144,9 @@ class InGamePacketHandler extends PacketHandler{
 
 	protected float $lastRightClickTime = 0.0;
 	protected ?UseItemTransactionData $lastRightClickData = null;
+	private bool $lastRightClickSucceeded = false;
 	private int $lastOffHandSwapTick = -2;
-	private bool $lastSwapFromInput = false;
+	private ?int $lastSwapInputTick = null;
 
 	protected ?Vector3 $lastPlayerAuthInputPosition = null;
 	protected ?float $lastPlayerAuthInputYaw = null;
@@ -251,7 +252,7 @@ class InGamePacketHandler extends PacketHandler{
 			}
 		}
 		if($inputFlags->get(PlayerAuthInputFlags::SWAP_OFFHAND)){
-			$this->handleOffHandSwap(true);
+			$this->handleOffHandSwap($packet->getTick());
 		}
 
 		if(!$this->forceMoveSync && $hasMoved){
@@ -459,14 +460,24 @@ class InGamePacketHandler extends PacketHandler{
 		return $this->executeInventoryTransaction($transaction, $itemStackRequestId);
 	}
 
-	private function handleOffHandSwap(bool $fromInput) : void{
-		//The input flag and PlayerAction can describe one press, even across a server tick boundary.
+	private function handleOffHandSwap(?int $inputTick) : void{
 		$tick = $this->player->getServer()->getTick();
-		if($tick === $this->lastOffHandSwapTick || ($tick === $this->lastOffHandSwapTick + 1 && $this->lastSwapFromInput !== $fromInput)){
+		//Only PlayerAuthInput identifies the client tick. Separate presses can arrive together.
+		if($inputTick !== null && $inputTick === $this->lastSwapInputTick){
 			return;
 		}
+		if($tick <= $this->lastOffHandSwapTick + 1){
+			//The same press may also arrive as a PlayerAction, in either order.
+			if($inputTick === null && ($this->lastSwapInputTick !== null || $tick === $this->lastOffHandSwapTick)){
+				return;
+			}
+			if($inputTick !== null && $this->lastSwapInputTick === null){
+				$this->lastSwapInputTick = $inputTick;
+				return;
+			}
+		}
 		$this->lastOffHandSwapTick = $tick;
-		$this->lastSwapFromInput = $fromInput;
+		$this->lastSwapInputTick = $inputTick;
 
 		if(!$this->player->swapOffHand()){
 			$inventory = $this->player->getInventory();
@@ -477,11 +488,18 @@ class InGamePacketHandler extends PacketHandler{
 
 	private function handleItemInteraction(UseItemTransactionData|UseItemOnEntityTransactionData|ReleaseItemTransactionData $data) : bool{
 		$hand = $data->getHand() === HandSlot::OFFHAND ? Hand::OFFHAND : Hand::MAINHAND;
-		if($data instanceof ReleaseItemTransactionData && (!$this->player->isUsingItem() || $this->player->getUsingItemHand() !== $hand)){
+		if($data instanceof ReleaseItemTransactionData && (
+			!$this->player->isUsingItem() || $this->player->getUsingItemHand() !== $hand ||
+			($hand === Hand::MAINHAND && $data->getHotbarSlot() !== $this->player->getInventory()->getHeldItemIndex())
+		)){
+			//A late release must not select the old slot or stop the new action.
 			if($data->getActionType() === ReleaseItemTransactionData::ACTION_CONSUME){
 				$this->syncPredictedHunger();
-				$inventory = $hand->getInventory($this->player);
-				$this->inventoryManager->onSlotChange($inventory, $hand === Hand::OFFHAND ? 0 : $this->player->getInventory()->getHeldItemIndex());
+				if($hand === Hand::OFFHAND){
+					$this->inventoryManager->onSlotChange($this->player->getOffHandInventory(), 0);
+				}elseif($this->player->getInventory()->isHotbarSlot($data->getHotbarSlot())){
+					$this->inventoryManager->onSlotChange($this->player->getInventory(), $data->getHotbarSlot());
+				}
 			}
 			return true;
 		}
@@ -520,14 +538,20 @@ class InGamePacketHandler extends PacketHandler{
 			case UseItemTransactionData::ACTION_CLICK_BLOCK:
 				//TODO: start hack for client spam bug
 				$clickPos = $data->getClickPosition();
-				$spamBug = ($this->lastRightClickData !== null &&
+				$sameClick = ($this->lastRightClickData !== null &&
 					microtime(true) - $this->lastRightClickTime < 0.1 && //100ms
-					$this->lastRightClickData->getHand() === $data->getHand() &&
 					$this->lastRightClickData->getFace() === $data->getFace() &&
 					$this->lastRightClickData->getPlayerPosition()->distanceSquared($data->getPlayerPosition()) < 0.00001 &&
 					$this->lastRightClickData->getBlockPosition()->equals($data->getBlockPosition()) &&
 					$this->lastRightClickData->getClickPosition()->distanceSquared($clickPos) < 0.00001 //signature spam bug has 0 distance, but allow some error
 				);
+				$spamBug = $sameClick && $this->lastRightClickData->getHand() === $data->getHand();
+				//Bedrock can try the off-hand when it predicts that the main hand will do nothing.
+				//A server-side interaction may have already succeeded despite that prediction.
+				$alreadyHandled = $sameClick && $this->lastRightClickSucceeded &&
+					$this->lastRightClickData->getHand() === HandSlot::MAINHAND &&
+					$this->lastRightClickData->getClientInteractPrediction() === PredictedResult::FAILURE &&
+					$data->getHand() === HandSlot::OFFHAND;
 				//get rid of continued spam if the player clicks and holds right-click
 				$this->lastRightClickData = $data;
 				$this->lastRightClickTime = microtime(true);
@@ -540,7 +564,12 @@ class InGamePacketHandler extends PacketHandler{
 
 				$blockPos = $data->getBlockPosition();
 				$vBlockPos = new Vector3($blockPos->getX(), $blockPos->getY(), $blockPos->getZ());
-				$this->player->interactBlock($vBlockPos, $data->getFace(), $clickPos);
+				if($alreadyHandled){
+					$this->inventoryManager->onSlotChange($this->player->getOffHandInventory(), 0);
+					$this->syncBlocksNearby($vBlockPos, $data->getFace());
+					return true;
+				}
+				$this->lastRightClickSucceeded = $this->player->interactBlock($vBlockPos, $data->getFace(), $clickPos);
 				if($data->getClientInteractPrediction() === PredictedResult::SUCCESS){
 					//If the item has an associated blockstate ID, this means it will only place one block.
 					//We can avoid syncing the adjacent blocks of the place position in this case, since that's only
@@ -796,7 +825,7 @@ class InGamePacketHandler extends PacketHandler{
 				//TODO: this has no obvious use and seems only used for analytics in vanilla - ignore it
 				break;
 			case PlayerAction::SWAP_OFFHAND:
-				$this->handleOffHandSwap(false);
+				$this->handleOffHandSwap(null);
 				return true;
 			default:
 				$this->session->getLogger()->debug("Unhandled/unknown player action type " . $action);

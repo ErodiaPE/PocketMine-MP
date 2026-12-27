@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\item;
 
+use pocketmine\event\entity\EntityDamageByBlockEvent;
 use pocketmine\event\entity\EntityDamageByChildEntityEvent;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
@@ -53,23 +54,30 @@ class Shield extends Durable implements Releasable{
 		return ItemUseResult::SUCCESS;
 	}
 
-	public function canBlock(Player $player, EntityDamageByEntityEvent $source) : bool{
-		$attacker = $source instanceof EntityDamageByChildEntityEvent ? $source->getChild() : $source->getDamager();
-		if($attacker === null){
-			return false;
-		}
+	public function canBlock(Player $player, EntityDamageByEntityEvent|EntityDamageByBlockEvent $source) : bool{
 		$direction = $player->getDirectionPlane();
-		switch($source->getCause()){
-			case EntityDamageEvent::CAUSE_PROJECTILE:
+		if($source instanceof EntityDamageByBlockEvent){
+			if($source->getCause() !== EntityDamageEvent::CAUSE_BLOCK_EXPLOSION){
+				return false;
+			}
+			$origin = $source->getDamager()->getPosition()->add(0.5, 0.5, 0.5);
+		}else{
+			$attacker = $source instanceof EntityDamageByChildEntityEvent ? $source->getChild() : $source->getDamager();
+			if($attacker === null){
+				return false;
+			}
+			$cause = $source->getCause();
+			if($cause === EntityDamageEvent::CAUSE_PROJECTILE){
 				//Use the incoming trajectory, even if the shooter has since moved behind the player.
 				$motion = $attacker->getMotion();
 				return $direction->x * $motion->x + $direction->y * $motion->z < 0;
-			case EntityDamageEvent::CAUSE_ENTITY_ATTACK:
-			case EntityDamageEvent::CAUSE_ENTITY_EXPLOSION:
-			case EntityDamageEvent::CAUSE_BLOCK_EXPLOSION:
-				$offset = $attacker->getPosition()->subtractVector($player->getPosition());
-				return $direction->x * $offset->x + $direction->y * $offset->z > 0;
+			}
+			if($cause !== EntityDamageEvent::CAUSE_ENTITY_ATTACK && $cause !== EntityDamageEvent::CAUSE_ENTITY_EXPLOSION && $cause !== EntityDamageEvent::CAUSE_BLOCK_EXPLOSION){
+				return false;
+			}
+			$origin = $attacker->getPosition();
 		}
-		return false;
+		$offset = $origin->subtractVector($player->getPosition());
+		return $direction->x * $offset->x + $direction->y * $offset->z > 0;
 	}
 }

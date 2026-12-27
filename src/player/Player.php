@@ -47,6 +47,7 @@ use pocketmine\entity\NeverSavedWithChunkEntity;
 use pocketmine\entity\object\ItemEntity;
 use pocketmine\entity\projectile\Arrow;
 use pocketmine\entity\Skin;
+use pocketmine\event\entity\EntityDamageByBlockEvent;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\entity\EntityExtinguishEvent;
@@ -2842,7 +2843,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		//Calculate armour, resistance and absorption normally so plugins can remove the shield modifier.
 		$incomingDamage = $source->getFinalDamage();
 		parent::applyDamageModifiers($source);
-		if(!$source instanceof EntityDamageByEntityEvent || $source->isCancelled() || $incomingDamage <= 0){
+		if((!$source instanceof EntityDamageByEntityEvent && !$source instanceof EntityDamageByBlockEvent) || $source->isCancelled() || $incomingDamage <= 0){
 			return;
 		}
 		$hand = $this->getRaisedShieldHand();
@@ -2855,7 +2856,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		}
 	}
 
-	private function onShieldBlock(EntityDamageByEntityEvent $source) : void{
+	private function onShieldBlock(EntityDamageEvent $source) : void{
 		$this->broadcastSound(new ShieldBlockSound());
 		$hand = $this->getRaisedShieldHand();
 		if($hand === null){
@@ -2865,7 +2866,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		if(!$shield instanceof Shield){
 			return;
 		}
-		if($source->getCause() === EntityDamageEvent::CAUSE_ENTITY_ATTACK && ($attacker = $source->getDamager()) instanceof Human &&
+		if($source instanceof EntityDamageByEntityEvent && $source->getCause() === EntityDamageEvent::CAUSE_ENTITY_ATTACK && ($attacker = $source->getDamager()) instanceof Human &&
 			$source->getHand()->getInventory($attacker)->getItemInHand() instanceof Axe){
 			$this->resetItemCooldown($shield, Shield::DISABLE_TICKS);
 			$this->setUsingItem(false);
@@ -2902,7 +2903,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		}
 
 		parent::attack($source);
-		if($source instanceof EntityDamageByEntityEvent && $source->isBlockedByShield()){
+		if($source->isBlockedByShield()){
 			$this->onShieldBlock($source);
 		}
 	}
