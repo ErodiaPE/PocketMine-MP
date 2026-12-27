@@ -328,6 +328,10 @@ abstract class Liquid extends Transparent{
 	 * need for the expensive search for the best direction, e.g. if the block is surrounded by the same liquid.
 	 */
 	private function canFlowSideways(World $world, int $x, int $y, int $z) : bool{
+		// Plugin liquids may override flowIntoBlock() even for seemingly blocked sides.
+		if(static::class !== Water::class && static::class !== Lava::class){
+			return true;
+		}
 		foreach(Facing::HORIZONTAL as $facing){
 			[$dx, $dy, $dz] = Facing::OFFSET[$facing];
 			$block = $world->getBlockAt($x + $dx, $y + $dy, $z + $dz);
