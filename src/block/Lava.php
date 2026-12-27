@@ -28,6 +28,7 @@ use pocketmine\event\entity\EntityCombustByBlockEvent;
 use pocketmine\event\entity\EntityDamageByBlockEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\math\Facing;
+use pocketmine\world\Dimension;
 use pocketmine\world\sound\BucketEmptyLavaSound;
 use pocketmine\world\sound\BucketFillLavaSound;
 use pocketmine\world\sound\Sound;
@@ -47,11 +48,15 @@ class Lava extends Liquid{
 	}
 
 	public function tickRate() : int{
-		return 30;
+		return $this->isInNether() ? 10 : 30;
 	}
 
 	public function getFlowDecayPerBlock() : int{
-		return 2; //TODO: this is 1 in the nether
+		return $this->isInNether() ? 1 : 2;
+	}
+
+	private function isInNether() : bool{
+		return $this->position->isValid() && $this->position->getWorld()->getDimension() === Dimension::NETHER;
 	}
 
 	/**
