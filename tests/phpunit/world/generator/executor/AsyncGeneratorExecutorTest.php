@@ -31,6 +31,7 @@ use pocketmine\thread\ThreadSafeClassLoader;
 use pocketmine\utils\MainLogger;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\FastChunkSerializer;
+use pocketmine\world\generator\bridge\GenerationException;
 use pocketmine\world\generator\Flat;
 use pocketmine\world\generator\hell\Nether;
 use pocketmine\world\generator\normal\Normal;
@@ -137,7 +138,8 @@ final class AsyncGeneratorExecutorTest extends TestCase{
 						}
 					}
 				}
-				$parallel->populate(-16, 1, null, $adjacent, static function(Chunk $chunk, array $neighbours) : void{
+				$parallel->populate(-16, 1, null, $adjacent, static function(Chunk|GenerationException $chunk, array $neighbours) : void{
+					self::assertInstanceOf(Chunk::class, $chunk);
 					self::assertTrue($chunk->isPopulated());
 					self::assertCount(8, $neighbours);
 				});
@@ -153,7 +155,8 @@ final class AsyncGeneratorExecutorTest extends TestCase{
 						$adjacent[World::chunkHash(-1, -1)] = new Chunk([], true);
 					}
 					foreach([$parallel, $single] as $j => $executor){
-						$executor->populate(-16 + $i, 1, $center, $adjacent, static function(Chunk $chunk, array $neighbours) use (&$results, $i, $j) : void{
+						$executor->populate(-16 + $i, 1, $center, $adjacent, static function(Chunk|GenerationException $chunk, array $neighbours) use (&$results, $i, $j) : void{
+							self::assertInstanceOf(Chunk::class, $chunk);
 							self::assertTrue($chunk->isPopulated());
 							self::assertArrayNotHasKey($j, $results[$i] ?? [], "Duplicate completion");
 							$results[$i][$j] = array_map(FastChunkSerializer::serializeTerrain(...), [0 => $chunk] + $neighbours);
