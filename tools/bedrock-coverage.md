@@ -90,18 +90,36 @@ full Bedrock Dedicated Server behaviour. These are the main functional boundarie
 | Family | Available | Still incomplete or unverified |
 | --- | --- | --- |
 | Saplings, foliage, moss and plants | Growth, bone meal, support checks, potted saplings, drops and composting | Exact tree shapes, biome generation, natural distribution, growth timings and waterlogged growth |
-| Building blocks | Stairs, slabs, walls, colours, ice and mineral families, placement and drops | Exact collision shapes and growth or melting rules for every spike and ice variant |
-| Water and movement | Kelp, seagrass, bubble columns, honey, scaffolding, powder snow and buckets | General second-layer waterlogging, client movement and freezing parity |
-| Storage and archaeology | Inventories, paired copper chests, shelves, decorated pots and sherds, brushing explicitly stored items | Resolving unopened loot tables, all animations and interaction timing |
+| Building blocks | Wall connections, stairs, slabs, colours, minerals, icicles and sulfur spikes with natural growth | Exact collision shapes, growth timing and melting rules |
+| Water and movement | Second-layer waterlogging, bubble columns, honey, scaffolding, leather boots on powder snow, slime and Nether lava flow | Client movement, freezing and fluid edge cases |
+| Storage and archaeology | Paired copper chests, shelves, decorated pots and sherds, brushing saved items or rolling seven archaeology tables | Custom loot tables, identical seeded Bedrock rolls, animations and timing |
 | Redstone | Dust, directional power, torch inversion, repeater delays and locks, comparators, observers, lamps, doors, gates, shelves, copper bulbs, tripwire, powered rails, daylight and targets | All Bedrock update order rules, timing edge cases, torch burnout and long-running clocks |
 | Pistons | Extension, sticky retraction, up to 12 full blocks, adhesion and separation of slime and honey | Occupied destinations, container movement, breaking fragile blocks and continuous animation |
 | Hoppers | Always active, including with a saved toggle bit or an adjacent power source. Container transfers, ground item pickup, furnace and brewing slots, decorated pots and composters | Redstone locking is intentionally disabled. Minecart inventories and exact Bedrock update order remain unsupported. |
-| Automation | Dropper insertion, dispenser launches for ordinary arrows, eggs and snowballs, crafter recipes and disabled slots, grindstone transactions and experience | Remaining dispenser actions, every recipe and real-client menu behaviour. Tipped and customized arrows are ejected intact. |
-| Sculk and conduits | Vibration events, wool occlusion, calibrated filtering, shrieker, catalyst, frame detection and Conduit Power in water | Warden, natural sculk spread, rain exposure and hostile mob targeting |
+| Automation | Manual dispensers, droppers, crafter recipes, grindstone transactions and anvil repairs, renaming and enchantments | Other dispenser actions, recipe coverage and client menus |
+| Sculk and conduits | Vibrations, wool occlusion, calibrated filtering, shrieker, catalyst spread from nearby deaths, frame detection and Conduit Power in water | Warden, exact spread patterns, rain exposure and hostile mob targeting |
 | Trials and vaults | Participant tracking, waves of supported mobs, cooldowns, key checks, per-player claims and configured rewards | BDS loot tables, all trial entities and their AI |
 | Animals and growing entities | Egg, nest, hive, dried ghast, creaking heart and statue block states | Spawning, hatching, pollination and entity AI |
 | Commands, structures, Education, End | Placement or saved representation according to the block type, including preserved block entity fields | Command execution and editing, jigsaw generation, structure editing, Education restrictions and dimension travel |
-| Items | Typed spawn eggs, records, equipment, bundles, buckets and variants, plus registry and network conversion | Unimplemented mob types, equipment actions, maps and vehicles |
+| Items | Equipment, spawn eggs, records, buckets, potion cauldrons, tipped arrows, bundles and dyeing | Unsupported mob types, unusual inventory layouts and client prediction |
+
+## Exploration, equipment and movement
+
+* A compass can bind to a lodestone. Tracking survives a restart. A replacement lodestone
+  gets its own handle. Tracking requests do not force distant chunks to load.
+* Standard and locator maps persist explored terrain. Rendering uses loaded chunks, scale
+  zero and a simplified palette. Locator maps show the holder. Cartography operations and
+  additional player markers remain outstanding.
+* Armor stands save their pose and equipment in both hands and all four armor slots.
+  A name tag consumes the interaction before equipment can move.
+* Bundles support one transfer per request, nested contents, dyeing and dropping.
+  Server-side slot checks reject stale transfers. Client behaviour still needs testing.
+* Boats and chest boats use server movement. For elytra, the client reports movement.
+  The server validates gliding, wears the wings and controls rocket boosts. Wind charges
+  apply knockback and protect the launch height on landing. Flight and impact tuning
+  still need testing with a Bedrock client.
+* Sneak and use a dispenser with an empty hand to trigger one action. It can launch
+  projectiles, use buckets and bone meal, prime TNT or equip nearby targets.
 
 ## Hopper behaviour on Erodia
 

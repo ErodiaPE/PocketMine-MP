@@ -79,7 +79,7 @@ Names omit the `minecraft:` namespace. The state count includes every palette co
 | `deprecated_anvil` | 4 | [`ANVIL()`](../src/block/Anvil.php) | Legacy input. Writes the modern equivalent. |
 | `deprecated_purpur_block_1` | 3 | [`PURPUR_PILLAR()`](../src/block/SimplePillar.php) | Legacy input. Writes the modern equivalent. |
 | `deprecated_purpur_block_2` | 3 | [`PURPUR_PILLAR()`](../src/block/SimplePillar.php) | Legacy input. Writes the modern equivalent. |
-| `dispenser` | 12 | [`DISPENSER()`](../src/block/Dispenser.php) | Launches ordinary arrows, eggs and snowballs. Other items eject. |
+| `dispenser` | 12 | [`DISPENSER()`](../src/block/Dispenser.php) | Sneak with an empty hand to dispense once. Supports projectiles, fertilizer, buckets, TNT and equipment. Other items eject. |
 | `dried_ghast` | 16 | [`DRIED_GHAST()`](../src/block/DriedGhast.php) | Rehydrates beside water. No ghastling spawning. |
 | `dripstone_block` | 1 | [`DRIPSTONE_BLOCK()`](../src/block/DripstoneBlock.php) | Supports pointed dripstone and supplies water from above. |
 | `dropper` | 12 | [`DROPPER()`](../src/block/Dropper.php) | Moves one item into a compatible inventory or ejects it. |
@@ -105,7 +105,7 @@ Names omit the `minecraft:` namespace. The state count includes every palette co
 | `grindstone` | 16 | [`GRINDSTONE()`](../src/block/Grindstone.php) | Repair, disenchantment and experience via inventory transactions. |
 | `honey_block` | 1 | [`HONEY_BLOCK()`](../src/block/HoneyBlock.php) | Landing and sliding effects, piston adhesion. |
 | `ice_crystal` | 6 | [`ICE_CRYSTAL()`](../src/block/IceCrystal.php) | Directional placement and support checks. |
-| `icicle` | 20 | [`ICICLE()`](../src/block/Icicle.php) | Spike placement and shape. Natural growth is missing. |
+| `icicle` | 20 | [`ICICLE()`](../src/block/Icicle.php) | Spike placement, shape and natural growth from packed ice in low light. |
 | `jigsaw` | 24 | [`JIGSAW()`](../src/block/Jigsaw.php) | Orientation and saved settings. No structure assembly. |
 | `jungle_shelf` | 32 | [`JUNGLE_SHELF()`](../src/block/Shelf.php) | Inventory and powered hotbar swaps. |
 | `kelp` | 26 | [`KELP()`](../src/block/Kelp.php) | Underwater placement and growth, including bone meal. |
@@ -128,7 +128,7 @@ Names omit the `minecraft:` namespace. The state count includes every palette co
 | `lime_wool_double_slab` | 2 | [`WOOL_SLAB()`](../src/block/WoolSlab.php) | Slab placement and matching half combination. |
 | `lime_wool_slab` | 2 | [`WOOL_SLAB()`](../src/block/WoolSlab.php) | Slab placement and matching half combination. |
 | `lime_wool_stairs` | 40 | [`WOOL_STAIRS()`](../src/block/WoolStairs.php) | Stair orientation, shape and collision. |
-| `lodestone` | 1 | [`LODESTONE()`](../src/block/Opaque.php) | Saved lodestone data. No compass tracking. |
+| `lodestone` | 1 | [`LODESTONE()`](../src/block/Lodestone.php) | Compass binding and persistent tracking. Replacing the block retires its handle. |
 | `magenta_concrete_double_slab` | 2 | [`CONCRETE_SLAB()`](../src/block/ColoredSlab.php) | Slab placement and matching half combination. |
 | `magenta_concrete_slab` | 2 | [`CONCRETE_SLAB()`](../src/block/ColoredSlab.php) | Slab placement and matching half combination. |
 | `magenta_concrete_stairs` | 40 | [`CONCRETE_STAIRS()`](../src/block/ColoredStairs.php) | Stair orientation, shape and collision. |
@@ -198,10 +198,10 @@ Names omit the `minecraft:` namespace. The state count includes every palette co
 | `red_wool_stairs` | 40 | [`WOOL_STAIRS()`](../src/block/WoolStairs.php) | Stair orientation, shape and collision. |
 | `repeating_command_block` | 12 | [`REPEATING_COMMAND_BLOCK()`](../src/block/CommandBlock.php) | Orientation and saved commands. No command execution. |
 | `scaffolding` | 32 | [`SCAFFOLDING()`](../src/block/Scaffolding.php) | Placement, stability, collapse and climbing. |
-| `sculk_catalyst` | 2 | [`SCULK_CATALYST()`](../src/block/SculkCatalyst.php) | Reacts to nearby deaths. Full sculk spread is missing. |
+| `sculk_catalyst` | 2 | [`SCULK_CATALYST()`](../src/block/SculkCatalyst.php) | Spends experience from nearby deaths to spread sculk and veins in loaded terrain. |
 | `sculk_sensor` | 3 | [`SCULK_SENSOR()`](../src/block/SculkSensor.php) | Vibration detection, redstone output and cooldown. |
 | `sculk_shrieker` | 4 | [`SCULK_SHRIEKER()`](../src/block/SculkShrieker.php) | Shriek and cooldown. No Warden spawning. |
-| `sculk_vein` | 64 | [`SCULK_VEIN()`](../src/block/SculkVein.php) | Face state and placement. No natural spread. |
+| `sculk_vein` | 64 | [`SCULK_VEIN()`](../src/block/SculkVein.php) | Face state, placement and natural spread onto supported faces. |
 | `seagrass` | 3 | [`SEAGRASS()`](../src/block/Seagrass.php) | Underwater support and bone meal. |
 | `shelf_mushroom` | 8 | [`SHELF_MUSHROOM()`](../src/block/ShelfMushroom.php) | Side placement and age changes. |
 | `short_dry_grass` | 1 | [`SHORT_DRY_GRASS()`](../src/block/ShortDryGrass.php) | Plant support, drops and bone meal interaction. |
@@ -216,9 +216,9 @@ Names omit the `minecraft:` namespace. The state count includes every palette co
 | `sticky_piston_arm_collision` | 6 | [`STICKY_PISTON_ARM_COLLISION()`](../src/block/StickyPistonArmCollision.php) | Piston head collision and removal with the base. |
 | `straw_bed` | 16 | [`STRAW_BED()`](../src/block/StrawBed.php) | Bed placement and interaction without dye variants. |
 | `structure_block` | 6 | [`STRUCTURE_BLOCK()`](../src/block/StructureBlock.php) | Saved mode and settings. No structure editor. |
-| `sulfur_spike` | 10 | [`SULFUR_SPIKE()`](../src/block/SulfurSpike.php) | Spike placement and shape. Natural growth is missing. |
-| `suspicious_gravel` | 8 | [`SUSPICIOUS_GRAVEL()`](../src/block/SuspiciousGravel.php) | Brushing and stored item drops. No unopened loot table resolution. |
-| `suspicious_sand` | 8 | [`SUSPICIOUS_SAND()`](../src/block/SuspiciousSand.php) | Brushing and stored item drops. No unopened loot table resolution. |
+| `sulfur_spike` | 10 | [`SULFUR_SPIKE()`](../src/block/SulfurSpike.php) | Natural growth from sulfur, including stalagmites below the tip. |
+| `suspicious_gravel` | 8 | [`SUSPICIOUS_GRAVEL()`](../src/block/SuspiciousGravel.php) | Brushing, saved items and one-time rolls for supported archaeology loot tables. |
+| `suspicious_sand` | 8 | [`SUSPICIOUS_SAND()`](../src/block/SuspiciousSand.php) | Brushing, saved items and one-time rolls for supported archaeology loot tables. |
 | `tall_dry_grass` | 1 | [`TALL_DRY_GRASS()`](../src/block/TallDryGrass.php) | Plant support, drops and bone meal interaction. |
 | `target` | 1 | [`TARGET()`](../src/block/Target.php) | Projectile hit position determines signal strength and reset. |
 | `trial_spawner` | 12 | [`TRIAL_SPAWNER()`](../src/block/TrialSpawner.php) | Waves for supported mobs, cooldown and configured rewards. |
