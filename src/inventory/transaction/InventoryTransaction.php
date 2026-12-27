@@ -35,7 +35,6 @@ use function assert;
 use function count;
 use function get_class;
 use function min;
-use function spl_object_hash;
 use function spl_object_id;
 
 /**
@@ -186,7 +185,7 @@ class InventoryTransaction{
 
 		foreach($this->actions as $key => $action){
 			if($action instanceof SlotChangeAction){
-				$slotChanges[$h = (spl_object_hash($action->getInventory()) . "@" . $action->getSlot())][] = $action;
+				$slotChanges[$h = (spl_object_id($action->getInventory()) . "@" . $action->getSlot())][] = $action;
 				$inventories[$h] = $action->getInventory();
 				$slots[$h] = $action->getSlot();
 			}

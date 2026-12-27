@@ -159,6 +159,8 @@ final class OffHandTest extends TestCase{
 
 	public function testSwapWithEmptyHand() : void{
 		$player = $this->player(GameMode::SURVIVAL);
+		//Both slots have index zero, but belong to different inventories.
+		$player->getInventory()->setHeldItemIndex(0);
 		$item = VanillaItems::APPLE()->setCount(7)->setCustomName("Food");
 		$player->getInventory()->setItemInHand($item);
 
