@@ -852,6 +852,10 @@ abstract class Entity{
 		return false;
 	}
 
+	protected function getEffectiveGravity() : float{
+		return $this->gravity;
+	}
+
 	protected function tryChangeMovement() : void{
 		$friction = 1 - $this->drag;
 
@@ -862,7 +866,7 @@ abstract class Entity{
 		}
 
 		if($this->gravityEnabled){
-			$mY -= $this->gravity;
+			$mY -= $this->getEffectiveGravity();
 		}
 
 		if(!$this->applyDragBeforeGravity()){

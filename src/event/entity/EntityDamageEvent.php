@@ -26,7 +26,7 @@ namespace pocketmine\event\entity;
 use pocketmine\entity\Entity;
 use pocketmine\event\Cancellable;
 use pocketmine\event\CancellableTrait;
-use function array_sum;
+use function array_intersect_key;
 use function max;
 
 /**
@@ -71,6 +71,8 @@ class EntityDamageEvent extends EntityEvent implements Cancellable{
 
 	/** @var float[] */
 	private array $originals;
+	/** @var float[] Low-order amounts lost when a reduction nearly cancels a large hit. */
+	private array $modifierRemainders = [];
 	private int $attackCooldown = 10;
 
 	/**
@@ -99,9 +101,8 @@ class EntityDamageEvent extends EntityEvent implements Cancellable{
 	}
 
 	/**
-	 * Sets the base amount of damage applied, optionally recalculating modifiers.
-	 *
-	 * TODO: add ability to recalculate modifiers when this is set
+	 * Sets the base amount of damage. Existing modifiers are not recalculated.
+	 * Use setModifier() to adjust individual bonuses or reductions.
 	 */
 	public function setBaseDamage(float $damage) : void{
 		$this->baseDamage = $damage;
@@ -138,14 +139,57 @@ class EntityDamageEvent extends EntityEvent implements Cancellable{
 
 	public function setModifier(float $damage, int $type) : void{
 		$this->modifiers[$type] = $damage;
+		unset($this->modifierRemainders[$type]);
+	}
+
+	/**
+	 * @internal Keep the remaining damage even when the delta rounds to the entire hit.
+	 * For example, subtracting 6 from a hit of 1e30 cannot be represented in a single float.
+	 */
+	public function setModifierFromDamageChange(float $before, float $after, int $type) : void{
+		$delta = $after - $before;
+		$this->setModifier($delta, $type);
+		$remainder = $after - ($before + $delta);
+		if($remainder !== 0.0){
+			$this->modifierRemainders[$type] = $remainder;
+		}
 	}
 
 	public function isApplicable(int $type) : bool{
 		return isset($this->modifiers[$type]);
 	}
 
+	/** @param array<int|string, float> $modifiers */
+	private function calculateDamage(array $modifiers) : float{
+		$damage = $this->baseDamage;
+		foreach($modifiers as $type => $amount){
+			$damage += $amount;
+			if(isset($this->modifierRemainders[$type])){
+				$damage += $this->modifierRemainders[$type];
+			}
+		}
+		return max(0, $damage);
+	}
+
+	/** @internal Compare full mitigated hits before absorption, totems or earlier cooldowns. */
+	public function getDamageForCooldown() : float{
+		$modifiers = $this->modifiers;
+		unset($modifiers[self::MODIFIER_PREVIOUS_DAMAGE_COOLDOWN], $modifiers[self::MODIFIER_ABSORPTION], $modifiers[self::MODIFIER_TOTEM]);
+		return $this->calculateDamage($modifiers);
+	}
+
+	/** @internal Armour wear uses the full attack, including a stronger hit during immunity. */
+	public function getDamageForArmorWear() : float{
+		return $this->calculateDamage(array_intersect_key($this->modifiers, [
+			self::MODIFIER_WEAPON_ENCHANTMENTS => true,
+			self::MODIFIER_STRENGTH => true,
+			self::MODIFIER_WEAKNESS => true,
+			self::MODIFIER_CRITICAL => true
+		]));
+	}
+
 	public function getFinalDamage() : float{
-		return max(0, $this->baseDamage + array_sum($this->modifiers));
+		return $this->calculateDamage($this->modifiers);
 	}
 
 	/**
