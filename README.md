@@ -35,7 +35,7 @@ If you're looking to create a Minecraft: Bedrock server with **custom functional
 
 ## :x: PocketMine-MP is NOT a vanilla Minecraft server software.
 **It is poorly suited to hosting vanilla survival servers.**
-It doesn't have many features from the vanilla game, such as vanilla world generation, redstone, mob AI, and various other things.
+Many gameplay features such as redstone and mob AI are incomplete. This fork offers [optional Bedrock terrain generation and TerraformGenerator integration](tools/worldgen/README.md) for new worlds.
 
 If you just want to play **vanilla survival multiplayer**, consider using the [official Minecraft: Bedrock server software](https://minecraft.net/download/server/bedrock) instead of PocketMine-MP.
 

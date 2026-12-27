@@ -36,6 +36,7 @@ use pocketmine\world\format\io\exception\UnsupportedWorldFormatException;
 use pocketmine\world\format\io\FormatConverter;
 use pocketmine\world\format\io\WorldProviderManager;
 use pocketmine\world\format\io\WritableWorldProvider;
+use pocketmine\world\generator\bridge\BridgeGenerator;
 use pocketmine\world\generator\GeneratorManager;
 use pocketmine\world\generator\InvalidGeneratorOptionsException;
 use Symfony\Component\Filesystem\Path;
@@ -46,6 +47,7 @@ use function count;
 use function floor;
 use function implode;
 use function intdiv;
+use function is_a;
 use function iterator_to_array;
 use function microtime;
 use function round;
@@ -238,6 +240,10 @@ class WorldManager{
 			)));
 			return false;
 		}
+		if(!$this->checkGeneratorConfiguration($name, $generatorEntry->getGeneratorClass())){
+			$provider->close();
+			return false;
+		}
 		if(!($provider instanceof WritableWorldProvider)){
 			if(!$autoUpgrade){
 				throw new UnsupportedWorldFormatException("World \"$name\" is in an unsupported format and needs to be upgraded");
@@ -272,6 +278,9 @@ class WorldManager{
 			return false;
 		}
 
+		if(!$this->checkGeneratorConfiguration($name, $options->getGeneratorClass())){
+			return false;
+		}
 		$providerEntry = $this->providerManager->getDefault();
 
 		$path = $this->getWorldPath($name);
@@ -312,6 +321,18 @@ class WorldManager{
 			}
 		}
 
+		return true;
+	}
+
+	/** @param class-string $generator */
+	private function checkGeneratorConfiguration(string $name, string $generator) : bool{
+		if(is_a($generator, BridgeGenerator::class, true)){
+			$error = $generator::getConfigurationError();
+			if($error !== null){
+				$this->server->getLogger()->error("Cannot load world \"$name\": $error");
+				return false;
+			}
+		}
 		return true;
 	}
 

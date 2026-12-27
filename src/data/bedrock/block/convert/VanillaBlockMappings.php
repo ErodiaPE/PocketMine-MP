@@ -35,6 +35,7 @@ use pocketmine\block\Bell;
 use pocketmine\block\BigDripleafHead;
 use pocketmine\block\Block;
 use pocketmine\block\BrewingStand;
+use pocketmine\block\BubbleColumn;
 use pocketmine\block\Cactus;
 use pocketmine\block\Cake;
 use pocketmine\block\Candle;
@@ -49,8 +50,10 @@ use pocketmine\block\CyclingPotentSulfur;
 use pocketmine\block\DaylightSensor;
 use pocketmine\block\DetectorRail;
 use pocketmine\block\Dirt;
+use pocketmine\block\Dispenser;
 use pocketmine\block\DoublePitcherCrop;
 use pocketmine\block\DoublePlant;
+use pocketmine\block\DriedGhast;
 use pocketmine\block\EndPortalFrame;
 use pocketmine\block\EndRod;
 use pocketmine\block\Farmland;
@@ -61,17 +64,22 @@ use pocketmine\block\Froglight;
 use pocketmine\block\FrostedIce;
 use pocketmine\block\GlazedTerracotta;
 use pocketmine\block\Hopper;
+use pocketmine\block\Kelp;
 use pocketmine\block\Lantern;
 use pocketmine\block\Leaves;
 use pocketmine\block\Lectern;
 use pocketmine\block\Lever;
 use pocketmine\block\Light;
+use pocketmine\block\MangrovePropagule;
 use pocketmine\block\MobHead;
 use pocketmine\block\NetherPortal;
 use pocketmine\block\NetherVines;
 use pocketmine\block\NetherWartPlant;
+use pocketmine\block\PaleHangingMoss;
+use pocketmine\block\PaleMossCarpet;
 use pocketmine\block\PinkPetals;
 use pocketmine\block\PitcherCrop;
+use pocketmine\block\PointedDripstone;
 use pocketmine\block\PoweredRail;
 use pocketmine\block\Rail;
 use pocketmine\block\RedMushroomBlock;
@@ -81,6 +89,8 @@ use pocketmine\block\RedstoneTorch;
 use pocketmine\block\RedstoneWire;
 use pocketmine\block\RespawnAnchor;
 use pocketmine\block\Sapling;
+use pocketmine\block\SculkSensor;
+use pocketmine\block\Seagrass;
 use pocketmine\block\SeaPickle;
 use pocketmine\block\SmallDripleaf;
 use pocketmine\block\SnowLayer;
@@ -90,6 +100,7 @@ use pocketmine\block\Sugarcane;
 use pocketmine\block\SweetBerryBush;
 use pocketmine\block\TNT;
 use pocketmine\block\TorchflowerCrop;
+use pocketmine\block\TrialSpawner;
 use pocketmine\block\Tripwire;
 use pocketmine\block\TripwireHook;
 use pocketmine\block\utils\BellAttachmentType;
@@ -107,6 +118,7 @@ use pocketmine\block\utils\MushroomBlockType;
 use pocketmine\block\utils\PoweredByRedstone;
 use pocketmine\block\utils\RedstoneWireConnectionType;
 use pocketmine\block\VanillaBlocks as Blocks;
+use pocketmine\block\Vault;
 use pocketmine\block\Vine;
 use pocketmine\data\bedrock\block\BlockLegacyMetadata;
 use pocketmine\data\bedrock\block\BlockStateDeserializeException;
@@ -206,6 +218,7 @@ final class VanillaBlockMappings{
 		$reg->mapSimple(Blocks::CUT_RED_SANDSTONE(), Ids::CUT_RED_SANDSTONE);
 		$reg->mapSimple(Blocks::CUT_SANDSTONE(), Ids::CUT_SANDSTONE);
 		$reg->mapSimple(Blocks::DARK_PRISMARINE(), Ids::DARK_PRISMARINE);
+		$reg->mapSimple(Blocks::BUSH(), Ids::BUSH);
 		$reg->mapSimple(Blocks::DEAD_BUSH(), Ids::DEADBUSH);
 		$reg->mapSimple(Blocks::DEEPSLATE_BRICKS(), Ids::DEEPSLATE_BRICKS);
 		$reg->mapSimple(Blocks::DEEPSLATE_COAL_ORE(), Ids::DEEPSLATE_COAL_ORE);
@@ -340,9 +353,11 @@ final class VanillaBlockMappings{
 		$reg->mapSimple(Blocks::ELEMENT_ZERO(), Ids::ELEMENT_0);
 		$reg->mapSimple(Blocks::ELEMENT_ZINC(), Ids::ELEMENT_30);
 		$reg->mapSimple(Blocks::ELEMENT_ZIRCONIUM(), Ids::ELEMENT_40);
+		$reg->mapSimple(Blocks::DRIPSTONE_BLOCK(), Ids::DRIPSTONE_BLOCK);
 		$reg->mapSimple(Blocks::EMERALD(), Ids::EMERALD_BLOCK);
 		$reg->mapSimple(Blocks::EMERALD_ORE(), Ids::EMERALD_ORE);
 		$reg->mapSimple(Blocks::ENCHANTING_TABLE(), Ids::ENCHANTING_TABLE);
+		$reg->mapSimple(Blocks::END_GATEWAY(), Ids::END_GATEWAY);
 		$reg->mapSimple(Blocks::END_STONE(), Ids::END_STONE);
 		$reg->mapSimple(Blocks::END_STONE_BRICKS(), Ids::END_BRICKS);
 		$reg->mapSimple(Blocks::FERN(), Ids::FERN);
@@ -387,6 +402,14 @@ final class VanillaBlockMappings{
 		$reg->mapSimple(Blocks::MANGROVE_ROOTS(), Ids::MANGROVE_ROOTS);
 		$reg->mapSimple(Blocks::MELON(), Ids::MELON_BLOCK);
 		$reg->mapSimple(Blocks::MONSTER_SPAWNER(), Ids::MOB_SPAWNER);
+		$reg->mapSimple(Blocks::MOSS_BLOCK(), Ids::MOSS_BLOCK);
+		$reg->mapSimple(Blocks::PALE_MOSS_BLOCK(), Ids::PALE_MOSS_BLOCK);
+		$reg->mapSimple(Blocks::FIREFLY_BUSH(), Ids::FIREFLY_BUSH);
+		$reg->mapSimple(Blocks::OPEN_EYEBLOSSOM(), Ids::OPEN_EYEBLOSSOM);
+		$reg->mapSimple(Blocks::CLOSED_EYEBLOSSOM(), Ids::CLOSED_EYEBLOSSOM);
+		$reg->mapSimple(Blocks::SHORT_DRY_GRASS(), Ids::SHORT_DRY_GRASS);
+		$reg->mapSimple(Blocks::TALL_DRY_GRASS(), Ids::TALL_DRY_GRASS);
+		$reg->mapSimple(Blocks::MOSS_CARPET(), Ids::MOSS_CARPET);
 		$reg->mapSimple(Blocks::MOSSY_COBBLESTONE(), Ids::MOSSY_COBBLESTONE);
 		$reg->mapSimple(Blocks::MOSSY_STONE_BRICKS(), Ids::MOSSY_STONE_BRICKS);
 		$reg->mapSimple(Blocks::MUD(), Ids::MUD);
@@ -404,6 +427,7 @@ final class VanillaBlockMappings{
 		$reg->mapSimple(Blocks::OBSIDIAN(), Ids::OBSIDIAN);
 		$reg->mapSimple(Blocks::PACKED_ICE(), Ids::PACKED_ICE);
 		$reg->mapSimple(Blocks::PACKED_MUD(), Ids::PACKED_MUD);
+		$reg->mapSimple(Blocks::POWDER_SNOW(), Ids::POWDER_SNOW);
 		$reg->mapSimple(Blocks::PODZOL(), Ids::PODZOL);
 		$reg->mapSimple(Blocks::POLISHED_ANDESITE(), Ids::POLISHED_ANDESITE);
 		$reg->mapSimple(Blocks::POLISHED_BLACKSTONE(), Ids::POLISHED_BLACKSTONE);
@@ -606,6 +630,10 @@ final class VanillaBlockMappings{
 
 		$reg->mapModel(Model::create(Blocks::GLOW_LICHEN(), Ids::GLOW_LICHEN)->properties([$commonProperties->multiFacingFlags]));
 		$reg->mapModel(Model::create(Blocks::RESIN_CLUMP(), Ids::RESIN_CLUMP)->properties([$commonProperties->multiFacingFlags]));
+		$reg->mapModel(Model::create(Blocks::SCULK_VEIN(), Ids::SCULK_VEIN)->properties([$commonProperties->multiFacingFlags]));
+		$reg->mapModel(Model::create(Blocks::SCULK_SENSOR(), Ids::SCULK_SENSOR)->properties([
+			new IntProperty(StateNames::SCULK_SENSOR_PHASE, 0, SculkSensor::MAX_PHASE, fn(SculkSensor $b) => $b->getPhase(), fn(SculkSensor $b, int $v) => $b->setPhase($v))
+		]));
 
 		$reg->mapModel(Model::create(Blocks::VINES(), Ids::VINE)->properties([
 			new ValueSetFromIntProperty(
@@ -1320,6 +1348,9 @@ final class VanillaBlockMappings{
 			new BoolProperty(StateNames::AGE_BIT, fn(BambooSapling $b) => $b->isReady(), fn(BambooSapling $b, bool $v) => $b->setReady($v))
 		]));
 		$reg->mapModel(Model::create(Blocks::BANNER(), Ids::STANDING_BANNER)->properties([$commonProperties->floorSignLikeRotation]));
+		$reg->mapModel(Model::create(Blocks::BUBBLE_COLUMN(), Ids::BUBBLE_COLUMN)->properties([
+			new BoolProperty(StateNames::DRAG_DOWN, fn(BubbleColumn $b) => $b->isDraggingDown(), fn(BubbleColumn $b, bool $v) => $b->setDraggingDown($v))
+		]));
 		$reg->mapModel(Model::create(Blocks::BARREL(), Ids::BARREL)->properties([
 			$commonProperties->anyFacingClassic,
 			new BoolProperty(StateNames::OPEN_BIT, fn(Barrel $b) => $b->isOpen(), fn(Barrel $b, bool $v) => $b->setOpen($v))
@@ -1395,6 +1426,15 @@ final class VanillaBlockMappings{
 
 		//D
 		$reg->mapModel(Model::create(Blocks::DEEPSLATE(), Ids::DEEPSLATE)->properties([$commonProperties->pillarAxis]));
+		$reg->mapModel(Model::create(Blocks::DECORATED_POT(), Ids::DECORATED_POT)->properties([$commonProperties->horizontalFacingSWNE]));
+		$reg->mapModel(Model::create(Blocks::DISPENSER(), Ids::DISPENSER)->properties([
+			$commonProperties->anyFacingClassic,
+			new BoolProperty(StateNames::TRIGGERED_BIT, fn(Dispenser $b) => $b->isTriggered(), fn(Dispenser $b, bool $v) => $b->setTriggered($v))
+		]));
+		$reg->mapModel(Model::create(Blocks::DRIED_GHAST(), Ids::DRIED_GHAST)->properties([
+			$commonProperties->horizontalFacingCardinal,
+			new IntProperty(StateNames::REHYDRATION_LEVEL, 0, DriedGhast::MAX_REHYDRATION_LEVEL, fn(DriedGhast $b) => $b->getRehydrationLevel(), fn(DriedGhast $b, int $v) => $b->setRehydrationLevel($v))
+		]));
 		$reg->mapModel(Model::create(Blocks::DETECTOR_RAIL(), Ids::DETECTOR_RAIL)->properties([
 			new BoolProperty(StateNames::RAIL_DATA_BIT, fn(DetectorRail $b) => $b->isActivated(), fn(DetectorRail $b, bool $v) => $b->setActivated($v)),
 			new IntProperty(StateNames::RAIL_DIRECTION, 0, 5, fn(StraightOnlyRail $b) => $b->getShape(), fn(StraightOnlyRail $b, int $v) => $b->setShape($v)) //TODO: shared with ActivatorRail
@@ -1446,6 +1486,11 @@ final class VanillaBlockMappings{
 		$reg->mapModel(Model::create(Blocks::IRON_TRAPDOOR(), Ids::IRON_TRAPDOOR)->properties($commonProperties->trapdoorProperties));
 		$reg->mapModel(Model::create(Blocks::ITEM_FRAME(), Ids::FRAME)->properties($commonProperties->itemFrameProperties));
 
+		//K
+		$reg->mapModel(Model::create(Blocks::KELP(), Ids::KELP)->properties([
+			new IntProperty(StateNames::KELP_AGE, 0, Kelp::MAX_AGE, fn(Kelp $b) => $b->getAge(), fn(Kelp $b, int $v) => $b->setAge($v))
+		]));
+
 		//L
 		$reg->mapModel(Model::create(Blocks::LADDER(), Ids::LADDER)->properties([$commonProperties->horizontalFacingClassic]));
 		$reg->mapModel(Model::create(Blocks::LANTERN(), Ids::LANTERN)->properties([
@@ -1463,6 +1508,10 @@ final class VanillaBlockMappings{
 		$reg->mapModel(Model::create(Blocks::LOOM(), Ids::LOOM)->properties([$commonProperties->horizontalFacingSWNE]));
 
 		//M
+		$reg->mapModel(Model::create(Blocks::MANGROVE_PROPAGULE(), Ids::MANGROVE_PROPAGULE)->properties([
+			new BoolProperty(StateNames::HANGING, fn(MangrovePropagule $b) => $b->isHanging(), fn(MangrovePropagule $b, bool $v) => $b->setHanging($v)),
+			new IntProperty(StateNames::PROPAGULE_STAGE, 0, MangrovePropagule::MAX_STAGE, fn(MangrovePropagule $b) => $b->getStage(), fn(MangrovePropagule $b, int $v) => $b->setStage($v))
+		]));
 		$reg->mapModel(Model::create(Blocks::MUDDY_MANGROVE_ROOTS(), Ids::MUDDY_MANGROVE_ROOTS)->properties([$commonProperties->pillarAxis]));
 		$reg->mapModel(Model::create(Blocks::NETHER_WART(), Ids::NETHER_WART)->properties([
 			new IntProperty(StateNames::AGE, 0, 3, fn(NetherWartPlant $b) => $b->getAge(), fn(NetherWartPlant $b, int $v) => $b->setAge($v))
@@ -1472,11 +1521,59 @@ final class VanillaBlockMappings{
 		]));
 
 		//P
-		$reg->mapModel(Model::create(Blocks::PINK_PETALS(), Ids::PINK_PETALS)->properties([
-			//Pink petals only uses 0-3, but GROWTH state can go up to 7
-			new IntProperty(StateNames::GROWTH, 0, 7, fn(PinkPetals $b) => $b->getCount(), fn(PinkPetals $b, int $v) => $b->setCount(min($v, PinkPetals::MAX_COUNT)), offset: 1),
-			$commonProperties->horizontalFacingCardinal
+		$reg->mapModel(Model::create(Blocks::PALE_HANGING_MOSS(), Ids::PALE_HANGING_MOSS)->properties([
+			new BoolProperty(StateNames::TIP, fn(PaleHangingMoss $b) => $b->isTip(), fn(PaleHangingMoss $b, bool $v) => $b->setTip($v))
 		]));
+		$carpetSide = fn(string $name, int $face, array $values) => new ValueFromStringProperty($name, IntFromRawStateMap::string($values), fn(PaleMossCarpet $b) => $b->getSideHeight($face), fn(PaleMossCarpet $b, int $v) => $b->setSideHeight($face, $v));
+		$reg->mapModel(Model::create(Blocks::PALE_MOSS_CARPET(), Ids::PALE_MOSS_CARPET)->properties([
+			$carpetSide(StateNames::PALE_MOSS_CARPET_SIDE_NORTH, Facing::NORTH, [
+				PaleMossCarpet::SIDE_NONE => StringValues::PALE_MOSS_CARPET_SIDE_NORTH_NONE,
+				PaleMossCarpet::SIDE_SHORT => StringValues::PALE_MOSS_CARPET_SIDE_NORTH_SHORT,
+				PaleMossCarpet::SIDE_TALL => StringValues::PALE_MOSS_CARPET_SIDE_NORTH_TALL,
+			]),
+			$carpetSide(StateNames::PALE_MOSS_CARPET_SIDE_SOUTH, Facing::SOUTH, [
+				PaleMossCarpet::SIDE_NONE => StringValues::PALE_MOSS_CARPET_SIDE_SOUTH_NONE,
+				PaleMossCarpet::SIDE_SHORT => StringValues::PALE_MOSS_CARPET_SIDE_SOUTH_SHORT,
+				PaleMossCarpet::SIDE_TALL => StringValues::PALE_MOSS_CARPET_SIDE_SOUTH_TALL,
+			]),
+			$carpetSide(StateNames::PALE_MOSS_CARPET_SIDE_WEST, Facing::WEST, [
+				PaleMossCarpet::SIDE_NONE => StringValues::PALE_MOSS_CARPET_SIDE_WEST_NONE,
+				PaleMossCarpet::SIDE_SHORT => StringValues::PALE_MOSS_CARPET_SIDE_WEST_SHORT,
+				PaleMossCarpet::SIDE_TALL => StringValues::PALE_MOSS_CARPET_SIDE_WEST_TALL,
+			]),
+			$carpetSide(StateNames::PALE_MOSS_CARPET_SIDE_EAST, Facing::EAST, [
+				PaleMossCarpet::SIDE_NONE => StringValues::PALE_MOSS_CARPET_SIDE_EAST_NONE,
+				PaleMossCarpet::SIDE_SHORT => StringValues::PALE_MOSS_CARPET_SIDE_EAST_SHORT,
+				PaleMossCarpet::SIDE_TALL => StringValues::PALE_MOSS_CARPET_SIDE_EAST_TALL,
+			]),
+			new BoolProperty(StateNames::UPPER_BLOCK_BIT, fn(PaleMossCarpet $b) => $b->isUpper(), fn(PaleMossCarpet $b, bool $v) => $b->setUpper($v))
+		]));
+		foreach([
+			[Blocks::POINTED_DRIPSTONE(), Ids::POINTED_DRIPSTONE],
+			[Blocks::SULFUR_SPIKE(), Ids::SULFUR_SPIKE],
+		] as [$block, $id]){
+			$reg->mapModel(Model::create($block, $id)->properties([
+				new BoolProperty(StateNames::HANGING, fn(PointedDripstone $b) => $b->isHanging(), fn(PointedDripstone $b, bool $v) => $b->setHanging($v)),
+				new ValueFromStringProperty(StateNames::DRIPSTONE_THICKNESS, IntFromRawStateMap::string([
+					PointedDripstone::TIP => StringValues::DRIPSTONE_THICKNESS_TIP,
+					PointedDripstone::MERGE => StringValues::DRIPSTONE_THICKNESS_MERGE,
+					PointedDripstone::FRUSTUM => StringValues::DRIPSTONE_THICKNESS_FRUSTUM,
+					PointedDripstone::MIDDLE => StringValues::DRIPSTONE_THICKNESS_MIDDLE,
+					PointedDripstone::BASE => StringValues::DRIPSTONE_THICKNESS_BASE,
+				]), fn(PointedDripstone $b) => $b->getThickness(), fn(PointedDripstone $b, int $v) => $b->setThickness($v))
+			]));
+		}
+		foreach([
+			[Blocks::PINK_PETALS(), Ids::PINK_PETALS],
+			[Blocks::LEAF_LITTER(), Ids::LEAF_LITTER],
+			[Blocks::WILDFLOWERS(), Ids::WILDFLOWERS],
+		] as [$block, $id]){
+			$reg->mapModel(Model::create($block, $id)->properties([
+				//Only 0-3 are used, but the Bedrock growth property accepts up to 7.
+				new IntProperty(StateNames::GROWTH, 0, 7, fn(PinkPetals $b) => $b->getCount(), fn(PinkPetals $b, int $v) => $b->setCount(min($v, PinkPetals::MAX_COUNT)), offset: 1),
+				$commonProperties->horizontalFacingCardinal
+			]));
+		}
 		$reg->mapModel(Model::create(Blocks::POWERED_RAIL(), Ids::GOLDEN_RAIL)->properties([
 			new BoolProperty(StateNames::RAIL_DATA_BIT, fn(PoweredRail $b) => $b->isPowered(), fn(PoweredRail $b, bool $v) => $b->setPowered($v)), //TODO: shared with ActivatorRail
 			new IntProperty(StateNames::RAIL_DIRECTION, 0, 5, fn(StraightOnlyRail $b) => $b->getShape(), fn(StraightOnlyRail $b, int $v) => $b->setShape($v)) //TODO: shared with ActivatorRail
@@ -1524,6 +1621,13 @@ final class VanillaBlockMappings{
 		]));
 
 		//S
+		$reg->mapModel(Model::create(Blocks::SEAGRASS(), Ids::SEAGRASS)->properties([
+			new ValueFromStringProperty(StateNames::SEA_GRASS_TYPE, IntFromRawStateMap::string([
+				Seagrass::SINGLE => StringValues::SEA_GRASS_TYPE_DEFAULT,
+				Seagrass::DOUBLE_BOTTOM => StringValues::SEA_GRASS_TYPE_DOUBLE_BOT,
+				Seagrass::DOUBLE_TOP => StringValues::SEA_GRASS_TYPE_DOUBLE_TOP,
+			]), fn(Seagrass $b) => $b->getPart(), fn(Seagrass $b, int $v) => $b->setPart($v))
+		]));
 		$reg->mapModel(Model::create(Blocks::SEA_PICKLE(), Ids::SEA_PICKLE)->properties([
 			new IntProperty(StateNames::CLUSTER_COUNT, 0, 3, fn(SeaPickle $b) => $b->getCount(), fn(SeaPickle $b, int $v) => $b->setCount($v), offset: 1),
 			new BoolProperty(StateNames::DEAD_BIT, fn(SeaPickle $b) => $b->isUnderwater(), fn(SeaPickle $b, bool $v) => $b->setUnderwater($v), inverted: true)
@@ -1558,6 +1662,20 @@ final class VanillaBlockMappings{
 		//T
 		$reg->mapModel(Model::create(Blocks::TRAPPED_CHEST(), Ids::TRAPPED_CHEST)->properties([
 			$commonProperties->horizontalFacingCardinal
+		]));
+		$reg->mapModel(Model::create(Blocks::TRIAL_SPAWNER(), Ids::TRIAL_SPAWNER)->properties([
+			new BoolProperty(StateNames::OMINOUS, fn(TrialSpawner $b) => $b->isOminous(), fn(TrialSpawner $b, bool $v) => $b->setOminous($v)),
+			new IntProperty(StateNames::TRIAL_SPAWNER_STATE, 0, TrialSpawner::MAX_STATE, fn(TrialSpawner $b) => $b->getState(), fn(TrialSpawner $b, int $v) => $b->setState($v))
+		]));
+		$reg->mapModel(Model::create(Blocks::VAULT(), Ids::VAULT)->properties([
+			$commonProperties->horizontalFacingCardinal,
+			new BoolProperty(StateNames::OMINOUS, fn(Vault $b) => $b->isOminous(), fn(Vault $b, bool $v) => $b->setOminous($v)),
+			new ValueFromStringProperty(StateNames::VAULT_STATE, IntFromRawStateMap::string([
+				Vault::INACTIVE => StringValues::VAULT_STATE_INACTIVE,
+				Vault::ACTIVE => StringValues::VAULT_STATE_ACTIVE,
+				Vault::UNLOCKING => StringValues::VAULT_STATE_UNLOCKING,
+				Vault::EJECTING => StringValues::VAULT_STATE_EJECTING,
+			]), fn(Vault $b) => $b->getState(), fn(Vault $b, int $v) => $b->setState($v))
 		]));
 		$reg->mapModel(Model::create(Blocks::TRIPWIRE(), Ids::TRIP_WIRE)->properties([
 			new BoolProperty(StateNames::ATTACHED_BIT, fn(Tripwire $b) => $b->isConnected(), fn(Tripwire $b, bool $v) => $b->setConnected($v)),

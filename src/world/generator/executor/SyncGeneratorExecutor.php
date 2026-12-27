@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\world\generator\executor;
 
 use pocketmine\world\format\Chunk;
+use pocketmine\world\generator\bridge\GenerationException;
 use pocketmine\world\generator\Generator;
 use pocketmine\world\generator\PopulationUtils;
 
@@ -42,15 +43,20 @@ final class SyncGeneratorExecutor implements GeneratorExecutor{
 	}
 
 	public function populate(int $chunkX, int $chunkZ, ?Chunk $centerChunk, array $adjacentChunks, \Closure $onCompletion) : void{
-		[$centerChunk, $adjacentChunks] = PopulationUtils::populateChunkWithAdjacents(
-			$this->worldMinY,
-			$this->worldMaxY,
-			$this->generator,
-			$chunkX,
-			$chunkZ,
-			$centerChunk,
-			$adjacentChunks
-		);
+		try{
+			[$centerChunk, $adjacentChunks] = PopulationUtils::populateChunkWithAdjacents(
+				$this->worldMinY,
+				$this->worldMaxY,
+				$this->generator,
+				$chunkX,
+				$chunkZ,
+				$centerChunk,
+				$adjacentChunks
+			);
+		}catch(GenerationException $e){
+			$onCompletion($e, []);
+			return;
+		}
 
 		$onCompletion($centerChunk, $adjacentChunks);
 	}

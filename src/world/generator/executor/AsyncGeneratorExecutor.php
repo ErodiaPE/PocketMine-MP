@@ -25,6 +25,7 @@ namespace pocketmine\world\generator\executor;
 
 use pocketmine\scheduler\AsyncPool;
 use pocketmine\world\format\Chunk;
+use pocketmine\world\generator\bridge\GenerationException;
 use pocketmine\world\generator\PopulationTask;
 use function array_key_exists;
 
@@ -87,7 +88,10 @@ final class AsyncGeneratorExecutor implements GeneratorExecutor{
 			$chunkZ,
 			$centerChunk,
 			$adjacentChunks,
-			$onCompletion
+			$onCompletion,
+			static function(GenerationException $error) use ($onCompletion) : void{
+				$onCompletion($error, []);
+			}
 		);
 		$workerId = $this->reserveWorker ? $this->workerPool->selectWorkerForGeneration() : $this->workerPool->selectWorker();
 		if(isset($this->generatorRegisteredWorkers[$workerId]) && !$this->workerPool->isWorkerRunning($workerId)){

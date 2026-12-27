@@ -907,7 +907,39 @@ final class BlockTypeIds{
 	public const RED_POPLAR_LEAVES = 10875;
 	public const YELLOW_POPLAR_LEAVES = 10876;
 
-	public const FIRST_UNUSED_BLOCK_ID = 10877;
+	public const END_GATEWAY = 10877;
+	public const BUSH = 10878;
+	public const DRIED_GHAST = 10879;
+	public const DRIPSTONE_BLOCK = 10880;
+	public const KELP = 10881;
+	public const MOSS_BLOCK = 10882;
+	public const MOSS_CARPET = 10883;
+	public const POINTED_DRIPSTONE = 10884;
+	public const SEAGRASS = 10885;
+	public const BUBBLE_COLUMN = 10886;
+	public const LEAF_LITTER = 10887;
+	public const POWDER_SNOW = 10888;
+	public const SULFUR_SPIKE = 10889;
+	public const WILDFLOWERS = 10890;
+
+	public const DECORATED_POT = 10891;
+	public const DISPENSER = 10892;
+	public const TRIAL_SPAWNER = 10893;
+	public const VAULT = 10894;
+
+	public const FIREFLY_BUSH = 10895;
+	public const OPEN_EYEBLOSSOM = 10896;
+	public const CLOSED_EYEBLOSSOM = 10897;
+	public const TALL_DRY_GRASS = 10898;
+	public const SHORT_DRY_GRASS = 10899;
+	public const PALE_MOSS_BLOCK = 10900;
+	public const PALE_HANGING_MOSS = 10901;
+	public const PALE_MOSS_CARPET = 10902;
+	public const MANGROVE_PROPAGULE = 10903;
+	public const SCULK_SENSOR = 10904;
+	public const SCULK_VEIN = 10905;
+
+	public const FIRST_UNUSED_BLOCK_ID = 10906;
 
 	private static int $nextDynamicId = self::FIRST_UNUSED_BLOCK_ID;
 

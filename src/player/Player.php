@@ -929,8 +929,13 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 						(new PlayerPostChunkSendEvent($this, $X, $Z))->call();
 					});
 				},
-				static function() : void{
-					//NOOP: we'll re-request this if it fails anyway
+				function() use ($index, $world) : void{
+					if($this->isConnected() && $world === $this->getWorld() && ($this->usedChunks[$index] ?? null) === UsedChunkStatus::REQUESTED_GENERATION){
+						// A temporary generator failure must not consume a request slot forever.
+						unset($this->activeChunkGenerationRequests[$index]);
+						$this->usedChunks[$index] = UsedChunkStatus::NEEDED;
+						$this->nextChunkOrderRun = min($this->nextChunkOrderRun, 20);
+					}
 				}
 			);
 		}

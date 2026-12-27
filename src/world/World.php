@@ -100,12 +100,15 @@ use pocketmine\world\format\io\leveldb\LevelDB;
 use pocketmine\world\format\io\WritableWorldProvider;
 use pocketmine\world\format\LightArray;
 use pocketmine\world\format\SubChunk;
+use pocketmine\world\generator\bridge\BridgeGenerator;
+use pocketmine\world\generator\bridge\GenerationException;
 use pocketmine\world\generator\executor\AsyncGeneratorExecutor;
 use pocketmine\world\generator\executor\GeneratorExecutor;
 use pocketmine\world\generator\executor\GeneratorExecutorSetupParameters;
 use pocketmine\world\generator\executor\SyncGeneratorExecutor;
 use pocketmine\world\generator\GeneratorManager;
 use pocketmine\world\generator\PopulationTask;
+use pocketmine\world\generator\VoidGenerator;
 use pocketmine\world\light\BlockLightUpdate;
 use pocketmine\world\light\LightPopulationTask;
 use pocketmine\world\light\SkyLightUpdate;
@@ -392,6 +395,8 @@ class World implements ChunkManager{
 	private static int $nextSoundHandleId = 0;
 
 	private readonly GeneratorExecutor $generatorExecutor;
+	private readonly bool $needsAdjacentChunks;
+	private readonly bool $isVoidGenerator;
 
 	private bool $autoSave = true;
 
@@ -563,6 +568,8 @@ class World implements ChunkManager{
 			generatorClass: $generator->getGeneratorClass(),
 			generatorSettings: $this->provider->getWorldData()->getGeneratorOptions()
 		);
+		$this->isVoidGenerator = $generator->getGeneratorClass() === VoidGenerator::class;
+		$this->needsAdjacentChunks = !$this->isVoidGenerator && !is_a($generator->getGeneratorClass(), BridgeGenerator::class, true);
 		$this->generatorExecutor = $generator->isFast() ?
 			new SyncGeneratorExecutor($executorSetupParameters) :
 			new AsyncGeneratorExecutor(
@@ -578,8 +585,8 @@ class World implements ChunkManager{
 			$this->logger->debug("Cancelling unfulfilled generation requests");
 
 			foreach($this->chunkPopulationRequestMap as $chunkHash => $promise){
-				$promise->reject();
 				unset($this->chunkPopulationRequestMap[$chunkHash]);
+				$promise->reject();
 			}
 			if(count($this->chunkPopulationRequestMap) !== 0){
 				//TODO: this might actually get hit because generation rejection callbacks might try to schedule new
@@ -948,8 +955,9 @@ class World implements ChunkManager{
 				unset($this->chunkLoaders[$chunkHash]);
 				$this->unloadChunkRequest($chunkX, $chunkZ, true);
 				if(isset($this->chunkPopulationRequestMap[$chunkHash]) && !isset($this->activeChunkPopulationTasks[$chunkHash])){
-					$this->chunkPopulationRequestMap[$chunkHash]->reject();
+					$promise = $this->chunkPopulationRequestMap[$chunkHash];
 					unset($this->chunkPopulationRequestMap[$chunkHash]);
+					$promise->reject();
 				}
 			}else{
 				unset($this->chunkLoaders[$chunkHash][$loaderId]);
@@ -3532,8 +3540,9 @@ class World implements ChunkManager{
 
 		if(array_key_exists($chunkHash, $this->chunkPopulationRequestMap)){
 			$this->logger->debug("Rejecting population promise for chunk $x $z");
-			$this->chunkPopulationRequestMap[$chunkHash]->reject();
+			$promise = $this->chunkPopulationRequestMap[$chunkHash];
 			unset($this->chunkPopulationRequestMap[$chunkHash]);
+			$promise->reject();
 			if(isset($this->activeChunkPopulationTasks[$chunkHash])){
 				$this->logger->debug("Marking population task for chunk $x $z as orphaned");
 				$this->activeChunkPopulationTasks[$chunkHash] = false;
@@ -3604,6 +3613,10 @@ class World implements ChunkManager{
 		$x = (int) $v->x;
 		$z = (int) $v->z;
 		$y = (int) min($max - 2, $v->y);
+		// With no floor the downward search would move a void spawn to the build limit.
+		if($this->isVoidGenerator && $chunk->getHighestBlockAt($x & Chunk::COORD_MASK, $z & Chunk::COORD_MASK) === null){
+			return new Position($spawn->x, $y, $spawn->z, $this);
+		}
 		$wasAir = $this->getBlockAt($x, $y - 1, $z)->getTypeId() === BlockTypeIds::AIR; //TODO: bad hack, clean up
 		for(; $y > $this->minY; --$y){
 			if($this->getBlockAt($x, $y, $z)->isFullCube()){
@@ -3742,10 +3755,8 @@ class World implements ChunkManager{
 		if($associatedChunkLoader === null){
 			$temporaryLoader = new class implements ChunkLoader{};
 			$this->registerChunkLoader($temporaryLoader, $chunkX, $chunkZ);
-			$resolver->getPromise()->onCompletion(
-				fn() => $this->unregisterChunkLoader($temporaryLoader, $chunkX, $chunkZ),
-				static function() : void{}
-			);
+			$release = fn() => $this->unregisterChunkLoader($temporaryLoader, $chunkX, $chunkZ);
+			$resolver->getPromise()->onCompletion($release, $release);
 		}
 		return $resolver->getPromise();
 	}
@@ -3898,14 +3909,14 @@ class World implements ChunkManager{
 			}
 
 			$centerChunk = $this->loadChunk($chunkX, $chunkZ);
-			$adjacentChunks = $this->getAdjacentChunks($chunkX, $chunkZ);
+			$adjacentChunks = $this->needsAdjacentChunks ? $this->getAdjacentChunks($chunkX, $chunkZ) : [];
 
 			$this->generatorExecutor->populate(
 				$chunkX,
 				$chunkZ,
 				$centerChunk,
 				$adjacentChunks,
-				function(Chunk $centerChunk, array $adjacentChunks) use ($chunkPopulationLockId, $chunkX, $chunkZ, $temporaryChunkLoader) : void{
+				function(Chunk|GenerationException $centerChunk, array $adjacentChunks) use ($chunkPopulationLockId, $chunkX, $chunkZ, $temporaryChunkLoader) : void{
 					if(!$this->isLoaded()){
 						return;
 					}
@@ -3925,7 +3936,7 @@ class World implements ChunkManager{
 	 * @param Chunk[] $adjacentChunks chunkHash => chunk
 	 * @phpstan-param array<int, Chunk> $adjacentChunks
 	 */
-	private function generateChunkCallback(ChunkLockId $chunkLockId, int $x, int $z, Chunk $chunk, array $adjacentChunks, ChunkLoader $temporaryChunkLoader) : void{
+	private function generateChunkCallback(ChunkLockId $chunkLockId, int $x, int $z, Chunk|GenerationException $chunk, array $adjacentChunks, ChunkLoader $temporaryChunkLoader) : void{
 		$timings = $this->timings->chunkPopulationCompletion;
 		$timings->startTiming();
 
@@ -3946,6 +3957,12 @@ class World implements ChunkManager{
 		if(!$this->activeChunkPopulationTasks[$index]){
 			$this->logger->debug("Discarding orphaned population result for chunk x=$x,z=$z");
 			unset($this->activeChunkPopulationTasks[$index]);
+		}elseif($chunk instanceof GenerationException){
+			$this->logger->error("Cannot generate chunk x=$x,z=$z: " . $chunk->getMessage());
+			$promise = $this->chunkPopulationRequestMap[$index] ?? null;
+			unset($this->activeChunkPopulationTasks[$index], $this->chunkPopulationRequestMap[$index]);
+			$promise?->reject();
+			$this->drainPopulationRequestQueue();
 		}else{
 			if($dirtyChunks === 0){
 				$oldChunk = $this->loadChunk($x, $z);

@@ -308,6 +308,15 @@ worlds:
   # seed: 404
   # generator: FLAT
   # preset: 2;bedrock,59xstone,3xdirt,grass;1
+  #Use a new world name. The void generator has no spawn platform.
+  #empty_world:
+  # generator: void
+  #The worldgen PHP extension provides vanilla, vanilla_nether, vanilla_end
+  #and terraform. See tools/worldgen/README.md for installation.
+  #my_nether:
+  # seed: 236621124415672384
+  # generator: vanilla_nether
+  # preset: "structures=false"
 
 plugins:
   #Setting this to true will cause the legacy structure to be used where plugin data is placed inside the --plugins dir.
