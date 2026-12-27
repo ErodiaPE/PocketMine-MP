@@ -34,6 +34,7 @@ class Dispenser extends Spawnable implements Container, Nameable{
 	use NameableTrait;
 
 	protected DispenserInventory $inventory;
+	private bool $dispensing = false;
 
 	public function __construct(World $world, Vector3 $pos){
 		parent::__construct($world, $pos);
@@ -42,6 +43,25 @@ class Dispenser extends Spawnable implements Container, Nameable{
 
 	protected function createInventory() : DispenserInventory{
 		return new DispenserInventory($this->position);
+	}
+
+	/** @internal */
+	public function beginDispense() : bool{
+		if($this->closed || $this->dispensing){
+			return false;
+		}
+		$this->dispensing = true;
+		return true;
+	}
+
+	/** @internal */
+	public function isDispensing() : bool{
+		return $this->dispensing;
+	}
+
+	/** @internal */
+	public function endDispense() : void{
+		$this->dispensing = false;
 	}
 
 	public function readSaveData(CompoundTag $nbt) : void{

@@ -38,14 +38,13 @@ class PowderSnowBucket extends Item{
 
 	public function onInteractBlock(Player $player, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, array &$returnedItems) : ItemUseResult{
 		$world = $player->getWorld();
-		$pos = $blockReplace->getPosition();
+		$pos = clone $blockReplace->getPosition();
 		if(!$blockReplace->canBeReplaced() || !$world->isInWorld($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ())){
 			return ItemUseResult::NONE;
 		}
 
 		$ev = new PlayerBucketEmptyEvent($player, $blockReplace, $face, $this, VanillaItems::BUCKET(), $player->getInteractionHand());
-		$ev->call();
-		if($ev->isCancelled()){
+		if(!Bucket::callBucketEvent($ev)){
 			return ItemUseResult::FAIL;
 		}
 

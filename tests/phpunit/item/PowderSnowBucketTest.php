@@ -51,6 +51,14 @@ class PowderSnowBucketTest extends TestCase{
 		$air->position($world, 0, 0, 0);
 		$snow = VanillaBlocks::POWDER_SNOW();
 		$snow->position($world, 0, 1, 0);
+		$world->method("getBlockStateIdAt")->willReturnMap([
+			[0, 0, 0, $air->getStateId()],
+			[0, 1, 0, $snow->getStateId()],
+		]);
+		$world->method("getBlockAt")->willReturnMap([
+			[0, 0, 0, true, true, $air],
+			[0, 1, 0, true, true, $snow],
+		]);
 		$list = HandlerListManager::global()->getListFor(PlayerBucketEvent::class);
 		$hands = [];
 		$listener = new RegisteredListener(static function(PlayerBucketEvent $event) use (&$hands) : void{
@@ -90,6 +98,8 @@ class PowderSnowBucketTest extends TestCase{
 
 		$block = VanillaBlocks::AIR();
 		$block->position($world, 0, 0, 0);
+		$world->method("getBlockStateIdAt")->willReturn($inWorld ? $block->getStateId() : null);
+		$world->method("getBlockAt")->willReturn($block);
 		$bucket = VanillaItems::POWDER_SNOW_BUCKET();
 		$returnedItems = [];
 

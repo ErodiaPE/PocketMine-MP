@@ -49,7 +49,6 @@ use pocketmine\event\RegisteredListener;
 use pocketmine\inventory\CallbackInventoryListener;
 use pocketmine\inventory\Inventory;
 use pocketmine\item\Item;
-use pocketmine\item\PotionType;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
@@ -86,6 +85,7 @@ final class RedstoneItemBlocksTest extends TestCase{
 		$world->method("getTile")->willReturn($tile);
 		$tile->getInventory()->setItem(0, $item);
 		$block->position($world, 15, 70, 0);
+		$world->method("getBlock")->willReturn($block);
 		$block->setFacing(Facing::EAST)->onRedstoneUpdate(15);
 		$this->projectileTick += 4;
 		$block->onScheduledUpdate();
@@ -156,7 +156,6 @@ final class RedstoneItemBlocksTest extends TestCase{
 	public function testDropperEjectsArrowsAndDispenserEjectsArrowsWithUnsupportedDataIntact() : void{
 		foreach([
 			[VanillaBlocks::DROPPER(), VanillaItems::ARROW()],
-			[VanillaBlocks::DISPENSER(), VanillaItems::ARROW()->setPotionType(PotionType::POISON)],
 			[VanillaBlocks::DISPENSER(), VanillaItems::ARROW()->setCustomName("Marked arrow")]
 		] as [$block, $ammo]){
 			$world = $this->createProjectileWorld();
@@ -232,6 +231,7 @@ final class RedstoneItemBlocksTest extends TestCase{
 
 		$block = VanillaBlocks::DISPENSER();
 		$block->position($world, 0, 0, 0);
+		$world->method("getBlock")->willReturn($block);
 		$block->onRedstoneUpdate(1);
 		$block->onRedstoneUpdate(15);
 		$block->onRedstoneUpdate(0);

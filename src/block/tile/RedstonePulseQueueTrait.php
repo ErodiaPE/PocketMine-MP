@@ -25,6 +25,7 @@ namespace pocketmine\block\tile;
 
 use pocketmine\nbt\tag\CompoundTag;
 use function array_key_first;
+use function ksort;
 use function max;
 use function sort;
 
@@ -71,10 +72,11 @@ trait RedstonePulseQueueTrait{
 		$this->readSaveData($data);
 	}
 
-	public function queueRedstonePulse(int $delay) : void{
+	public function queueRedstonePulse(int $delay, int $count = 1) : void{
 		$world = $this->position->getWorld();
 		$due = $world->getServer()->getTick() + $delay;
-		$this->redstonePulses[$due] = ($this->redstonePulses[$due] ?? 0) + 1;
+		$this->redstonePulses[$due] = ($this->redstonePulses[$due] ?? 0) + $count;
+		ksort($this->redstonePulses);
 		$world->scheduleDelayedBlockUpdate($this->position, $delay);
 	}
 
