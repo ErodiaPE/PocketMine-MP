@@ -1231,6 +1231,11 @@ class Server{
 					}
 				}
 
+				$spawnPosition = $generatorEntry->getSpawnPosition($creationOptions->getSeed(), $creationOptions->getDimension());
+				if($spawnPosition !== null){
+					$creationOptions->setSpawnPosition($spawnPosition);
+				}
+
 				$this->worldManager->generateWorld($name, $creationOptions);
 			}
 		}
@@ -1264,6 +1269,11 @@ class Server{
 					$creationOptions->setSeed($convertedSeed);
 				}
 				$creationOptions->setDifficulty($this->getDifficulty());
+
+				$spawnPosition = $generatorEntry->getSpawnPosition($creationOptions->getSeed(), $creationOptions->getDimension());
+				if($spawnPosition !== null){
+					$creationOptions->setSpawnPosition($spawnPosition);
+				}
 
 				$this->worldManager->generateWorld($default, $creationOptions);
 			}

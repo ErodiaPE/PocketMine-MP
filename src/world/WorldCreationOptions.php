@@ -27,7 +27,6 @@ use pocketmine\math\Vector3;
 use pocketmine\utils\Limits;
 use pocketmine\utils\Utils;
 use pocketmine\world\generator\Generator;
-use pocketmine\world\generator\GeneratorManager;
 use pocketmine\world\generator\normal\Normal;
 use function random_int;
 
@@ -103,12 +102,7 @@ final class WorldCreationOptions{
 	}
 
 	public function getSpawnPosition() : Vector3{
-		if($this->spawnPosition !== null){
-			return $this->spawnPosition;
-		}
-		$manager = GeneratorManager::getInstance();
-		$entry = $manager->getGenerator($manager->getGeneratorName($this->generatorClass));
-		return $entry?->getSpawnPosition($this->seed, $this->getDimension()) ?? new Vector3(256, 70, 256);
+		return $this->spawnPosition ?? $this->generatorClass::getDefaultSpawnPosition($this->seed, $this->getDimension()) ?? new Vector3(256, 70, 256);
 	}
 
 	/** @return $this */

@@ -46,6 +46,7 @@ final class SpawnResponsePacketHandler extends PacketHandler{
 
 	/**
 	 * Accept both Axolotl's callback-only form and Erodia's (session, callback), including named arguments.
+	 * Pass the session to handle chunk cache reports and dimension acknowledgements during spawn.
 	 * @phpstan-param NetworkSession|(\Closure() : void)|null $session
 	 * @phpstan-param (\Closure() : void)|null $responseCallback
 	 */

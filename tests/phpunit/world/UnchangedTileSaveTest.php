@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\world;
 
 use PHPUnit\Framework\TestCase;
+use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\tile\Chest;
 use pocketmine\block\tile\Container;
 use pocketmine\block\tile\Sign;
@@ -50,7 +51,7 @@ final class UnchangedTileSaveTest extends TestCase{
 
 	public function setUp() : void{
 		Timings::init();
-		$this->world = $this->getMockBuilder(World::class)->disableOriginalConstructor()->onlyMethods(["removeTile", "getDisplayName"])->getMock();
+		$this->world = $this->getMockBuilder(World::class)->disableOriginalConstructor()->onlyMethods(["removeTile", "getDisplayName", "isSpawnChunk"])->getMock();
 		$provider = $this->createMock(WritableWorldProvider::class);
 		$provider->method("saveChunk")->willReturnCallback(function(int $x, int $z, ChunkData $data) : void{
 			$this->written[] = $data;
@@ -93,6 +94,17 @@ final class UnchangedTileSaveTest extends TestCase{
 		self::assertTrue($this->save());
 		self::assertSame([$nbt], $this->written[0]->getTileNBT());
 		self::assertSame($chest, $this->chunk->getBlockStateId(1, 150, 1));
+
+		(new \ReflectionProperty(World::class, "blockStateRegistry"))->setValue($this->world, RuntimeBlockStateRegistry::getInstance());
+		$replacement = new Chunk([], true);
+		$replacement->setBlockStateId(1, 150, 1, $chest);
+		$this->world->setChunk(0, 0, $replacement);
+		self::assertTrue($this->save());
+		self::assertSame([$nbt], $this->written[1]->getTileNBT());
+
+		$this->world->setChunk(0, 0, new Chunk([], true));
+		self::assertTrue($this->save());
+		self::assertSame([], $this->written[2]->getTileNBT());
 	}
 
 	public function testPendingDespawnIsNotSavedWithChunk() : void{

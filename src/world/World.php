@@ -3084,6 +3084,27 @@ class World implements ChunkManager{
 		return isset($this->chunkLock[World::chunkHash($chunkX, $chunkZ)]);
 	}
 
+	/**
+	 * Population can replace a chunk while keeping its out-of-bounds terrain intact.
+	 * Transfer hidden block entities only if the replacement still has a compatible block.
+	 */
+	private function canTransferInactiveTile(CompoundTag $nbt, Chunk $oldChunk, Chunk $newChunk) : bool{
+		$x = $nbt->getTag(Tile::TAG_X);
+		$z = $nbt->getTag(Tile::TAG_Z);
+		$y = $nbt->getInt(Tile::TAG_Y);
+		if(!$x instanceof IntTag || !$z instanceof IntTag || $y < self::Y_MIN || $y >= self::Y_MAX){
+			return false;
+		}
+		$localX = $x->getValue() & Chunk::COORD_MASK;
+		$localZ = $z->getValue() & Chunk::COORD_MASK;
+		$oldState = $oldChunk->getBlockStateId($localX, $y, $localZ);
+		$newState = $newChunk->getBlockStateId($localX, $y, $localZ);
+		$tileClass = $this->blockStateRegistry->fromStateId($newState)->getIdInfo()->getTileClass();
+		return $tileClass !== null &&
+			$this->blockStateRegistry->fromStateId($oldState)->getIdInfo()->getTileClass() === $tileClass &&
+			$newChunk->getTile($localX, $y, $localZ) === null;
+	}
+
 	public function setChunk(int $chunkX, int $chunkZ, Chunk $chunk) : void{
 		foreach($chunk->getSubChunks() as $subChunk){
 			foreach($subChunk->getBlockLayersReadOnly() as $blockLayer){
@@ -3098,6 +3119,15 @@ class World implements ChunkManager{
 		$chunkHash = World::chunkHash($chunkX, $chunkZ);
 		$oldChunk = $this->loadChunk($chunkX, $chunkZ);
 		if($oldChunk !== null && $oldChunk !== $chunk){
+			if(isset($this->inactiveTileNBT[$chunkHash])){
+				$inactive = $this->inactiveTileNBT[$chunkHash];
+				unset($this->inactiveTileNBT[$chunkHash]);
+				foreach($inactive as $nbt){
+					if($this->canTransferInactiveTile($nbt, $oldChunk, $chunk)){
+						$this->inactiveTileNBT[$chunkHash][] = $nbt;
+					}
+				}
+			}
 			$deletedTiles = 0;
 			$transferredTiles = 0;
 			foreach($oldChunk->getTiles() as $oldTile){

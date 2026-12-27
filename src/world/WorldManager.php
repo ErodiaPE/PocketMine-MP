@@ -173,8 +173,8 @@ class WorldManager{
 	/**
 	 * Loads a world from the data directory
 	 *
-	 * @param bool $autoUpgrade Converts worlds to the default format if the world's format is not writable / deprecated
-	 * @param Dimension|null $dimension Override the saved dimension on load. Has no effect on already loaded worlds.
+	 * @param bool           $autoUpgrade Converts worlds to the default format if the world's format is not writable / deprecated
+	 * @param Dimension|null $dimension   Override the saved dimension on load. Has no effect on already loaded worlds.
 	 *
 	 * @throws WorldException
 	 */

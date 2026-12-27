@@ -58,6 +58,12 @@ final class DimensionTest extends TestCase{
 		self::assertSame([$minSection, $maxSection], ChunkSerializer::getDimensionChunkBounds($protocolId));
 	}
 
+	public function testUnregisteredGeneratorCanResolveSpawnBeforeRegistration() : void{
+		$generator = new class(0, "") extends VoidGenerator{};
+		$options = WorldCreationOptions::create()->setGeneratorClass($generator::class)->setDimension(Dimension::THE_END);
+		self::assertEquals(new Vector3(0, 1, 0), $options->getSpawnPosition());
+	}
+
 	public function testVoidSpawnFollowsPlatformInEveryDimension() : void{
 		$options = WorldCreationOptions::create()->setGeneratorClass(VoidGenerator::class);
 		$generator = new VoidGenerator($options->getSeed(), "");
@@ -116,7 +122,7 @@ final class DimensionTest extends TestCase{
 
 	/**
 	 * @param \Closure(string, string, WorldCreationOptions) : void $generate
-	 * @param \Closure(string) : BaseNbtWorldData $load
+	 * @param \Closure(string) : BaseNbtWorldData                   $load
 	 */
 	#[DataProvider('worldDataFactories')]
 	public function testDimensionSurvivesSavingAndReloadingWorldData(\Closure $generate, \Closure $load) : void{
