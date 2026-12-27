@@ -2918,7 +2918,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			$start = $this->startAction;
 			$sneakStart = $this->sneakBlockStartTick;
 			$oldShield = clone $shield;
-			$shield->applyDamage((int) ceil($damage));
+			$shield->applyDamage($damage >= PHP_INT_MAX ? PHP_INT_MAX : (int) ceil($damage));
 			$this->returnItemsFromAction($hand, $oldShield, $shield, []);
 			//Writing durability fires the inventory listener. Keep the same uninterrupted block.
 			if(!$shield->isBroken() && $hand->getInventory($this)->getItemInHand()->equalsExact($shield)){

@@ -30,7 +30,9 @@ use pocketmine\block\VanillaBlocks;
 use pocketmine\entity\animation\ArmSwingAnimation;
 use pocketmine\entity\Attribute;
 use pocketmine\entity\AttributeMap;
+use pocketmine\entity\effect\EffectInstance;
 use pocketmine\entity\effect\EffectManager;
+use pocketmine\entity\effect\VanillaEffects;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Human;
 use pocketmine\entity\HungerManager;
@@ -50,6 +52,8 @@ use pocketmine\inventory\PlayerOffHandInventory;
 use pocketmine\inventory\transaction\action\SlotChangeAction;
 use pocketmine\inventory\transaction\InventoryTransaction;
 use pocketmine\inventory\transaction\TransactionValidationException;
+use pocketmine\item\enchantment\EnchantmentInstance;
+use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\item\Item;
 use pocketmine\item\Shield;
 use pocketmine\item\VanillaItems;
@@ -278,8 +282,7 @@ final class OffHandTest extends TestCase{
 		}
 	}
 
-	public function testBlockingProtectsPlayerAndDamagesOnlyRaisedShield() : void{
-		$attacker = $this->player(GameMode::SURVIVAL, z: 2);
+	private function playerFacingAttacker(Player $attacker) : Player{
 		$manager = self::createStub(WorldManager::class);
 		$manager->method("findEntity")->willReturn($attacker);
 		$server = self::createStub(Server::class);
@@ -287,7 +290,12 @@ final class OffHandTest extends TestCase{
 		$world = self::createStub(World::class);
 		$world->method("isLoaded")->willReturn(true);
 		$world->method("getServer")->willReturn($server);
-		$player = $this->player(GameMode::SURVIVAL, true, $world);
+		return $this->player(GameMode::SURVIVAL, true, $world);
+	}
+
+	public function testBlockingProtectsPlayerAndDamagesOnlyRaisedShield() : void{
+		$attacker = $this->player(GameMode::SURVIVAL, z: 2);
+		$player = $this->playerFacingAttacker($attacker);
 		$player->getInventory()->setItemInHand($main = VanillaItems::SHIELD());
 		$player->getOffHandInventory()->setItemInHand(VanillaItems::SHIELD());
 		self::assertTrue($player->withInteractionHand(Hand::OFFHAND, $player->useHeldItem(...)));
@@ -315,6 +323,25 @@ final class OffHandTest extends TestCase{
 		$modified->setModifier(0, EntityDamageEvent::MODIFIER_SHIELD);
 		self::assertGreaterThan(0, $modified->getFinalDamage());
 		self::assertLessThan(5, $modified->getFinalDamage());
+	}
+
+	public function testExtremeStrengthBreaksAnEnchantedShieldWithoutHurtingThePlayer() : void{
+		$attacker = $this->player(GameMode::SURVIVAL, z: 2);
+		$attacker->getEffects()->add(new EffectInstance(VanillaEffects::STRENGTH(), amplifier: 255));
+		$player = $this->playerFacingAttacker($attacker);
+		$shield = VanillaItems::SHIELD();
+		$shield->addEnchantment(new EnchantmentInstance(VanillaEnchantments::UNBREAKING(), 3));
+		$player->getOffHandInventory()->setItemInHand($shield);
+		self::assertTrue($player->withInteractionHand(Hand::OFFHAND, $player->useHeldItem(...)));
+		$this->tick += Shield::RAISE_TICKS;
+		$health = $player->getHealth();
+		$hit = new EntityDamageByEntityEvent($attacker, $player, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 8);
+		self::assertGreaterThan(1.0e30, $hit->getFinalDamage());
+		$player->attack($hit);
+		self::assertTrue($hit->isBlockedByShield());
+		self::assertSame($health, $player->getHealth());
+		self::assertTrue($player->getOffHandInventory()->getItemInHand()->isNull());
+		self::assertNull($player->getRaisedShieldHand());
 	}
 
 	public function testShieldBlocksOnlyFrontalBlockExplosions() : void{
