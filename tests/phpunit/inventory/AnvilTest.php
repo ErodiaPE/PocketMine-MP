@@ -178,6 +178,18 @@ final class AnvilTest extends TestCase{
 		self::assertTrue($cleared->result->equalsExact($input));
 	}
 
+	public function testExistingNameOutsideRenameLimitsDoesNotPreventRepair() : void{
+		foreach([str_repeat("a", 31), "Line 1\nLine 2"] as $name){
+			$input = VanillaItems::IRON_SWORD()->setDamage(95)->setCustomName($name);
+			$recipe = AnvilRecipe::calculate($input, VanillaItems::IRON_INGOT()->setCount(4), $name);
+			self::assertNotNull($recipe);
+			self::assertSame($name, $recipe->result->getCustomName());
+			self::assertSame(2, $recipe->levelCost);
+			self::assertNull(AnvilRecipe::calculate(VanillaItems::IRON_SWORD()->setDamage(95), VanillaItems::IRON_INGOT()->setCount(4), $name));
+			self::assertNull(AnvilRecipe::calculate($input, VanillaItems::AIR(), $name));
+		}
+	}
+
 	public function testRenameLengthCountsUnicodeCharactersAndRejectsControlsAndMalformedInput() : void{
 		$book = VanillaItems::BOOK();
 		$air = VanillaItems::AIR();

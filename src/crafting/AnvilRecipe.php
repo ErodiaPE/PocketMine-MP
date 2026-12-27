@@ -135,7 +135,7 @@ final class AnvilRecipe{
 		$cost = 0;
 		$used = 0;
 		$prior = self::priorWork($input);
-		if($name !== null){
+		if($name !== null && $name !== $input->getCustomName()){
 			if(!mb_check_encoding($name, "UTF-8") || mb_strlen($name, "UTF-8") > 30 || preg_match('/[\x00-\x1f\x7f]/', $name) !== 0){
 				return null;
 			}
