@@ -71,6 +71,7 @@ use pocketmine\world\sound\EntityShortFallSound;
 use pocketmine\world\sound\ItemBreakSound;
 use function abs;
 use function array_shift;
+use function array_sum;
 use function atan2;
 use function ceil;
 use function count;
@@ -83,6 +84,7 @@ use function mt_rand;
 use function round;
 use function sqrt;
 use const M_PI;
+use const PHP_INT_MAX;
 use const SORT_NUMERIC;
 
 abstract class Living extends Entity{
@@ -139,6 +141,14 @@ abstract class Living extends Entity{
 	protected function getInitialDragMultiplier() : float{ return 0.02; }
 
 	protected function getInitialGravity() : float{ return 0.08; }
+
+	protected function getEffectiveGravity() : float{
+		$gravity = parent::getEffectiveGravity();
+		if($this->motion->y <= 0 && $this->effectManager->has(VanillaEffects::SLOW_FALLING())){
+			return min($gravity, 0.01);
+		}
+		return $gravity;
+	}
 
 	abstract public function getName() : string;
 
@@ -379,6 +389,16 @@ abstract class Living extends Entity{
 		}
 	}
 
+	protected function updateFallState(float $distanceThisTick, bool $onGround) : ?float{
+		if($this->effectManager->has(VanillaEffects::SLOW_FALLING())){
+			// Still let the landing block react, without accumulating distance or trampling farmland.
+			$landed = $onGround && ($distanceThisTick < 0 || $this->fallDistance > 0);
+			$this->resetFallDistance();
+			return $landed ? $this->onHitGround() : null;
+		}
+		return parent::updateFallState($distanceThisTick, $onGround);
+	}
+
 	protected function calculateFallDamage(float $fallDistance) : float{
 		return ceil($fallDistance - 3 - (($jumpBoost = $this->effectManager->get(VanillaEffects::JUMP_BOOST())) !== null ? $jumpBoost->getEffectLevel() : 0));
 	}
@@ -442,39 +462,60 @@ abstract class Living extends Entity{
 	}
 
 	/**
+	 * Compare the full mitigated hits, even if the previous hit only applied a difference
+	 * or consumed absorption hearts. Include any changes made by event handlers.
+	 */
+	private static function getDamageForCooldown(EntityDamageEvent $source) : float{
+		$modifiers = $source->getModifiers();
+		unset(
+			$modifiers[EntityDamageEvent::MODIFIER_PREVIOUS_DAMAGE_COOLDOWN],
+			$modifiers[EntityDamageEvent::MODIFIER_ABSORPTION],
+			$modifiers[EntityDamageEvent::MODIFIER_TOTEM]
+		);
+		return max(0, $source->getBaseDamage() + array_sum($modifiers));
+	}
+
+	/**
 	 * Called prior to EntityDamageEvent execution to apply modifications to the event's damage, such as reduction due
 	 * to effects or armour.
 	 */
 	public function applyDamageModifiers(EntityDamageEvent $source) : void{
-		if($this->lastDamageCause !== null && $this->attackTime > 0){
-			if($this->lastDamageCause->getBaseDamage() >= $source->getBaseDamage()){
-				$source->cancel();
-			}
-			$source->setModifier(-$this->lastDamageCause->getBaseDamage(), EntityDamageEvent::MODIFIER_PREVIOUS_DAMAGE_COOLDOWN);
-		}
-		if($source->canBeReducedByArmor()){
-			//MCPE uses the same system as PC did pre-1.9
-			$source->setModifier(-$source->getFinalDamage() * $this->getArmorPoints() * 0.04, EntityDamageEvent::MODIFIER_ARMOR);
-		}
-
-		$cause = $source->getCause();
-		if(($resistance = $this->effectManager->get(VanillaEffects::RESISTANCE())) !== null && $cause !== EntityDamageEvent::CAUSE_VOID && $cause !== EntityDamageEvent::CAUSE_SUICIDE){
-			$source->setModifier(-$source->getFinalDamage() * min(1, 0.2 * $resistance->getEffectLevel()), EntityDamageEvent::MODIFIER_RESISTANCE);
-		}
-
+		$toughness = 0;
 		$totalEpf = 0;
 		foreach($this->armorInventory->getContents() as $item){
 			if($item instanceof Armor){
+				$toughness += $item->getToughness();
 				$totalEpf += $item->getEnchantmentProtectionFactor($source);
 			}
 		}
-		$source->setModifier(-$source->getFinalDamage() * min(ceil(min($totalEpf, 25) * (mt_rand(50, 100) / 100)), 20) * 0.04, EntityDamageEvent::MODIFIER_ARMOR_ENCHANTMENTS);
+		if($source->canBeReducedByArmor()){
+			$damage = $source->getFinalDamage();
+			$points = max(0, $this->getArmorPoints());
+			// Only effective defence is capped. Extra armour still helps against stronger hits.
+			$effectivePoints = min(20, max($points / 5, $points - $damage / (2 + max(0, $toughness) / 4)));
+			$source->setModifier(-$damage * $effectivePoints / 25, EntityDamageEvent::MODIFIER_ARMOR);
+		}
 
-		$source->setModifier(-min($this->getAbsorption(), $source->getFinalDamage()), EntityDamageEvent::MODIFIER_ABSORPTION);
+		$cause = $source->getCause();
+		if($cause !== EntityDamageEvent::CAUSE_VOID && $cause !== EntityDamageEvent::CAUSE_STARVATION && $cause !== EntityDamageEvent::CAUSE_SUICIDE){
+			if(($resistance = $this->effectManager->get(VanillaEffects::RESISTANCE())) !== null){
+				$source->setModifier(-$source->getFinalDamage() * min(1, 0.2 * $resistance->getEffectLevel()), EntityDamageEvent::MODIFIER_RESISTANCE);
+			}
+			$source->setModifier(-$source->getFinalDamage() * min(20, max(0, $totalEpf)) / 25, EntityDamageEvent::MODIFIER_ARMOR_ENCHANTMENTS);
+		}
 
 		if($cause === EntityDamageEvent::CAUSE_FALLING_BLOCK && $this->armorInventory->getHelmet() instanceof Armor){
 			$source->setModifier(-($source->getFinalDamage() / 4), EntityDamageEvent::MODIFIER_ARMOR_HELMET);
 		}
+
+		if($this->lastDamageCause !== null && $this->attackTime > 0){
+			$previous = self::getDamageForCooldown($this->lastDamageCause);
+			if($previous >= $source->getFinalDamage()){
+				$source->cancel();
+			}
+			$source->setModifier(-$previous, EntityDamageEvent::MODIFIER_PREVIOUS_DAMAGE_COOLDOWN);
+		}
+		$source->setModifier(-min($this->getAbsorption(), $source->getFinalDamage()), EntityDamageEvent::MODIFIER_ABSORPTION);
 	}
 
 	/**
@@ -485,7 +526,14 @@ abstract class Living extends Entity{
 	protected function applyPostDamageEffects(EntityDamageEvent $source) : void{
 		$this->setAbsorption(max(0, $this->getAbsorption() + $source->getModifier(EntityDamageEvent::MODIFIER_ABSORPTION)));
 		if($source->canBeReducedByArmor()){
-			$this->damageArmor($source->getBaseDamage());
+			// Even a stronger hit during immunity wears armour for the full, unmitigated attack.
+			$this->damageArmor(
+				$source->getBaseDamage() +
+				$source->getModifier(EntityDamageEvent::MODIFIER_WEAPON_ENCHANTMENTS) +
+				$source->getModifier(EntityDamageEvent::MODIFIER_STRENGTH) +
+				$source->getModifier(EntityDamageEvent::MODIFIER_WEAKNESS) +
+				$source->getModifier(EntityDamageEvent::MODIFIER_CRITICAL)
+			);
 		}
 
 		if($source instanceof EntityDamageByEntityEvent && ($attacker = $source->getDamager()) !== null){
@@ -523,7 +571,8 @@ abstract class Living extends Entity{
 	 * point to each armour piece, but never less than 1 total.
 	 */
 	public function damageArmor(float $damage) : void{
-		$durabilityRemoved = (int) max(floor($damage / 4), 1);
+		$wear = max(floor($damage / 4), 1);
+		$durabilityRemoved = $wear >= PHP_INT_MAX ? PHP_INT_MAX : (int) $wear;
 
 		$armor = $this->armorInventory->getContents();
 		foreach($armor as $slotId => $item){
@@ -578,11 +627,10 @@ abstract class Living extends Entity{
 			return;
 		}
 
-		if($this->attackTime <= 0){
-			//this logic only applies if the entity was cold attacked
-
-			$this->attackTime = $source->getAttackCooldown();
-
+		// A stronger hit during immunity restarts the window, but doesn't repeat the initial knockback.
+		$firstHit = $this->attackTime <= 0;
+		$this->attackTime = $source->getAttackCooldown();
+		if($firstHit){
 			if($source instanceof EntityDamageByChildEntityEvent){
 				$e = $source->getChild();
 				if($e !== null){

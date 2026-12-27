@@ -99,9 +99,8 @@ class EntityDamageEvent extends EntityEvent implements Cancellable{
 	}
 
 	/**
-	 * Sets the base amount of damage applied, optionally recalculating modifiers.
-	 *
-	 * TODO: add ability to recalculate modifiers when this is set
+	 * Sets the base amount of damage. Existing modifiers are not recalculated.
+	 * Use setModifier() to adjust individual bonuses or reductions.
 	 */
 	public function setBaseDamage(float $damage) : void{
 		$this->baseDamage = $damage;
