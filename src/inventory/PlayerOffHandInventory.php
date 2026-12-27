@@ -42,12 +42,17 @@ final class PlayerOffHandInventory extends SimpleInventory{
 		//Apply the same rules to inventory transfers and the swap key. Direct plugin writes and NBT loads
 		//don't go through transaction validation, so existing items can always be retrieved.
 		if($player instanceof Player && !$player->getServer()->getExperiments()->isEnabled(BedrockExperiments::OFFHAND_PARITY)){
-			$this->validators->add(new CallbackSlotValidator(static function(Inventory $inventory, Item $item) : ?TransactionValidationException{
+			$this->validators->add(new CallbackSlotValidator(static function(Inventory $inventory, Item $item, int $slot) : ?TransactionValidationException{
 				//Custom item definitions may opt into off-hand use independently of this experiment.
 				$id = $item->getTypeId();
 				if($id >= ItemTypeIds::FIRST_UNUSED_ITEM_ID || in_array($id, [
 					ItemTypeIds::ARROW, ItemTypeIds::TOTEM, ItemTypeIds::NAUTILUS_SHELL, ItemTypeIds::FIREWORK_ROCKET, ItemTypeIds::SHIELD
 				], true)){
+					return null;
+				}
+				//Allow partial withdrawals of items loaded from a save or placed by a plugin.
+				$current = $inventory->getItem($slot);
+				if($item->getCount() < $current->getCount() && $item->equals($current)){
 					return null;
 				}
 				return new TransactionValidationException("This item requires Off-hand Parity");

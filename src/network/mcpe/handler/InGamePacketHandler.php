@@ -28,6 +28,7 @@ use pocketmine\block\Lectern;
 use pocketmine\block\tile\Sign;
 use pocketmine\block\utils\SignText;
 use pocketmine\entity\Attribute;
+use pocketmine\entity\Entity;
 use pocketmine\entity\InvalidSkinException;
 use pocketmine\event\player\PlayerEditBookEvent;
 use pocketmine\inventory\Hand;
@@ -486,12 +487,24 @@ class InGamePacketHandler extends PacketHandler{
 		}
 	}
 
+	private function isCurrentItemRelease(ReleaseItemTransactionData $data, Hand $hand) : bool{
+		if(!$this->player->isUsingItem() || $this->player->getUsingItemHand() !== $hand ||
+			($hand === Hand::MAINHAND && $data->getHotbarSlot() !== $this->player->getInventory()->getHeldItemIndex())){
+			return false;
+		}
+
+		//A shield may have taken damage while raised. Only consumption requires an unchanged stack.
+		if($data->getActionType() !== ReleaseItemTransactionData::ACTION_CONSUME){
+			return true;
+		}
+		$converter = $this->session->getTypeConverter();
+		$held = $converter->coreItemStackToNet($hand->getInventory($this->player)->getItemInHand());
+		return $converter->itemStacksEqual($held, $data->getItemInHand()->getItemStack());
+	}
+
 	private function handleItemInteraction(UseItemTransactionData|UseItemOnEntityTransactionData|ReleaseItemTransactionData $data) : bool{
 		$hand = $data->getHand() === HandSlot::OFFHAND ? Hand::OFFHAND : Hand::MAINHAND;
-		if($data instanceof ReleaseItemTransactionData && (
-			!$this->player->isUsingItem() || $this->player->getUsingItemHand() !== $hand ||
-			($hand === Hand::MAINHAND && $data->getHotbarSlot() !== $this->player->getInventory()->getHeldItemIndex())
-		)){
+		if($data instanceof ReleaseItemTransactionData && !$this->isCurrentItemRelease($data, $hand)){
 			//A late release must not select the old slot or stop the new action.
 			if($data->getActionType() === ReleaseItemTransactionData::ACTION_CONSUME){
 				$this->syncPredictedHunger();
@@ -503,16 +516,28 @@ class InGamePacketHandler extends PacketHandler{
 			}
 			return true;
 		}
+		if($data instanceof UseItemOnEntityTransactionData){
+			//An interaction with a despawned target must not change the selected slot or interrupt item use.
+			$target = $this->player->getWorld()->getEntity($data->getActorRuntimeId());
+			if($target === null || $target->isFlaggedForDespawn()){
+				return false;
+			}
+			$interact = fn() => $this->handleUseItemOnEntityTransaction($data, $target);
+		}elseif($data instanceof UseItemTransactionData){
+			$interact = fn() => $this->handleUseItemTransaction($data);
+		}else{
+			$interact = fn() => $this->handleReleaseItemTransaction($data);
+		}
 		if($hand === Hand::OFFHAND){
 			//The hotbar slot in an off-hand transaction must never change the selected slot.
 			if($this->session->getExperiments()->isEnabled(BedrockExperiments::OFFHAND_PARITY) && !$this->player->isSpectator() && $this->player->isAlive()){
-				return $this->player->withInteractionHand($hand, fn() => $this->dispatchItemInteraction($data));
+				return $this->player->withInteractionHand($hand, $interact);
 			}
 			$this->inventoryManager->onSlotChange($this->player->getOffHandInventory(), 0);
 		}else{
 			$this->inventoryManager->onClientSelectHotbarSlot($data->getHotbarSlot());
 			if($this->player->selectHotbarSlot($data->getHotbarSlot())){
-				return $this->dispatchItemInteraction($data);
+				return $interact();
 			}
 			$this->inventoryManager->syncSelectedHotbarSlot();
 		}
@@ -523,14 +548,6 @@ class InGamePacketHandler extends PacketHandler{
 			$this->syncBlocksNearby(new Vector3($pos->getX(), $pos->getY(), $pos->getZ()), $data->getFace());
 		}
 		return true;
-	}
-
-	private function dispatchItemInteraction(UseItemTransactionData|UseItemOnEntityTransactionData|ReleaseItemTransactionData $data) : bool{
-		return match(true){
-			$data instanceof UseItemTransactionData => $this->handleUseItemTransaction($data),
-			$data instanceof UseItemOnEntityTransactionData => $this->handleUseItemOnEntityTransaction($data),
-			default => $this->handleReleaseItemTransaction($data)
-		};
 	}
 
 	private function handleUseItemTransaction(UseItemTransactionData $data) : bool{
@@ -630,14 +647,7 @@ class InGamePacketHandler extends PacketHandler{
 		}
 	}
 
-	private function handleUseItemOnEntityTransaction(UseItemOnEntityTransactionData $data) : bool{
-		$target = $this->player->getWorld()->getEntity($data->getActorRuntimeId());
-		//TODO: HACK! We really shouldn't be keeping disconnected players (and generally flagged-for-despawn entities)
-		//in the world's entity table, but changing that is too risky for a hotfix. This workaround will do for now.
-		if($target === null || $target->isFlaggedForDespawn()){
-			return false;
-		}
-
+	private function handleUseItemOnEntityTransaction(UseItemOnEntityTransactionData $data, Entity $target) : bool{
 		switch($data->getActionType()){
 			case UseItemOnEntityTransactionData::ACTION_INTERACT:
 			case UseItemOnEntityTransactionData::ACTION_ITEM_INTERACT:

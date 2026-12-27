@@ -28,6 +28,7 @@ use pocketmine\entity\Location;
 use pocketmine\entity\projectile\Arrow;
 use pocketmine\entity\Zombie;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
+use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\EventPriority;
 use pocketmine\event\HandlerListManager;
 use pocketmine\math\Vector3;
@@ -56,7 +57,7 @@ final class ProjectileTest extends Test{
 			$arrow->close();
 		}
 
-		foreach(["cancel", "zero", "accept"] as $case){
+		foreach(["cancel", "shield", "zero", "accept"] as $case){
 			$restored = EntityFactory::getInstance()->createFromData($world, $nbt);
 			if(!$restored instanceof Arrow){
 				throw new TestFailedException("Failed to restore arrow");
@@ -87,6 +88,8 @@ final class ProjectileTest extends Test{
 			}
 			if($case === "cancel"){
 				$event->cancel();
+			}elseif($case === "shield"){
+				$event->setModifier(-$event->getFinalDamage(), EntityDamageEvent::MODIFIER_SHIELD);
 			}elseif($case === "zero"){
 				$event->setKnockBack(0);
 			}
@@ -100,7 +103,8 @@ final class ProjectileTest extends Test{
 		if(!$this->damageSeen || !$arrow->isFlaggedForDespawn() || $arrow->isCritical()){
 			throw new TestFailedException("Unexpected collision state for $case");
 		}
-		if($target->getHealth() !== ($case === "cancel" ? 20.0 : 9.0) || $target->isOnFire() !== ($case !== "cancel")){
+		$blocked = $case === "cancel" || $case === "shield";
+		if($target->getHealth() !== ($blocked ? 20.0 : 9.0) || $target->isOnFire() === $blocked){
 			throw new TestFailedException("Unexpected damage or fire for $case");
 		}
 		$expected = $case === "accept" ? new Vector3(0.3, 0.4, 1.2) : $before;
