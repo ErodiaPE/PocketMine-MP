@@ -23,10 +23,13 @@ declare(strict_types=1);
 
 namespace pocketmine\inventory\transaction;
 
+use pocketmine\crafting\BundleDyeRecipe;
 use pocketmine\crafting\CraftingManager;
 use pocketmine\crafting\CraftingRecipe;
 use pocketmine\crafting\RecipeIngredient;
 use pocketmine\event\inventory\CraftItemEvent;
+use pocketmine\inventory\SimpleInventory;
+use pocketmine\inventory\transaction\action\SlotChangeAction;
 use pocketmine\item\Item;
 use pocketmine\player\Player;
 use pocketmine\utils\Utils;
@@ -243,8 +246,17 @@ class CraftingTransaction extends InventoryTransaction{
 	}
 
 	private function validateRecipe(CraftingRecipe $recipe, ?int $expectedRepetitions) : int{
+		if($recipe instanceof BundleDyeRecipe){
+			$result = $recipe->getResultForInputs($this->inputs);
+			if($result === null){
+				throw new TransactionValidationException("Expected a single bundle matching the dye recipe");
+			}
+			$recipeResults = [$result];
+		}else{
+			$recipeResults = $recipe->getResultsFor($this->source->getCraftingGrid());
+		}
 		//compute number of times recipe was crafted
-		$repetitions = $this->matchOutputs($this->outputs, $recipe->getResultsFor($this->source->getCraftingGrid()));
+		$repetitions = $this->matchOutputs($this->outputs, $recipeResults);
 		if($expectedRepetitions !== null && $repetitions !== $expectedRepetitions){
 			throw new TransactionValidationException("Expected $expectedRepetitions repetitions, got $repetitions");
 		}
@@ -266,10 +278,7 @@ class CraftingTransaction extends InventoryTransaction{
 			$failed = 0;
 			foreach($this->craftingManager->matchRecipeByOutputs($this->outputs) as $recipe){
 				try{
-					//compute number of times recipe was crafted
-					$this->repetitions = $this->matchOutputs($this->outputs, $recipe->getResultsFor($this->source->getCraftingGrid()));
-					//assert that $repetitions x recipe ingredients should be consumed
-					self::matchIngredients($this->inputs, $recipe->getIngredientList(), $this->repetitions);
+					$this->repetitions = $this->validateRecipe($recipe, null);
 
 					//Success!
 					$this->recipe = $recipe;
@@ -292,5 +301,27 @@ class CraftingTransaction extends InventoryTransaction{
 		$ev = new CraftItemEvent($this, $this->recipe, $this->repetitions, $this->inputs, $this->outputs);
 		$ev->call();
 		return !$ev->isCancelled();
+	}
+
+	protected function prepareActions() : void{
+		parent::prepareActions();
+		if($this->recipe instanceof BundleDyeRecipe){
+			$this->validate();
+		}
+	}
+
+	protected function executeActions() : void{
+		if(!$this->recipe instanceof BundleDyeRecipe){
+			parent::executeActions();
+			return;
+		}
+		$changes = [];
+		foreach($this->actions as $action){
+			if(!$action instanceof SlotChangeAction || !($inventory = $action->getInventory()) instanceof SimpleInventory){
+				throw new TransactionValidationException("Unsupported bundle dyeing action");
+			}
+			$changes[] = [$inventory, $action->getSlot(), $action->getTargetItem()];
+		}
+		SimpleInventory::applySlotChanges($changes);
 	}
 }

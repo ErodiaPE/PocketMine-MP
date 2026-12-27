@@ -38,7 +38,9 @@ use pocketmine\data\bedrock\item\SavedItemData;
 use pocketmine\data\bedrock\item\SavedItemStackData;
 use pocketmine\data\SavedDataLoadingException;
 use pocketmine\errorhandler\ErrorToExceptionHandler;
+use pocketmine\item\Bundle;
 use pocketmine\item\Item;
+use pocketmine\item\VanillaItems;
 use pocketmine\nbt\LittleEndianNbtSerializer;
 use pocketmine\utils\Filesystem;
 use pocketmine\utils\Utils;
@@ -339,6 +341,25 @@ final class CraftingManagerFromDataHelper{
 		}
 
 		//TODO: smithing
+
+		$bundles = [];
+		foreach(VanillaItems::getAll() as $item){
+			if($item instanceof Bundle){
+				$bundles[] = $item;
+			}
+		}
+		foreach($bundles as $output){
+			$color = $output->getColor();
+			if($color === null){
+				continue;
+			}
+			$dye = VanillaItems::DYE()->setColor($color);
+			foreach($bundles as $input){
+				if($input->getColor() !== $color){
+					$result->registerShapelessRecipe(new BundleDyeRecipe($input, $dye, $output));
+				}
+			}
+		}
 
 		return $result;
 	}

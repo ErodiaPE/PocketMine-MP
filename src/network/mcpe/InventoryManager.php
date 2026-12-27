@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\network\mcpe;
 
+use pmmp\encoding\ByteBufferWriter;
 use pocketmine\block\inventory\AnvilInventory;
 use pocketmine\block\inventory\BlockInventory;
 use pocketmine\block\inventory\BrewingStandInventory;
@@ -45,13 +46,16 @@ use pocketmine\inventory\ChestBoatInventory;
 use pocketmine\inventory\Inventory;
 use pocketmine\inventory\transaction\action\SlotChangeAction;
 use pocketmine\inventory\transaction\InventoryTransaction;
+use pocketmine\item\Bundle;
 use pocketmine\item\enchantment\EnchantingOption;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\Item;
+use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\cache\CreativeInventoryCache;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\ContainerClosePacket;
 use pocketmine\network\mcpe\protocol\ContainerOpenPacket;
+use pocketmine\network\mcpe\protocol\ContainerRegistryCleanupPacket;
 use pocketmine\network\mcpe\protocol\ContainerSetDataPacket;
 use pocketmine\network\mcpe\protocol\InventoryContentPacket;
 use pocketmine\network\mcpe\protocol\InventorySlotPacket;
@@ -61,8 +65,10 @@ use pocketmine\network\mcpe\protocol\types\BlockPosition;
 use pocketmine\network\mcpe\protocol\types\Enchant;
 use pocketmine\network\mcpe\protocol\types\EnchantOption as ProtocolEnchantOption;
 use pocketmine\network\mcpe\protocol\types\inventory\ContainerIds;
+use pocketmine\network\mcpe\protocol\types\inventory\ContainerUIIds;
 use pocketmine\network\mcpe\protocol\types\inventory\FullContainerName;
 use pocketmine\network\mcpe\protocol\types\inventory\ItemStack;
+use pocketmine\network\mcpe\protocol\types\inventory\ItemStackExtraData;
 use pocketmine\network\mcpe\protocol\types\inventory\ItemStackWrapper;
 use pocketmine\network\mcpe\protocol\types\inventory\NetworkInventoryAction;
 use pocketmine\network\mcpe\protocol\types\inventory\UIInventorySlotOffset;
@@ -72,6 +78,7 @@ use pocketmine\player\Player;
 use pocketmine\utils\AssumptionFailedError;
 use pocketmine\utils\Binary;
 use pocketmine\utils\ObjectSet;
+use function array_fill;
 use function array_fill_keys;
 use function array_keys;
 use function array_map;
@@ -118,6 +125,11 @@ class InventoryManager{
 
 	private int $nextItemStackId = 1;
 	private ?int $currentItemStackRequestId = null;
+
+	/** @var array<int, array<int, int>> Inventory object ID => slot => dynamic container ID. */
+	private array $bundleIdsBySlot = [];
+	/** @var array<int, array{Inventory, int, array<int, int>, Bundle}> Dynamic container ID => owner slot, child stack IDs, sent bundle. */
+	private array $bundleContainers = [];
 
 	private bool $fullSyncRequested = false;
 
@@ -199,6 +211,9 @@ class InventoryManager{
 		$inventory = $this->networkIdToInventoryMap[$id];
 		unset($this->networkIdToInventoryMap[$id]);
 		if($this->getWindowId($inventory) === null){
+			foreach($this->bundleIdsBySlot[spl_object_id($inventory)] ?? [] as $slot => $bundleId){
+				$this->forgetBundleContainer($inventory, $slot, $bundleId);
+			}
 			unset($this->inventories[spl_object_id($inventory)]);
 			foreach($this->complexSlotToInventoryMap as $netSlot => $entry){
 				if($entry->getInventory() === $inventory){
@@ -507,7 +522,8 @@ class InventoryManager{
 			return;
 		}
 		$typeConverter = $this->session->getTypeConverter();
-		$currentItem = $typeConverter->coreItemStackToNet($inventory->getItem($slot));
+		$item = $inventory->getItem($slot);
+		$currentItem = $typeConverter->coreItemStackToNet($item);
 		$clientSideItem = $inventoryEntry->predictions[$slot] ?? null;
 		if($clientSideItem === null || !$typeConverter->itemStacksEqual($currentItem, $clientSideItem)){
 			//no prediction or incorrect - do not associate this with the currently active itemstack request
@@ -516,9 +532,82 @@ class InventoryManager{
 		}else{
 			//correctly predicted - associate the change with the currently active itemstack request
 			$this->trackItemStack($inventoryEntry, $slot, $currentItem, $this->currentItemStackRequestId);
+			if($item instanceof Bundle || isset($this->bundleIdsBySlot[spl_object_id($inventory)][$slot])){
+				// Bundle metadata and its child stack IDs are server-assigned.
+				$inventoryEntry->pendingSyncs[$slot] = $currentItem;
+			}
 		}
 
 		unset($inventoryEntry->predictions[$slot]);
+	}
+
+	/**
+	 * @return array{Inventory, int, array<int, int>}|null
+	 * @internal
+	 */
+	public function getBundleContainer(int $id) : ?array{
+		$container = $this->bundleContainers[$id] ?? null;
+		if($container === null){
+			return null;
+		}
+		[$inventory, $slot, $stackIds, $sentBundle] = $container;
+		if($this->getItemStackInfo($inventory, $slot)?->getStackId() !== $id ||
+			!$inventory->slotExists($slot) || !$sentBundle->equalsExact($inventory->getItem($slot))){
+			return null;
+		}
+		$windowId = $this->getWindowId($inventory);
+		if($windowId !== null && $this->locateWindowAndSlot($windowId, $slot) === null){
+			return null;
+		}
+		return [$inventory, $slot, $stackIds];
+	}
+
+	private function forgetBundleContainer(Inventory $inventory, int $slot, int $id) : void{
+		$inventoryId = spl_object_id($inventory);
+		unset($this->bundleIdsBySlot[$inventoryId][$slot], $this->bundleContainers[$id]);
+		if($this->bundleIdsBySlot[$inventoryId] === []){
+			unset($this->bundleIdsBySlot[$inventoryId]);
+		}
+		$this->session->sendDataPacket(ContainerRegistryCleanupPacket::create([new FullContainerName(ContainerUIIds::DYNAMIC, $id)]));
+	}
+
+	private function addBundleContainerToStack(Inventory $inventory, int $slot, Item $item, ItemStackWrapper $wrapper) : ItemStackWrapper{
+		$inventoryId = spl_object_id($inventory);
+		$id = $wrapper->getStackId();
+		$previousId = $this->bundleIdsBySlot[$inventoryId][$slot] ?? null;
+		if($previousId !== null && ($previousId !== $id || !$item instanceof Bundle)){
+			$this->forgetBundleContainer($inventory, $slot, $previousId);
+		}
+		if(!$item instanceof Bundle || $item->isNull()){
+			return $wrapper;
+		}
+
+		$converter = $this->session->getTypeConverter();
+		$stack = $wrapper->getItemStack();
+		$data = $converter->deserializeItemStackExtraData($stack->getRawExtraData(), $stack->getId());
+		$nbt = $data->getNbt() ?? new CompoundTag();
+		$nbt->setInt(Bundle::TAG_DYNAMIC_ID, $id);
+		$buffer = new ByteBufferWriter();
+		(new ItemStackExtraData($nbt, $data->getCanPlaceOn(), $data->getCanDestroy()))->write($buffer);
+		$storage = new ItemStackWrapper($id, new ItemStack($stack->getId(), $stack->getMeta(), $stack->getCount(), $stack->getBlockRuntimeId(), $buffer->getData()));
+
+		$items = array_fill(0, Bundle::MAX_SLOTS, new ItemStackWrapper(0, ItemStack::null()));
+		$stackIds = [];
+		$previousStackIds = $this->bundleContainers[$id][2] ?? [];
+		foreach($item->getContents() as $index => $content){
+			$stackId = $previousStackIds[$index] ?? $this->newItemStackId();
+			$items[$index] = new ItemStackWrapper($stackId, $converter->coreItemStackToNet($content));
+			$stackIds[$index] = $stackId;
+		}
+		$this->bundleContainers[$id] = [$inventory, $slot, $stackIds, $item];
+		$this->bundleIdsBySlot[$inventoryId][$slot] = $id;
+		$this->session->sendDataPacket(InventoryContentPacket::create(
+			ContainerIds::CONTAINER_ID_REGISTRY,
+			$items,
+			new FullContainerName(ContainerUIIds::DYNAMIC, $id),
+			$storage
+		));
+		return $storage;
 	}
 
 	private function sendInventorySlotPackets(int $windowId, int $netSlot, ItemStackWrapper $itemStackWrapper) : void{
@@ -588,7 +677,7 @@ class InventoryManager{
 			$netSlot = $slot;
 		}
 
-		$itemStackWrapper = new ItemStackWrapper($itemStackInfo->getStackId(), $itemStack);
+		$itemStackWrapper = $this->addBundleContainerToStack($inventory, $slot, $inventory->getItem($slot), new ItemStackWrapper($itemStackInfo->getStackId(), $itemStack));
 		if($windowId === ContainerIds::OFFHAND){
 			//TODO: HACK!
 			//The client may sometimes ignore the InventorySlotPacket for the offhand slot.
@@ -622,7 +711,7 @@ class InventoryManager{
 			foreach($inventory->getContents(true) as $slot => $item){
 				$itemStack = $typeConverter->coreItemStackToNet($item);
 				$info = $this->trackItemStack($entry, $slot, $itemStack, null);
-				$contents[] = new ItemStackWrapper($info->getStackId(), $itemStack);
+				$contents[] = $this->addBundleContainerToStack($inventory, $slot, $item, new ItemStackWrapper($info->getStackId(), $itemStack));
 			}
 			if($entry->complexSlotMap !== null){
 				foreach($contents as $slotId => $info){
@@ -710,9 +799,14 @@ class InventoryManager{
 				throw new AssumptionFailedError("Untracked player inventory slot $selected");
 			}
 
+			$item = $playerInventory->getItemInHand();
+			$wrapper = new ItemStackWrapper($itemStackInfo->getStackId(), $this->session->getTypeConverter()->coreItemStackToNet($item));
+			if($item instanceof Bundle){
+				$wrapper = $this->addBundleContainerToStack($playerInventory, $selected, $item, $wrapper);
+			}
 			$this->session->sendDataPacket(MobEquipmentPacket::create(
 				$this->player->getId(),
-				new ItemStackWrapper($itemStackInfo->getStackId(), $this->session->getTypeConverter()->coreItemStackToNet($playerInventory->getItemInHand())),
+				$wrapper,
 				$selected,
 				$selected,
 				ContainerIds::INVENTORY

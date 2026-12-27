@@ -131,6 +131,11 @@ class InventoryTransaction{
 		$this->matchItemsForActions($this->actions, $needItems, $haveItems);
 	}
 
+	/** @return list<Item> */
+	protected function getItemsForBalance(Item $item) : array{
+		return [$item];
+	}
+
 	/**
 	 * @param InventoryAction[] $actions
 	 * @param Item[]            $needItems
@@ -145,7 +150,9 @@ class InventoryTransaction{
 		foreach($actions as $action){
 			$targetItem = $action->getTargetItem();
 			if(!$targetItem->isNull()){
-				$needed[] = $targetItem;
+				foreach($this->getItemsForBalance($targetItem) as $item){
+					$needed[] = $item;
+				}
 			}
 
 			try{
@@ -156,7 +163,9 @@ class InventoryTransaction{
 
 			$sourceItem = $action->getSourceItem();
 			if(!$sourceItem->isNull()){
-				$available[] = $sourceItem;
+				foreach($this->getItemsForBalance($sourceItem) as $item){
+					$available[] = $item;
+				}
 			}
 		}
 
