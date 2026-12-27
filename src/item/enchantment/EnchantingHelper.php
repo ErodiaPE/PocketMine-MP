@@ -32,9 +32,11 @@ use pocketmine\utils\Limits;
 use pocketmine\utils\Random;
 use pocketmine\world\Position;
 use function abs;
+use function array_filter;
 use function chr;
 use function count;
 use function floor;
+use function in_array;
 use function intdiv;
 use function max;
 use function min;
@@ -141,6 +143,32 @@ final class EnchantingHelper{
 	 * @param Enchantment[] $types
 	 */
 	private static function createOption(Random $random, Item $inputItem, int $requiredXpLevel, array $types) : EnchantingOption{
+		$enchantments = self::rollEnchantments($random, $inputItem, $requiredXpLevel, $types);
+		if(count($enchantments) === 0){
+			// Keep the row in place so later rows retain their level and lapis costs.
+			return new EnchantingOption(0, "", []);
+		}
+		return new EnchantingOption($requiredXpLevel, self::getRandomOptionName($random), $enchantments);
+	}
+
+	/**
+	 * Enchants generated loot with both primary and secondary enchantments.
+	 * @param Enchantment[] $excludedEnchantments
+	 */
+	public static function enchantLoot(Random $random, Item $item, int $xpLevel, array $excludedEnchantments = []) : Item{
+		$candidates = array_filter(
+			EnchantmentRegistry::getInstance()->getAllEnchantmentsForItem($item),
+			fn(Enchantment $enchantment) => !in_array($enchantment, $excludedEnchantments, true)
+		);
+		return self::enchantItem($item, self::rollEnchantments($random, $item, $xpLevel, $candidates));
+	}
+
+	/**
+	 * @param Enchantment[] $types
+	 * @return EnchantmentInstance[]
+	 * @phpstan-return list<EnchantmentInstance>
+	 */
+	private static function rollEnchantments(Random $random, Item $inputItem, int $requiredXpLevel, array $types) : array{
 		$enchantingPower = $requiredXpLevel;
 
 		$enchantability = $inputItem->getEnchantability();
@@ -152,8 +180,7 @@ final class EnchantingHelper{
 		$availableEnchantments = self::getAvailableEnchantments($enchantingPower, $types);
 		$first = self::takeRandomWeightedEnchantment($random, $availableEnchantments);
 		if($first === null){
-			// Keep the row in place so later rows retain their level and lapis costs.
-			return new EnchantingOption(0, "", []);
+			return [];
 		}
 		$resultEnchantments = [$first];
 
@@ -173,7 +200,7 @@ final class EnchantingHelper{
 			$resultEnchantments[] = $candidate;
 		}
 
-		return new EnchantingOption($requiredXpLevel, self::getRandomOptionName($random), $resultEnchantments);
+		return $resultEnchantments;
 	}
 
 	/**
