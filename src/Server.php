@@ -907,12 +907,8 @@ class Server{
 			$this->logger->info($this->language->translate(KnownTranslationFactory::pocketmine_server_start(TextFormat::AQUA . $this->getVersion() . TextFormat::RESET)));
 
 			if(($poolSize = $this->configGroup->getPropertyString(Yml::SETTINGS_ASYNC_WORKERS, "auto")) === "auto"){
-				$poolSize = 2;
 				$processors = Utils::getCoreCount() - 2;
-
-				if($processors > 0){
-					$poolSize = max(1, $processors);
-				}
+				$poolSize = $processors > 0 ? $processors : (Utils::getOS() === Utils::OS_LINUX ? 1 : 2);
 			}else{
 				$poolSize = max(1, (int) $poolSize);
 			}

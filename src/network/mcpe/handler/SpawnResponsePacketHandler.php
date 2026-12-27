@@ -39,13 +39,26 @@ use pocketmine\network\mcpe\protocol\SetLocalPlayerAsInitializedPacket;
 final class SpawnResponsePacketHandler extends PacketHandler{
 	use ClientCacheBlobStatusHandlerTrait;
 
+	private ?NetworkSession $session;
+	/** @phpstan-var \Closure() : void */
+	private \Closure $responseCallback;
+
 	/**
-	 * @phpstan-param \Closure() : void $responseCallback
+	 * Accept both Axolotl's callback-only form and Erodia's (session, callback), including named arguments.
+	 * @phpstan-param NetworkSession|(\Closure() : void)|null $session
+	 * @phpstan-param (\Closure() : void)|null $responseCallback
 	 */
-	public function __construct(
-		private NetworkSession $session,
-		private \Closure $responseCallback
-	){}
+	public function __construct(NetworkSession|\Closure|null $session = null, ?\Closure $responseCallback = null){
+		if($session instanceof \Closure){
+			if($responseCallback !== null){
+				throw new \TypeError("Only one response callback can be provided");
+			}
+			$responseCallback = $session;
+			$session = null;
+		}
+		$this->session = $session;
+		$this->responseCallback = $responseCallback ?? throw new \TypeError("A response callback is required");
+	}
 
 	public function handleSetLocalPlayerAsInitialized(SetLocalPlayerAsInitializedPacket $packet) : bool{
 		($this->responseCallback)();

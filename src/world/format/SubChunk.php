@@ -35,6 +35,8 @@ class SubChunk{
 	private int $blockRevision = 0;
 	/** The layers can be changed directly after they were given to external code, which leaves the revision as it is. */
 	private bool $blockLayersExposed = false;
+	/** True only for a biome palette created here and never handed to a caller. */
+	private bool $ownsBiomeArray = false;
 
 	private int $stateCheckRevision = -1;
 	private int $stateCheckId = -1;
@@ -52,7 +54,36 @@ class SubChunk{
 		private PalettedBlockArray $biomes,
 		private ?LightArray $skyLight = null,
 		private ?LightArray $blockLight = null
-	){}
+	){
+		$this->ownsBiomeArray = false;
+	}
+
+	/** @internal */
+	public static function createEmptyWithBiome(int $emptyBlockId, int $biomeId) : self{
+		$section = new self($emptyBlockId, [], new PalettedBlockArray($biomeId));
+		$section->ownsBiomeArray = true;
+		return $section;
+	}
+
+	/**
+	 * Replaces the palettes of fresh sections while preserving the sections themselves.
+	 * Returns false without modifying anything if a section may have an existing palette reference.
+	 *
+	 * @internal
+	 * @param SubChunk[] $sections
+	 */
+	public static function replaceUnsharedBiomeArrays(array $sections, int $originalBiome, PalettedBlockArray $template) : bool{
+		foreach($sections as $section){
+			if($section::class !== self::class || !$section->ownsBiomeArray || !$section->isEmptyFast() ||
+				$section->biomes->getBitsPerBlock() !== 0 || $section->biomes->get(0, 0, 0) !== $originalBiome){
+				return false;
+			}
+		}
+		foreach($sections as $section){
+			$section->biomes = clone $template;
+		}
+		return true;
+	}
 
 	/**
 	 * Returns whether this subchunk contains any non-air blocks.
@@ -110,7 +141,7 @@ class SubChunk{
 	 * @phpstan-return list<PalettedBlockArray>
 	 */
 	public function getBlockLayersReadOnly() : array{
-		return $this->blockLayers;
+		return static::class === self::class ? $this->blockLayers : $this->getBlockLayers();
 	}
 
 	/**
@@ -158,7 +189,10 @@ class SubChunk{
 		return null; //highest block not in this subchunk
 	}
 
-	public function getBiomeArray() : PalettedBlockArray{ return $this->biomes; }
+	public function getBiomeArray() : PalettedBlockArray{
+		$this->ownsBiomeArray = false;
+		return $this->biomes;
+	}
 
 	public function getBlockSkyLightArray() : LightArray{
 		return $this->skyLight ??= LightArray::fill(0);

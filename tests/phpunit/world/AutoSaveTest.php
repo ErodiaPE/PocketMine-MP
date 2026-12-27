@@ -28,6 +28,12 @@ use pocketmine\Server;
 
 final class AutoSaveTest extends TestCase{
 
+	public function testCustomWorldAutosaveCallsPluginSave() : void{
+		$world = $this->getMockBuilder(World::class)->disableOriginalConstructor()->onlyMethods(["save"])->getMock();
+		$world->expects(self::once())->method("save")->with(false)->willReturn(true);
+		$world->autoSave();
+	}
+
 	public function testWorldsAreSavedOnDifferentTicks() : void{
 		$manager = (new \ReflectionClass(WorldManager::class))->newInstanceWithoutConstructor();
 		(new \ReflectionProperty(WorldManager::class, "server"))->setValue($manager, (new \ReflectionClass(Server::class))->newInstanceWithoutConstructor());
