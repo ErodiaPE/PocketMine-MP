@@ -33,7 +33,7 @@ use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 use function assert;
 
-abstract class BaseOminousBanner extends Transparent{
+abstract class BaseOminousBanner extends Transparent implements Waterloggable{
 
 	public function writeStateToWorld() : void{
 		parent::writeStateToWorld();

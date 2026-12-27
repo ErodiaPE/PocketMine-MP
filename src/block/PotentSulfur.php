@@ -52,7 +52,7 @@ class PotentSulfur extends Opaque{
 
 	private function computeVariant() : PotentSulfur{
 		$above = $this->getSide(Facing::UP);
-		if(!($above instanceof Water) || !$above->isSource()){ //TODO: waterlogging!
+		if($above->getWater()?->isSource() !== true){
 			return VanillaBlocks::POTENT_SULFUR();
 		}
 

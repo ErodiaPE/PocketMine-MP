@@ -44,7 +44,7 @@ final class CoralBlock extends Opaque implements CoralMaterial{
 
 			$hasWater = false;
 			foreach($this->position->sides() as $vector3){
-				if($world->getBlock($vector3) instanceof Water){
+				if($world->getBlock($vector3)->getWater() !== null){
 					$hasWater = true;
 					break;
 				}

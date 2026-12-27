@@ -1174,7 +1174,8 @@ abstract class Entity{
 	public function isUnderwater() : bool{
 		$block = $this->getWorld()->getBlockAt((int) floor($this->location->x), $blockY = (int) floor($y = ($this->location->y + $this->getEyeHeight())), (int) floor($this->location->z));
 
-		if($block instanceof Water){
+		$block = $block->getWater();
+		if($block !== null){
 			$f = ($blockY + 1) - ($block->getFluidHeightPercent() - 0.1111111);
 			return $y < $f;
 		}
@@ -1358,6 +1359,9 @@ abstract class Entity{
 			$custom = $overrides[static::class] ??= (new \ReflectionMethod($this, "getBlocksIntersected"))->getDeclaringClass()->getName() !== self::class;
 			if($custom || $this->getWorld()::class !== World::class){
 				foreach($this->getBlocksIntersected($inset) as $block){
+					if($block->canBeWaterlogged() && ($water = $block->getWater()) !== null){
+						$this->blocksAround[] = $water;
+					}
 					if($block->hasEntityCollision()){
 						$this->blocksAround[] = $block;
 					}
@@ -1397,7 +1401,12 @@ abstract class Entity{
 						}
 					}
 					for($y = $minY; $y <= $maxY; ++$y){
-						$stateId = $chunk->getSubChunk($y >> SubChunk::COORD_BIT_SIZE)->getBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ);
+						$section = $chunk->getSubChunk($y >> SubChunk::COORD_BIT_SIZE);
+						$stateId = $section->getBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ);
+						if($section->getExtraBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ) !== Block::EMPTY_STATE_ID &&
+							($water = $world->getWaterloggingAt($x, $y, $z)) !== null){
+							$this->blocksAround[] = $water;
+						}
 						if(isset($hasEntityCollision[$stateId])){
 							$block = $world->getBlockAt($x, $y, $z);
 							if($block->hasEntityCollision()){

@@ -39,7 +39,7 @@ use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 
-class RedstoneRepeater extends Flowable implements PoweredByRedstone, HorizontalFacing, RedstoneSignalEmitter{
+class RedstoneRepeater extends Flowable implements PoweredByRedstone, HorizontalFacing, RedstoneSignalEmitter, FlowingWaterloggable{
 	use HorizontalFacingTrait;
 	use PoweredByRedstoneTrait;
 	use StaticSupportTrait;

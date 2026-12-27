@@ -36,7 +36,7 @@ use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 
-class CopperGolemStatue extends Transparent implements CopperMaterial, HorizontalFacing{
+class CopperGolemStatue extends Transparent implements CopperMaterial, HorizontalFacing, Waterloggable{
 	use CopperTrait{
 		onInteract as private interactWithCopper;
 	}

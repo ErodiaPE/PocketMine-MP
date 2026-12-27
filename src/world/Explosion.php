@@ -48,6 +48,7 @@ use pocketmine\world\utils\SubChunkExplorer;
 use pocketmine\world\utils\SubChunkExplorerStatus;
 use function ceil;
 use function floor;
+use function max;
 use function min;
 use function mt_rand;
 use function sqrt;
@@ -143,6 +144,10 @@ class Explosion{
 
 							$blastResistance = $blockFactory->blastResistance[$state] ?? 0;
 							if($blastResistance >= 0){
+								$extra = $subChunk->getExtraBlockStateId($vBlockX & SubChunk::COORD_MASK, $vBlockY & SubChunk::COORD_MASK, $vBlockZ & SubChunk::COORD_MASK);
+								if($extra !== Block::EMPTY_STATE_ID){
+									$blastResistance = max($blastResistance, $blockFactory->blastResistance[$extra] ?? 0);
+								}
 								$blastForce -= ($blastResistance / 5 + 0.3) * $this->stepLen;
 								if($blastForce > 0){
 									if(!isset($this->affectedBlocks[World::blockHash($vBlockX, $vBlockY, $vBlockZ)])){

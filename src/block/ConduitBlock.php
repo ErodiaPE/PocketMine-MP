@@ -33,7 +33,7 @@ use pocketmine\network\mcpe\protocol\types\LevelSoundEvent;
 use function abs;
 use function intdiv;
 
-class ConduitBlock extends Transparent{
+class ConduitBlock extends Transparent implements Waterloggable{
 	private const UPDATE_TICKS = 40;
 	private const EFFECT_TICKS = 260;
 	private const MAX_RADIUS = 96;
@@ -97,7 +97,7 @@ class ConduitBlock extends Transparent{
 	}
 
 	private static function isWaterBlock(Block $block) : bool{
-		return $block instanceof Water || $block instanceof Kelp || $block instanceof Seagrass || $block instanceof BubbleColumn;
+		return $block->getWater() !== null || $block instanceof Kelp || $block instanceof Seagrass || $block instanceof BubbleColumn;
 	}
 
 	private function getEffectRadius() : int{
@@ -109,11 +109,10 @@ class ConduitBlock extends Transparent{
 			return 0;
 		}
 
-		//PocketMine does not currently store water in a secondary block layer at the centre.
 		for($dx = -1; $dx <= 1; ++$dx){
 			for($dy = -1; $dy <= 1; ++$dy){
 				for($dz = -1; $dz <= 1; ++$dz){
-					if(($dx !== 0 || $dy !== 0 || $dz !== 0) && !self::isWaterBlock($world->getBlockAt($x + $dx, $y + $dy, $z + $dz))){
+					if(!self::isWaterBlock($world->getBlockAt($x + $dx, $y + $dy, $z + $dz))){
 						return 0;
 					}
 				}

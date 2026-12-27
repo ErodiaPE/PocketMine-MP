@@ -30,7 +30,7 @@ use pocketmine\block\utils\SupportType;
 use pocketmine\item\Item;
 use function mt_rand;
 
-abstract class BaseCoral extends Transparent implements CoralMaterial{
+abstract class BaseCoral extends Transparent implements CoralMaterial, Waterloggable{
 	use CoralTypeTrait;
 
 	public function onNearbyBlockChange() : void{
@@ -58,16 +58,15 @@ abstract class BaseCoral extends Transparent implements CoralMaterial{
 	protected function isCoveredWithWater() : bool{
 		$world = $this->position->getWorld();
 
-		$hasWater = false;
+		if($this->getWater() !== null){
+			return true;
+		}
 		foreach($this->position->sides() as $vector3){
-			if($world->getBlock($vector3) instanceof Water){
-				$hasWater = true;
-				break;
+			if($world->getBlock($vector3)->getWater() !== null){
+				return true;
 			}
 		}
-
-		//TODO: check water inside the block itself (not supported on the API yet)
-		return $hasWater;
+		return false;
 	}
 
 	protected function recalculateCollisionBoxes() : array{ return []; }

@@ -36,7 +36,7 @@ use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 
-class Ladder extends Transparent implements HorizontalFacing{
+class Ladder extends Transparent implements HorizontalFacing, Waterloggable{
 	use HorizontalFacingTrait;
 
 	public function hasEntityCollision() : bool{

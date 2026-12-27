@@ -36,7 +36,7 @@ use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 
-class Stair extends Transparent implements HorizontalFacing{
+class Stair extends Transparent implements HorizontalFacing, Waterloggable{
 	use HorizontalFacingTrait;
 
 	protected bool $upsideDown = false;
@@ -138,5 +138,9 @@ class Stair extends Transparent implements HorizontalFacing{
 		$this->upsideDown = (($clickVector->y > 0.5 && $face !== Facing::UP) || $face === Facing::DOWN);
 
 		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
+	}
+
+	public function blocksWaterFlow(int $face) : bool{
+		return $this->getSupportType($face) === SupportType::FULL;
 	}
 }

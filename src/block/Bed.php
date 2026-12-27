@@ -43,7 +43,7 @@ use pocketmine\utils\TextFormat;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\World;
 
-class Bed extends Transparent implements Colored, HorizontalFacing{
+class Bed extends Transparent implements Colored, HorizontalFacing, Waterloggable{
 	use ColoredTrait;
 	use HorizontalFacingTrait;
 

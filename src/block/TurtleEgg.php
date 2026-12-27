@@ -36,7 +36,7 @@ use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 use function mt_rand;
 
-class TurtleEgg extends Transparent{
+class TurtleEgg extends Transparent implements Waterloggable{
 	use CrackableEggTrait {
 		canBePlacedAt as canEggBePlacedAt;
 	}

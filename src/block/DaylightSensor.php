@@ -37,7 +37,7 @@ use function max;
 use function round;
 use const M_PI;
 
-class DaylightSensor extends Transparent implements AnalogRedstoneSignalEmitter{
+class DaylightSensor extends Transparent implements AnalogRedstoneSignalEmitter, Waterloggable{
 	use AnalogRedstoneSignalEmitterTrait;
 
 	protected bool $inverted = false;

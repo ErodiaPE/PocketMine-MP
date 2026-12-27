@@ -26,6 +26,7 @@ namespace pocketmine\item;
 use pocketmine\block\Block;
 use pocketmine\block\Lava;
 use pocketmine\block\Liquid;
+use pocketmine\block\Water;
 use pocketmine\event\player\PlayerBucketEmptyEvent;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
@@ -55,17 +56,26 @@ class LiquidBucket extends Item{
 	}
 
 	public function onInteractBlock(Player $player, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, array &$returnedItems) : ItemUseResult{
-		if(!$blockReplace->canBeReplaced()){
+		$resultBlock = clone $this->liquid;
+		if($resultBlock instanceof Water && $blockClicked->canBeWaterlogged() && $blockClicked->getWater()?->isSource() !== true){
+			$blockReplace = $blockClicked;
+		}
+		$waterlog = $resultBlock instanceof Water && $blockReplace->canBeWaterlogged();
+		if($waterlog ? $blockReplace->getWater()?->isSource() === true : !$blockReplace->canBeReplaced()){
 			return ItemUseResult::NONE;
 		}
-
-		//TODO: move this to generic placement logic
-		$resultBlock = clone $this->liquid;
 
 		$ev = new PlayerBucketEmptyEvent($player, $blockReplace, $face, $this, VanillaItems::BUCKET(), $player->getInteractionHand());
 		$ev->call();
 		if(!$ev->isCancelled()){
-			$player->getWorld()->setBlock($blockReplace->getPosition(), $resultBlock->getFlowingForm());
+			$pos = $blockReplace->getPosition();
+			if($waterlog){
+				if(!$player->getWorld()->setWaterloggingAt($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ(), $resultBlock->setStill(false))){
+					return ItemUseResult::FAIL;
+				}
+			}else{
+				$player->getWorld()->setBlock($pos, $resultBlock->getFlowingForm());
+			}
 			$player->getWorld()->addSound($blockReplace->getPosition()->add(0.5, 0.5, 0.5), $resultBlock->getBucketEmptySound());
 
 			$this->pop();

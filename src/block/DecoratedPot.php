@@ -46,7 +46,7 @@ use function array_map;
 use function count;
 use function str_ends_with;
 
-class DecoratedPot extends Transparent implements HorizontalFacing{
+class DecoratedPot extends Transparent implements HorizontalFacing, Waterloggable{
 	use FacesOppositePlacingPlayerTrait;
 
 	protected function recalculateCollisionBoxes() : array{

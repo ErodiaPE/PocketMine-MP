@@ -23,7 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
-final class Beacon extends Transparent{
+final class Beacon extends Transparent implements Waterloggable{
 
 	public function getLightLevel() : int{
 		return 15;

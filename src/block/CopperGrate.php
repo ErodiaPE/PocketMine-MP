@@ -26,8 +26,6 @@ namespace pocketmine\block;
 use pocketmine\block\utils\CopperMaterial;
 use pocketmine\block\utils\CopperTrait;
 
-class CopperGrate extends Transparent implements CopperMaterial{
+class CopperGrate extends Transparent implements CopperMaterial, Waterloggable{
 	use CopperTrait;
-
-	//TODO: waterlogging!
 }

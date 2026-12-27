@@ -39,7 +39,7 @@ use pocketmine\world\sound\ItemFrameRemoveItemSound;
 use pocketmine\world\sound\ItemFrameRotateItemSound;
 use function is_nan;
 
-class ItemFrame extends Flowable implements AnyFacing{
+class ItemFrame extends Flowable implements AnyFacing, Waterloggable{
 	use AnyFacingTrait;
 
 	public const ROTATIONS = 8;

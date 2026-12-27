@@ -35,7 +35,7 @@ use pocketmine\world\sound\PressurePlateActivateSound;
 use pocketmine\world\sound\PressurePlateDeactivateSound;
 use function count;
 
-abstract class PressurePlate extends Transparent implements RedstoneSignalEmitter{
+abstract class PressurePlate extends Transparent implements RedstoneSignalEmitter, Waterloggable{
 	use StaticSupportTrait;
 
 	private readonly int $deactivationDelayTicks;

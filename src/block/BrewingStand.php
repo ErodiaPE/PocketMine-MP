@@ -36,7 +36,7 @@ use pocketmine\player\Player;
 use function array_key_exists;
 use function spl_object_id;
 
-class BrewingStand extends Transparent{
+class BrewingStand extends Transparent implements Waterloggable{
 
 	/**
 	 * @var BrewingStandSlot[]

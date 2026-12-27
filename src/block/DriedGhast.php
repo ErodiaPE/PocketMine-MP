@@ -32,10 +32,9 @@ use pocketmine\math\Facing;
 use function mt_rand;
 
 /**
- * The engine has no waterlogging, so water next to the block is what rehydrates it. The ghastling mob isn't
- * implemented, so a fully rehydrated ghast stays as a block.
+ * A fully rehydrated ghast stays as a block until the ghastling mob is implemented.
  */
-class DriedGhast extends Transparent implements HorizontalFacing{
+class DriedGhast extends Transparent implements HorizontalFacing, Waterloggable{
 	use FacesOppositePlacingPlayerTrait{
 		describeBlockOnlyState as private describeFacing;
 	}
@@ -77,13 +76,7 @@ class DriedGhast extends Transparent implements HorizontalFacing{
 		if(mt_rand(0, 4) !== 0){
 			return;
 		}
-		$wet = false;
-		foreach([Facing::UP, Facing::DOWN, Facing::NORTH, Facing::SOUTH, Facing::WEST, Facing::EAST] as $side){
-			if($this->getSide($side) instanceof Water){
-				$wet = true;
-				break;
-			}
-		}
+		$wet = $this->getWater() !== null;
 		$level = $this->rehydrationLevel + ($wet ? 1 : -1);
 		if($level >= 0 && $level <= self::MAX_REHYDRATION_LEVEL){
 			$this->rehydrationLevel = $level;

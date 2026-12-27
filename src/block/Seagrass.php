@@ -34,7 +34,7 @@ use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 
-class Seagrass extends Transparent{
+class Seagrass extends Transparent implements Waterloggable{
 	use AquaticPlantTrait;
 
 	protected SeagrassType $seagrassType = SeagrassType::DEFAULT;

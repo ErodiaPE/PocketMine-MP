@@ -34,7 +34,7 @@ use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use function mt_rand;
 
-class Composter extends Transparent{
+class Composter extends Transparent implements Waterloggable{
 	/** At this level the compost is maturing into bone meal */
 	public const FULL_LEVEL = 7;
 	/** At this level bone meal can be collected */

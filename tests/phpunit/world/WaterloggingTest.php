@@ -1,0 +1,316 @@
+<?php
+
+/*
+ *
+ *  ____            _        _   __  __ _                  __  __ ____
+ * |  _ \ ___   ___| | _____| |_|  \/  (_)_ __   ___      |  \/  |  _ \
+ * | |_) / _ \ / __| |/ / _ \ __| |\/| | | '_ \ / _ \_____| |\/| | |_) |
+ * |  __/ (_) | (__|   <  __/ |_| |  | | | | | |  __/_____| |  | |  __/
+ * |_|   \___/ \___|_|\_\___|\__|_|  |_|_|_| |_|\___|     |_|  |_|_|
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * @author PocketMine Team
+ * @link http://www.pocketmine.net/
+ *
+ *
+ */
+
+declare(strict_types=1);
+
+namespace pocketmine\world;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\utils\SlabType;
+use pocketmine\block\VanillaBlocks;
+use pocketmine\block\Water;
+use pocketmine\event\EventPriority;
+use pocketmine\event\HandlerListManager;
+use pocketmine\event\player\PlayerBucketEvent;
+use pocketmine\event\RegisteredListener;
+use pocketmine\inventory\Hand;
+use pocketmine\item\ItemUseResult;
+use pocketmine\item\VanillaItems;
+use pocketmine\math\Facing;
+use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\convert\TypeConverter;
+use pocketmine\network\mcpe\protocol\UpdateBlockPacket;
+use pocketmine\PlayerStubTrait;
+use pocketmine\plugin\Plugin;
+use pocketmine\Server;
+use pocketmine\timings\Timings;
+use pocketmine\timings\TimingsHandler;
+use pocketmine\utils\ReversePriorityQueue;
+use pocketmine\world\format\Chunk;
+use function ksort;
+
+final class WaterloggingTest extends TestCase{
+	use PlayerStubTrait;
+
+	private const X = 2;
+	private const Y = 64;
+	private const Z = 3;
+
+	private World $world;
+
+	protected function setUp() : void{
+		Timings::init();
+		$this->world = (new \ReflectionClass(World::class))->newInstanceWithoutConstructor();
+		$updates = new ReversePriorityQueue();
+		$updates->setExtractFlags(\SplPriorityQueue::EXTR_BOTH);
+		foreach([
+			"folderName" => "waterlogging-test",
+			"blockStateRegistry" => RuntimeBlockStateRegistry::getInstance(),
+			"chunks" => [World::chunkHash(0, 0) => new Chunk([], true)],
+			"dimension" => Dimension::OVERWORLD,
+			"minY" => Dimension::OVERWORLD->getMinY(),
+			"maxY" => Dimension::OVERWORLD->getMaxY(),
+			"server" => self::createStub(Server::class),
+			"scheduledBlockUpdateQueue" => $updates,
+			"neighbourBlockUpdateQueue" => new \SplQueue(),
+		] as $property => $value){
+			(new \ReflectionProperty(World::class, $property))->setValue($this->world, $value);
+		}
+		$this->world->timings = new WorldTimings($this->world);
+	}
+
+	/** @return iterable<string, array{Water}> */
+	public static function waterStates() : iterable{
+		yield "source" => [VanillaBlocks::WATER()->setStill()];
+		yield "bucket source" => [VanillaBlocks::WATER()];
+	}
+
+	#[DataProvider("waterStates")]
+	public function testPlacingAndBreakingSlabPreservesWater(Water $water) : void{
+		$position = new Vector3(self::X, self::Y, self::Z);
+		$support = $position->down();
+		$slab = VanillaBlocks::OAK_SLAB();
+		$this->world->setBlock($support, VanillaBlocks::STONE());
+		$this->world->setBlock($position, $water);
+		self::assertNull($this->world->getWaterloggingAt(self::X, self::Y, self::Z));
+		self::assertSame($water->getStateId(), $this->world->getBlock($position)->getWater()?->getStateId());
+
+		$item = $slab->asItem();
+		self::assertTrue($this->world->useItemOn($support, $item, Facing::UP));
+		self::assertSame($slab->getStateId(), $this->world->getBlock($position)->getStateId());
+		self::assertSame($water->getStateId(), $this->world->getBlock($position)->getWater()?->getStateId());
+
+		$slab->setSlabType(SlabType::TOP);
+		$this->world->setBlockAt(self::X, self::Y, self::Z, $slab);
+		self::assertSame($slab->getStateId(), $this->world->getBlock($position)->getStateId());
+		self::assertSame($water->getStateId(), $this->world->getWaterloggingAt(self::X, self::Y, self::Z)?->getStateId());
+
+		self::assertTrue($this->world->getBlock($position)->onBreak(VanillaItems::AIR()));
+		self::assertSame($water->getStateId(), $this->world->getBlock($position)->getStateId());
+		self::assertNull($this->world->getWaterloggingAt(self::X, self::Y, self::Z));
+	}
+
+	public function testCurrentFlowsThroughEndRodAndRecedesWithoutRemovingIt() : void{
+		$source = new Vector3(8, 64, 8);
+		$rod = $source->east();
+		$this->world->setBlock($source, VanillaBlocks::WATER());
+		$this->world->setBlock($source, VanillaBlocks::OAK_SLAB());
+		$this->world->setBlock($rod, VanillaBlocks::END_ROD());
+		$this->world->getBlock($source)->getWater()?->onScheduledUpdate();
+		self::assertSame(VanillaBlocks::AIR()->getStateId(), $this->world->getBlock($source->down())->getStateId());
+		$current = $this->world->getBlock($rod)->getWater();
+		self::assertNotNull($current);
+		self::assertSame(1, $current->getDecay());
+		$current->onScheduledUpdate();
+		self::assertTrue($this->world->getBlock($rod->down())->getWater()?->isFalling());
+		self::assertTrue($this->world->setWaterloggingAt(8, 64, 8, null));
+		$current->onScheduledUpdate();
+		self::assertNull($this->world->getBlock($rod)->getWater());
+		self::assertSame(VanillaBlocks::END_ROD()->getStateId(), $this->world->getBlock($rod)->getStateId());
+	}
+
+	public function testSourceOnlyBlocksDisplaceCurrentsAndBlockFlowThroughFullFaces() : void{
+		$pos = new Vector3(8, 64, 8);
+		$this->world->setBlock($pos, VanillaBlocks::WATER()->setDecay(2));
+		$this->world->setBlock($pos, VanillaBlocks::OAK_SLAB());
+		self::assertNull($this->world->getBlock($pos)->getWater());
+		self::assertFalse($this->world->setWaterloggingAt(8, 64, 8, VanillaBlocks::WATER()->setFalling(true)));
+		$this->world->setBlock($pos, VanillaBlocks::OAK_STAIRS()->setFacing(Facing::EAST));
+		self::assertTrue($this->world->setWaterloggingAt(8, 64, 8, VanillaBlocks::WATER()));
+		$this->world->getBlock($pos)->getWater()?->onScheduledUpdate();
+		self::assertNull($this->world->getBlock($pos->east())->getWater());
+		self::assertNull($this->world->getBlock($pos->down())->getWater());
+		self::assertSame(1, $this->world->getBlock($pos->west())->getWater()?->getDecay());
+	}
+
+	public function testSneakingBypassesTrapdoorInteractionForBothBuckets() : void{
+		$player = self::createPlayerStub();
+		$player->method("getWorld")->willReturn($this->world);
+		$player->method("getInteractionHand")->willReturn(Hand::MAINHAND);
+		$player->method("isSneakPressed")->willReturn(true);
+		$pos = new Vector3(8, 64, 8);
+		$trapdoor = VanillaBlocks::OAK_TRAPDOOR();
+		$this->world->setBlock($pos, $trapdoor);
+		$bucket = VanillaItems::WATER_BUCKET();
+		self::assertTrue($this->world->useItemOn($pos, $bucket, Facing::UP, player: $player));
+		self::assertTrue($this->world->getBlock($pos)->getWater()?->isSource());
+		$bucket = VanillaItems::BUCKET();
+		self::assertTrue($this->world->useItemOn($pos, $bucket, Facing::UP, player: $player));
+		self::assertNull($this->world->getBlock($pos)->getWater());
+		self::assertSame($trapdoor->getStateId(), $this->world->getBlock($pos)->getStateId());
+	}
+
+	public function testSolidReplacementClearsWaterOnClientAndServer() : void{
+		$pos = new Vector3(8, 64, 8);
+		$this->world->setBlock($pos, VanillaBlocks::WATER());
+		$this->world->setBlock($pos, VanillaBlocks::OAK_FENCE());
+		self::assertFalse($this->world->getBlock($pos)->isFlammable());
+		$this->world->setBlock($pos, VanillaBlocks::STONE());
+		self::assertNull($this->world->getBlock($pos)->getWater());
+		self::assertFalse($this->world->setWaterloggingAt(8, 64, 8, VanillaBlocks::WATER()));
+		self::assertSame(
+			TypeConverter::getInstance()->getBlockTranslator()->internalIdToNetworkId(VanillaBlocks::AIR()->getStateId()),
+			$this->getUpdatedBlockIds($pos)[UpdateBlockPacket::DATA_LAYER_LIQUID]
+		);
+	}
+
+	public function testWaterChangesLightEmittingBlocks() : void{
+		$pos = new Vector3(8, 64, 8);
+		$this->world->setBlock($pos, VanillaBlocks::WATER());
+		$this->world->setBlock($pos, VanillaBlocks::CANDLE()->setLit());
+		self::assertSame(0, $this->world->getBlock($pos)->getLightLevel());
+		$this->world->setBlock($pos, VanillaBlocks::SEA_PICKLE()->setCount(4));
+		self::assertSame(15, $this->world->getBlock($pos)->getLightLevel());
+		self::assertTrue($this->world->setWaterloggingAt(8, 64, 8, null));
+		self::assertSame(0, $this->world->getBlock($pos)->getLightLevel());
+	}
+
+	public function testFlowingWaterCannotBeCollectedWithABucket() : void{
+		$pos = new Vector3(8, 64, 8);
+		$this->world->setBlock($pos, VanillaBlocks::END_ROD());
+		self::assertTrue($this->world->setWaterloggingAt(8, 64, 8, VanillaBlocks::WATER()->setDecay(2)));
+		$rod = $this->world->getBlock($pos);
+		$player = self::createPlayerStub();
+		$bucket = VanillaItems::BUCKET();
+		$returned = [];
+		self::assertSame(ItemUseResult::NONE, $bucket->onInteractBlock($player, $rod->getSide(Facing::UP), $rod, Facing::UP, Vector3::zero(), $returned));
+		self::assertSame([], $returned);
+		self::assertSame(2, $rod->getWater()?->getDecay());
+	}
+
+	public function testDoubleSlabClearsWater() : void{
+		$slab = VanillaBlocks::OAK_SLAB();
+		$this->world->setBlockAt(self::X, self::Y, self::Z, $slab);
+		self::assertTrue($this->world->setWaterloggingAt(self::X, self::Y, self::Z, VanillaBlocks::WATER()));
+
+		$position = new Vector3(self::X, self::Y, self::Z);
+		$item = $slab->asItem();
+		self::assertTrue($this->world->useItemOn($position, $item, Facing::UP, new Vector3(0.5, 0.75, 0.5)));
+		self::assertSame($slab->setSlabType(SlabType::DOUBLE)->getStateId(), $this->world->getBlock($position)->getStateId());
+		self::assertNull($this->world->getWaterloggingAt(self::X, self::Y, self::Z));
+		self::assertFalse($this->world->setWaterloggingAt(self::X, self::Y, self::Z, VanillaBlocks::WATER()));
+	}
+
+	public function testUpdatePacketsSendWaterAndClearItsLayer() : void{
+		$position = new Vector3(self::X, self::Y, self::Z);
+		$slab = VanillaBlocks::OAK_SLAB();
+		$water = VanillaBlocks::WATER()->setStill();
+		$translator = TypeConverter::getInstance()->getBlockTranslator();
+		$this->world->setBlock($position, $slab);
+		self::assertTrue($this->world->setWaterloggingAt(self::X, self::Y, self::Z, $water));
+
+		$expectedMainId = $translator->internalIdToNetworkId($slab->getStateId());
+		$expectedWaterId = $translator->internalIdToNetworkId($water->getStateId());
+		self::assertSame([
+			UpdateBlockPacket::DATA_LAYER_NORMAL => $expectedMainId,
+			UpdateBlockPacket::DATA_LAYER_LIQUID => $expectedWaterId,
+		], $this->getUpdatedBlockIds($position));
+
+		self::assertTrue($this->world->setWaterloggingAt(self::X, self::Y, self::Z, null));
+		self::assertSame([
+			UpdateBlockPacket::DATA_LAYER_NORMAL => $expectedMainId,
+			UpdateBlockPacket::DATA_LAYER_LIQUID => $translator->internalIdToNetworkId(VanillaBlocks::AIR()->getStateId()),
+		], $this->getUpdatedBlockIds($position));
+	}
+
+	/** @return array<int, int> */
+	private function getUpdatedBlockIds(Vector3 $position) : array{
+		$result = [];
+		foreach($this->world->createBlockUpdatePackets([$position]) as $packet){
+			self::assertInstanceOf(UpdateBlockPacket::class, $packet);
+			self::assertArrayNotHasKey($packet->dataLayerId, $result);
+			$result[$packet->dataLayerId] = $packet->blockRuntimeId;
+		}
+		ksort($result);
+		return $result;
+	}
+
+	/** @return iterable<string, array{bool}> */
+	public static function bucketCancellation() : iterable{
+		yield "allowed" => [false];
+		yield "cancelled" => [true];
+	}
+
+	#[DataProvider("bucketCancellation")]
+	public function testBucketFillsFromWaterloggedSlab(bool $cancelled) : void{
+		$slab = VanillaBlocks::OAK_SLAB();
+		$this->world->setBlockAt(self::X, self::Y, self::Z, $slab);
+		$water = VanillaBlocks::WATER();
+		self::assertTrue($this->world->setWaterloggingAt(self::X, self::Y, self::Z, $water));
+
+		$this->interactWithBucket(fill: true, cancelled: $cancelled);
+
+		self::assertSame($slab->getStateId(), $this->world->getBlockAt(self::X, self::Y, self::Z)->getStateId());
+		self::assertSame($cancelled ? $water->getStateId() : null, $this->world->getWaterloggingAt(self::X, self::Y, self::Z)?->getStateId());
+	}
+
+	#[DataProvider("bucketCancellation")]
+	public function testWaterBucketEmptiesIntoSlab(bool $cancelled) : void{
+		$slab = VanillaBlocks::OAK_SLAB();
+		$this->world->setBlockAt(self::X, self::Y, self::Z, $slab);
+
+		$this->interactWithBucket(fill: false, cancelled: $cancelled);
+
+		self::assertSame($slab->getStateId(), $this->world->getBlockAt(self::X, self::Y, self::Z)->getStateId());
+		$water = $this->world->getWaterloggingAt(self::X, self::Y, self::Z);
+		if($cancelled){
+			self::assertNull($water);
+		}else{
+			self::assertNotNull($water);
+			self::assertTrue($water->isSource());
+		}
+		self::assertSame(VanillaBlocks::AIR()->getStateId(), $this->world->getBlockAt(self::X, self::Y + 1, self::Z)->getStateId());
+	}
+
+	private function interactWithBucket(bool $fill, bool $cancelled) : void{
+		$player = self::createPlayerStub();
+		$player->method("getWorld")->willReturn($this->world);
+		$player->method("getInteractionHand")->willReturn(Hand::MAINHAND);
+		$slab = $this->world->getBlockAt(self::X, self::Y, self::Z);
+		$bucket = $fill ? VanillaItems::BUCKET() : VanillaItems::WATER_BUCKET();
+
+		$events = HandlerListManager::global()->getListFor(PlayerBucketEvent::class);
+		$calls = 0;
+		$listener = new RegisteredListener(static function(PlayerBucketEvent $event) use (&$calls, $cancelled) : void{
+			++$calls;
+			if($cancelled){
+				$event->cancel();
+			}
+		}, EventPriority::NORMAL, self::createStub(Plugin::class), false, new TimingsHandler("waterlogging-test"));
+		$events->register($listener);
+		try{
+			$returnedItems = [];
+			$result = $bucket->onInteractBlock($player, $slab->getSide(Facing::UP), $slab, Facing::UP, Vector3::zero(), $returnedItems);
+			self::assertSame($cancelled ? ItemUseResult::FAIL : ItemUseResult::SUCCESS, $result);
+			self::assertSame(1, $calls);
+			self::assertSame($cancelled ? 1 : 0, $bucket->getCount());
+			self::assertCount($cancelled ? 0 : 1, $returnedItems);
+			if(!$cancelled){
+				$expected = $fill ? VanillaItems::WATER_BUCKET() : VanillaItems::BUCKET();
+				self::assertSame($expected->getTypeId(), $returnedItems[0]->getTypeId());
+			}
+		}finally{
+			$events->unregister($listener);
+		}
+	}
+}

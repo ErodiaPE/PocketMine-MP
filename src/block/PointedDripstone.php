@@ -45,7 +45,7 @@ use function mt_rand;
  * Stalactites (hanging) and stalagmites. Also the base of the other spike blocks.
  * TODO: the random horizontal model offset is not implemented
  */
-class PointedDripstone extends Transparent implements Fallable{
+class PointedDripstone extends Transparent implements Fallable, Waterloggable{
 	use FallableTrait {
 		onNearbyBlockChange as private startFalling;
 	}
@@ -194,8 +194,7 @@ class PointedDripstone extends Transparent implements Fallable{
 		if(!$root instanceof DripstoneBlock){
 			return;
 		}
-		$water = $root->getSide(Facing::UP);
-		if($water instanceof Water && $water->isSource()){
+		if($root->getSide(Facing::UP)->getWater()?->isSource() === true){
 			$this->growColumn(mt_rand(0, 1) === 0);
 		}
 	}

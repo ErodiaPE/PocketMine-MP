@@ -36,7 +36,7 @@ use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 
-final class LightningRod extends Transparent implements AnyFacing, CopperMaterial, RedstoneSignalEmitter{
+final class LightningRod extends Transparent implements AnyFacing, CopperMaterial, RedstoneSignalEmitter, Waterloggable{
 	use CopperTrait;
 	use AnyFacingTrait;
 

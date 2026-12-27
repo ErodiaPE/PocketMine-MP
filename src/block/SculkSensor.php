@@ -43,7 +43,7 @@ use pocketmine\player\Player;
 use function floor;
 use function max;
 
-class SculkSensor extends Transparent implements AnalogRedstoneSignalEmitter{
+class SculkSensor extends Transparent implements AnalogRedstoneSignalEmitter, Waterloggable{
 	use AnalogRedstoneSignalEmitterTrait;
 	private const COOLDOWN_TICKS = 10;
 
@@ -201,7 +201,9 @@ class SculkSensor extends Transparent implements AnalogRedstoneSignalEmitter{
 				$this->phase = SculkSensorPhase::COOLDOWN;
 				$this->signalStrength = 0;
 				$world->setBlock($this->position, $this);
-				$world->broadcastPacketToViewers($this->position, LevelSoundEventPacket::nonActorSound(LevelSoundEvent::POWER_OFF_SCULK_SENSOR, $this->position, false));
+				if($this->getWater() === null){
+					$world->broadcastPacketToViewers($this->position, LevelSoundEventPacket::nonActorSound(LevelSoundEvent::POWER_OFF_SCULK_SENSOR, $this->position, false));
+				}
 				$this->schedulePhaseUpdate($tile, self::COOLDOWN_TICKS);
 				break;
 			case SculkSensorPhase::COOLDOWN:
@@ -217,7 +219,9 @@ class SculkSensor extends Transparent implements AnalogRedstoneSignalEmitter{
 		$tile->setLastVibrationFrequency($vibration->frequency);
 		$world = $this->position->getWorld();
 		$world->setBlock($this->position, $this);
-		$world->broadcastPacketToViewers($this->position, LevelSoundEventPacket::nonActorSound(LevelSoundEvent::POWER_ON_SCULK_SENSOR, $this->position, false));
+		if($this->getWater() === null){
+			$world->broadcastPacketToViewers($this->position, LevelSoundEventPacket::nonActorSound(LevelSoundEvent::POWER_ON_SCULK_SENSOR, $this->position, false));
+		}
 		$this->schedulePhaseUpdate($tile, $this->getActiveTicks());
 
 		$centre = $this->position->add(0.5, 0.5, 0.5);

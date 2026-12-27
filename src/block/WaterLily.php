@@ -42,6 +42,6 @@ class WaterLily extends Flowable{
 	}
 
 	private function canBeSupportedAt(Block $block) : bool{
-		return $block->getSide(Facing::DOWN) instanceof Water;
+		return $block->getSide(Facing::DOWN)->getWater() !== null;
 	}
 }

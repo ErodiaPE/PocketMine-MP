@@ -32,6 +32,7 @@ use pocketmine\utils\Filesystem;
 use pocketmine\utils\Random;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\ChunkData;
+use pocketmine\world\format\io\FastChunkSerializer;
 use pocketmine\world\format\PalettedBlockArray;
 use pocketmine\world\format\SubChunk;
 use pocketmine\world\World;
@@ -325,6 +326,38 @@ final class PartialSaveTest extends TestCase{
 		self::assertFalse($chunk->isTerrainDirty());
 	}
 
+	public function testWaterLayerSurvivesPartialSaveAndWorkerTransfer() : void{
+		$chunk = new Chunk([], true);
+		$stairs = VanillaBlocks::OAK_STAIRS()->getStateId();
+		$water = VanillaBlocks::WATER()->setDecay(3)->getStateId();
+		$chunk->setBlockStateId(4, -1, 15, $stairs);
+		$this->save($chunk);
+		$chunk->setExtraBlockStateId(4, -1, 15, $water);
+		self::assertSame([-1], array_keys($chunk->getUnsavedSubChunks()));
+		$this->save($chunk);
+		$loaded = $this->load();
+		$copy = FastChunkSerializer::deserializeTerrain(FastChunkSerializer::serializeTerrain($loaded));
+		foreach([$loaded, $copy] as $result){
+			self::assertSame($stairs, $result->getBlockStateId(4, -1, 15));
+			self::assertSame($water, $result->getExtraBlockStateId(4, -1, 15));
+		}
+		$loaded->setExtraBlockStateId(4, -1, 15, VanillaBlocks::AIR()->getStateId());
+		$this->save($loaded);
+		self::assertCount(1, $this->load()->getSubChunk(-1)->getBlockLayersReadOnly());
+	}
+
+	public function testLegacyAquaticPlantsRegainTheirSources() : void{
+		$chunk = new Chunk([], true);
+		$chunk->setBlockStateId(0, 0, 0, VanillaBlocks::KELP()->getStateId());
+		$chunk->setBlockStateId(1, 0, 0, VanillaBlocks::SEAGRASS()->getStateId());
+		$this->save($chunk);
+		$loaded = $this->load();
+		$water = VanillaBlocks::WATER()->setStill()->getStateId();
+		self::assertSame($water, $loaded->getExtraBlockStateId(0, 0, 0));
+		self::assertSame($water, $loaded->getExtraBlockStateId(1, 0, 0));
+		self::assertSame(VanillaBlocks::AIR()->getStateId(), $loaded->getExtraBlockStateId(2, 0, 0));
+	}
+
 	public function testStateCheckFollowsChanges() : void{
 		$subChunk = new SubChunk(0, [], new PalettedBlockArray(0));
 		self::assertFalse($subChunk->mayContainStates([5 => true], 1));
@@ -333,10 +366,12 @@ final class PartialSaveTest extends TestCase{
 		self::assertFalse($subChunk->mayContainStates([6 => true], 2));
 		self::assertTrue($subChunk->mayContainStates([5 => true], 1));
 
-		//garbage collection removes the first layer, so the second one takes its place
+		// An empty base must stay at index 0 while the extra layer is in use.
 		$subChunk = new SubChunk(0, [new PalettedBlockArray(0), new PalettedBlockArray(5)], new PalettedBlockArray(0));
 		self::assertFalse($subChunk->mayContainStates([5 => true], 1));
 		$subChunk->collectGarbage();
-		self::assertTrue($subChunk->mayContainStates([5 => true], 1));
+		self::assertFalse($subChunk->mayContainStates([5 => true], 1));
+		self::assertSame(0, $subChunk->getBlockStateId(0, 0, 0));
+		self::assertSame(5, $subChunk->getExtraBlockStateId(0, 0, 0));
 	}
 }

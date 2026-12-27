@@ -35,7 +35,7 @@ use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\sound\DoorSound;
 
-class Trapdoor extends Transparent implements HorizontalFacing{
+class Trapdoor extends Transparent implements HorizontalFacing, Waterloggable{
 	use HorizontalFacingTrait;
 
 	protected bool $open = false;
@@ -92,5 +92,9 @@ class Trapdoor extends Transparent implements HorizontalFacing{
 		$world->setBlock($this->position, $this);
 		$world->addSound($this->position, new DoorSound());
 		return true;
+	}
+
+	public function blocksWaterFlow(int $face) : bool{
+		return $face === ($this->open ? Facing::opposite($this->facing) : ($this->top ? Facing::UP : Facing::DOWN));
 	}
 }

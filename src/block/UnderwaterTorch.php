@@ -23,7 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
-class UnderwaterTorch extends Torch{
+class UnderwaterTorch extends Torch implements Waterloggable{
 
 	public function canBeFlowedInto() : bool{
 		return false;

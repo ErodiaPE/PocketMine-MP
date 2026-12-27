@@ -37,7 +37,7 @@ use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\sound\DoorSound;
 
-class FenceGate extends Transparent implements HorizontalFacing, WoodMaterial{
+class FenceGate extends Transparent implements HorizontalFacing, WoodMaterial, Waterloggable{
 	use WoodTypeTrait;
 	use HorizontalFacingTrait;
 

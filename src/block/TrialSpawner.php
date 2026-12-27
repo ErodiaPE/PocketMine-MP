@@ -49,7 +49,7 @@ use function min;
 use function mt_rand;
 use function time;
 
-final class TrialSpawner extends Transparent{
+final class TrialSpawner extends Transparent implements Waterloggable{
 	private const PLAYER_CHECK_TICKS = 20;
 	private const EJECT_ITEM_TICKS = 30;
 	private const COOLDOWN_SECONDS = 30 * 60;

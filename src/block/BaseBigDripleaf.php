@@ -34,7 +34,7 @@ use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 
-abstract class BaseBigDripleaf extends Transparent implements HorizontalFacing{
+abstract class BaseBigDripleaf extends Transparent implements HorizontalFacing, FlowingWaterloggable{
 	use HorizontalFacingTrait;
 
 	abstract protected function isHead() : bool;

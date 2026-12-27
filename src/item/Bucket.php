@@ -41,14 +41,14 @@ class Bucket extends Item{
 	}
 
 	public function onInteractBlock(Player $player, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, array &$returnedItems) : ItemUseResult{
-		//TODO: move this to generic placement logic
+		$waterlogged = $blockClicked->canBeWaterlogged() ? $blockClicked->getWater() : null;
 		if($blockClicked instanceof PowderSnow){
 			$resultItem = VanillaItems::POWDER_SNOW_BUCKET();
 			//the cauldron powder snow sounds are the bucket ones
 			$sound = new CauldronEmptyPowderSnowSound();
 		}else{
 			//a bubble column is a water source
-			$liquid = $blockClicked instanceof BubbleColumn ? VanillaBlocks::WATER() : $blockClicked;
+			$liquid = $blockClicked instanceof BubbleColumn ? VanillaBlocks::WATER() : ($waterlogged ?? $blockClicked);
 			if(!($liquid instanceof Liquid) || !$liquid->isSource()){
 				return ItemUseResult::NONE;
 			}
@@ -63,13 +63,20 @@ class Bucket extends Item{
 			$sound = $liquid->getBucketFillSound();
 		}
 
-		$ev = new PlayerBucketFillEvent($player, $blockReplace, $face, $this, $resultItem, $player->getInteractionHand());
+		$ev = new PlayerBucketFillEvent($player, $waterlogged !== null ? $blockClicked : $blockReplace, $face, $this, $resultItem, $player->getInteractionHand());
 		$ev->call();
 		if($ev->isCancelled()){
 			return ItemUseResult::FAIL;
 		}
 
-		$player->getWorld()->setBlock($blockClicked->getPosition(), VanillaBlocks::AIR());
+		$pos = $blockClicked->getPosition();
+		if($waterlogged !== null){
+			if(!$player->getWorld()->setWaterloggingAt($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ(), null)){
+				return ItemUseResult::FAIL;
+			}
+		}else{
+			$player->getWorld()->setBlock($pos, VanillaBlocks::AIR());
+		}
 		$player->getWorld()->addSound($blockClicked->getPosition()->add(0.5, 0.5, 0.5), $sound);
 
 		$this->pop();

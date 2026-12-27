@@ -50,7 +50,7 @@ use function count;
 use function max;
 use function min;
 
-class Shelf extends Transparent implements HorizontalFacing, PoweredByRedstone, WoodMaterial{
+class Shelf extends Transparent implements HorizontalFacing, PoweredByRedstone, WoodMaterial, Waterloggable{
 	use FacesOppositePlacingPlayerTrait;
 	use PoweredByRedstoneTrait;
 	use WoodTypeTrait;

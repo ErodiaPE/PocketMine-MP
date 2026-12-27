@@ -35,7 +35,7 @@ use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\sound\DoorSound;
 
-class Door extends Transparent implements HorizontalFacing{
+class Door extends Transparent implements HorizontalFacing, Waterloggable{
 	use HorizontalFacingTrait;
 
 	protected bool $top = false;
@@ -176,5 +176,9 @@ class Door extends Transparent implements HorizontalFacing{
 
 	private function canBeSupportedAt(Block $block) : bool{
 		return $block->getAdjacentSupportType(Facing::DOWN)->hasEdgeSupport();
+	}
+
+	public function blocksWaterFlow(int $face) : bool{
+		return $face === Facing::opposite($this->open ? Facing::rotateY($this->facing, !$this->hingeRight) : $this->facing);
 	}
 }

@@ -29,7 +29,7 @@ use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 
-class EndPortalFrame extends Opaque implements HorizontalFacing{
+class EndPortalFrame extends Opaque implements HorizontalFacing, Waterloggable{
 	use FacesOppositePlacingPlayerTrait;
 
 	protected bool $eye = false;

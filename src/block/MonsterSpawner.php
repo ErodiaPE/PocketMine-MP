@@ -27,7 +27,7 @@ use pocketmine\block\utils\SupportType;
 use pocketmine\item\Item;
 use function mt_rand;
 
-class MonsterSpawner extends Transparent{
+class MonsterSpawner extends Transparent implements Waterloggable{
 
 	public function getDropsForCompatibleTool(Item $item) : array{
 		return [];

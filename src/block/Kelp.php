@@ -36,7 +36,7 @@ use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 use function mt_rand;
 
-class Kelp extends Transparent implements Ageable{
+class Kelp extends Transparent implements Ageable, Waterloggable{
 	use AgeableTrait;
 	use AquaticPlantTrait;
 
