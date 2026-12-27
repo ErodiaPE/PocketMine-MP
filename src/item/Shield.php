@@ -42,7 +42,7 @@ final class Shield extends Durable implements Releasable{
 		return 336;
 	}
 
-	public function getCooldownTag() : ?string{
+	public function getCooldownTag() : string{
 		return ItemCooldownTags::SHIELD;
 	}
 
