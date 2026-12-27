@@ -34,6 +34,7 @@ use pocketmine\entity\animation\RespawnAnimation;
 use pocketmine\entity\effect\EffectInstance;
 use pocketmine\entity\effect\EffectManager;
 use pocketmine\entity\effect\VanillaEffects;
+use pocketmine\entity\projectile\Projectile;
 use pocketmine\event\entity\EntityDamageByChildEntityEvent;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
@@ -631,17 +632,17 @@ abstract class Living extends Entity{
 		$firstHit = $this->attackTime <= 0;
 		$this->attackTime = $source->getAttackCooldown();
 		if($firstHit){
-			if($source instanceof EntityDamageByChildEntityEvent){
-				$e = $source->getChild();
+			if($source instanceof EntityDamageByEntityEvent){
+				$e = $source instanceof EntityDamageByChildEntityEvent ? $source->getChild() : $source->getDamager();
 				if($e !== null){
-					$motion = $e->getMotion();
-					$this->knockBack($motion->x, $motion->z, $source->getKnockBack(), $source->getVerticalKnockBackLimit());
-				}
-			}elseif($source instanceof EntityDamageByEntityEvent){
-				$e = $source->getDamager();
-				if($e !== null){
-					$deltaX = $this->location->x - $e->location->x;
-					$deltaZ = $this->location->z - $e->location->z;
+					if($source instanceof EntityDamageByChildEntityEvent || ($e instanceof Projectile && $source->getCause() === EntityDamageEvent::CAUSE_PROJECTILE)){
+						$motion = $e->getMotion();
+						$deltaX = $motion->x;
+						$deltaZ = $motion->z;
+					}else{
+						$deltaX = $this->location->x - $e->location->x;
+						$deltaZ = $this->location->z - $e->location->z;
+					}
 					$this->knockBack($deltaX, $deltaZ, $source->getKnockBack(), $source->getVerticalKnockBackLimit());
 				}
 			}
@@ -661,6 +662,9 @@ abstract class Living extends Entity{
 	}
 
 	public function knockBack(float $x, float $z, float $force = self::DEFAULT_KNOCKBACK_FORCE, ?float $verticalLimit = self::DEFAULT_KNOCKBACK_VERTICAL_LIMIT) : void{
+		if($force === 0.0){
+			return;
+		}
 		$f = sqrt($x * $x + $z * $z);
 		if($f <= 0){
 			return;

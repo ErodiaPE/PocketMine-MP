@@ -1032,6 +1032,10 @@ abstract class Entity{
 
 			if(floatval($this->motion->x) !== 0.0 || floatval($this->motion->y) !== 0.0 || floatval($this->motion->z) !== 0.0){
 				$this->move($this->motion->x, $this->motion->y, $this->motion->z);
+				if($this->closed){
+					$this->timings->stopTiming();
+					return false;
+				}
 			}
 
 			$this->forceMovementUpdate = false;
