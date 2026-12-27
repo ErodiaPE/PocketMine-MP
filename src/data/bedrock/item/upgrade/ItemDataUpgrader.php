@@ -59,23 +59,8 @@ final class ItemDataUpgrader{
 	 * @see ItemDataUpgrader::upgradeItemTypeDataInt()
 	 */
 	public function upgradeItemTypeDataString(string $rawNameId, int $meta, int $count, ?CompoundTag $nbt) : SavedItemStackData{
-		if(($r12BlockId = $this->r12ItemIdToBlockIdMap->itemIdToBlockId($rawNameId)) !== null){
-			try{
-				$blockStateData = $this->blockDataUpgrader->upgradeStringIdMeta($r12BlockId, $meta);
-			}catch(BlockStateDeserializeException $e){
-				throw new SavedDataLoadingException("Failed to deserialize blockstate for legacy blockitem: " . $e->getMessage(), 0, $e);
-			}
-		}else{
-			//probably a standard item
-			$blockStateData = null;
-		}
-
-		[$newNameId, $newMeta] = $this->idMetaUpgrader->upgrade($rawNameId, $meta);
-
-		//TODO: this won't account for spawn eggs from before 1.16.100 - perhaps we're lucky and they just left the meta in there anyway?
-
 		return new SavedItemStackData(
-			new SavedItemData($newNameId, $newMeta, $blockStateData, $nbt),
+			$this->upgradeType($rawNameId, $meta, null, $nbt),
 			$count,
 			null,
 			null,
@@ -129,7 +114,10 @@ final class ItemDataUpgrader{
 
 		$meta = $tag->getShort(SavedItemData::TAG_DAMAGE, 0);
 
-		$blockStateNbt = $tag->getCompoundTag(SavedItemData::TAG_BLOCK);
+		return $this->upgradeType($rawNameId, $meta, $tag->getCompoundTag(SavedItemData::TAG_BLOCK), $tag->getCompoundTag(SavedItemData::TAG_TAG));
+	}
+
+	private function upgradeType(string $rawNameId, int $meta, ?CompoundTag $blockStateNbt, ?CompoundTag $nbt) : SavedItemData{
 		if($blockStateNbt !== null){
 			try{
 				$blockStateData = $this->blockDataUpgrader->upgradeBlockStateNbt($blockStateNbt);
@@ -150,7 +138,8 @@ final class ItemDataUpgrader{
 
 		[$newNameId, $newMeta] = $this->idMetaUpgrader->upgrade($rawNameId, $meta);
 
-		//TODO: Dirty hack to load old skulls from disk: Put this into item upgrade schema's before Mojang makes something with a non 0 default state
+		//Some old item IDs (e.g. skulls, slabs and light blocks) now identify a block without an explicit state.
+		//TODO: use the upgrade schema if a future block requires a nonzero default meta.
 		if($blockStateData === null && ($blockId = $this->blockItemIdMap->lookupBlockId($newNameId)) !== null){
 			$networkRuntimeId = $this->blockStateDictionary->lookupStateIdFromIdMeta($blockId, 0);
 
@@ -164,7 +153,7 @@ final class ItemDataUpgrader{
 		//TODO: this won't account for spawn eggs from before 1.16.100 - perhaps we're lucky and they just left the meta in there anyway?
 		//TODO: read version from VersionInfo::TAG_WORLD_DATA_VERSION - we may need it to fix up old items
 
-		return new SavedItemData($newNameId, $newMeta, $blockStateData, $tag->getCompoundTag(SavedItemData::TAG_TAG));
+		return new SavedItemData($newNameId, $newMeta, $blockStateData, $nbt);
 	}
 
 	/**

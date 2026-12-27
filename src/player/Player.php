@@ -27,8 +27,11 @@ use pocketmine\block\BaseSign;
 use pocketmine\block\Bed;
 use pocketmine\block\BlockTypeTags;
 use pocketmine\block\Cobweb;
+use pocketmine\block\inventory\GrindstoneInventory;
 use pocketmine\block\RespawnAnchor;
+use pocketmine\block\SculkCatalyst;
 use pocketmine\block\UnknownBlock;
+use pocketmine\block\utils\SculkVibration;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\block\Water;
 use pocketmine\command\CommandSender;
@@ -1617,6 +1620,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 				}
 			}
 
+			if($this->onGround && !$this->isFlying() && ($from->getFloorX() !== $to->getFloorX() || $from->getFloorZ() !== $to->getFloorZ())){
+				SculkVibration::emit($to, 1, $this, true);
+			}
 			$this->lastLocation = $to;
 			$this->broadcastMovement();
 
@@ -2754,7 +2760,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		}
 
 		if(!$ev->getKeepXp()){
-			$this->getWorld()->dropExperience($this->location, $ev->getXpDropAmount());
+			$this->getWorld()->dropExperience($this->location, SculkCatalyst::consumeExperience($this->location, $this->getWorld(), $ev->getXpDropAmount()));
 			$this->xpManager->setXpAndProgress(0, 0.0);
 		}
 
@@ -3109,6 +3115,16 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 				$transaction->execute();
 				$this->logger->debug("Successfully evacuated items from temporary inventories");
 			}catch(TransactionCancelledException){
+				if($this->currentWindow instanceof GrindstoneInventory){
+					foreach($inventories as $inventory){
+						$contents = $inventory->getContents();
+						$inventory->clearAll();
+						foreach($this->inventory->addItem(...$contents) as $overflow){
+							$this->dropItem($overflow);
+						}
+					}
+					return;
+				}
 				$this->logger->debug("Plugin cancelled transaction evacuating items from temporary inventories; items will be destroyed");
 				foreach($inventories as $inventory){
 					$inventory->clearAll();

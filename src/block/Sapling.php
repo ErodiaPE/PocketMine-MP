@@ -81,7 +81,7 @@ class Sapling extends Flowable{
 
 	public function onRandomTick() : void{
 		$world = $this->position->getWorld();
-		if($world->getFullLightAt($this->position->getFloorX(), $this->position->getFloorY(), $this->position->getFloorZ()) >= 8 && mt_rand(1, 7) === 1){
+		if($world->getFullLight($this->position) >= 9 && mt_rand(1, 7) === 1){
 			if($this->ready){
 				$this->grow(null);
 			}else{
@@ -91,10 +91,38 @@ class Sapling extends Flowable{
 		}
 	}
 
+	/**
+	 * Returns the north-west corner of a 2x2 square of this sapling which includes this one, if any.
+	 */
+	private function findSquare() : ?Vector3{
+		$world = $this->position->getWorld();
+		foreach([0, -1] as $offsetX){
+			foreach([0, -1] as $offsetZ){
+				$corner = $this->position->add($offsetX, 0, $offsetZ);
+				foreach([[0, 0], [1, 0], [0, 1], [1, 1]] as [$x, $z]){
+					if($world->getBlock($corner->add($x, 0, $z))->getTypeId() !== $this->getTypeId()){
+						continue 2;
+					}
+				}
+				return $corner;
+			}
+		}
+		return null;
+	}
+
 	private function grow(?Player $player) : bool{
+		$square = match($this->saplingType){
+			SaplingType::SPRUCE, SaplingType::JUNGLE, SaplingType::DARK_OAK, SaplingType::PALE_OAK => $this->findSquare(),
+			default => null
+		};
+		if($square === null && ($this->saplingType === SaplingType::DARK_OAK || $this->saplingType === SaplingType::PALE_OAK)){
+			return false;
+		}
+		$origin = $square ?? $this->position;
+
 		$random = new Random(mt_rand());
-		$tree = TreeFactory::get($random, $this->saplingType->getTreeType());
-		$transaction = $tree?->getBlockTransaction($this->position->getWorld(), $this->position->getFloorX(), $this->position->getFloorY(), $this->position->getFloorZ(), $random);
+		$tree = TreeFactory::get($random, $this->saplingType->getTreeType(), $square !== null);
+		$transaction = $tree->getBlockTransaction($this->position->getWorld(), $origin->getFloorX(), $origin->getFloorY(), $origin->getFloorZ(), $random);
 		if($transaction === null){
 			return false;
 		}

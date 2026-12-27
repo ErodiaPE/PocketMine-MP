@@ -23,8 +23,10 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
+use pocketmine\block\utils\BlockEventHelper;
 use pocketmine\entity\Entity;
 use pocketmine\event\entity\EntityExtinguishEvent;
+use pocketmine\math\Facing;
 use pocketmine\world\sound\BucketEmptyWaterSound;
 use pocketmine\world\sound\BucketFillWaterSound;
 use pocketmine\world\sound\Sound;
@@ -49,6 +51,18 @@ class Water extends Liquid{
 
 	public function getMinAdjacentSourcesToFormSource() : ?int{
 		return 2;
+	}
+
+	public function onNearbyBlockChange() : void{
+		//a source on top of soul sand, magma or another column turns into a bubble column
+		if($this->isSource()){
+			$below = $this->getSide(Facing::DOWN);
+			$dragDown = BubbleColumn::getDragDownAbove($below);
+			if($dragDown !== null && BlockEventHelper::spread($this, VanillaBlocks::BUBBLE_COLUMN()->setDragDown($dragDown), $below)){
+				return;
+			}
+		}
+		parent::onNearbyBlockChange();
 	}
 
 	public function onEntityInside(Entity $entity) : bool{

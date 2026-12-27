@@ -102,8 +102,13 @@ abstract class Tile{
 	 */
 	public function copyDataFromItem(Item $item) : void{
 		if(($blockNbt = $item->getCustomBlockData()) !== null){ //TODO: check item root tag (MCPE doesn't use BlockEntityTag)
-			$this->readSaveData($blockNbt);
+			$this->readItemData($blockNbt);
 		}
+	}
+
+	/** Override to exclude world-only data when placing a block item. */
+	protected function readItemData(CompoundTag $nbt) : void{
+		$this->readSaveData($nbt);
 	}
 
 	public function getBlock() : Block{

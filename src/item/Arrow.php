@@ -23,6 +23,34 @@ declare(strict_types=1);
 
 namespace pocketmine\item;
 
+use pocketmine\data\runtime\RuntimeDataDescriber;
+
 class Arrow extends Item{
 
+	private ?PotionType $potionType = null;
+
+	protected function describeState(RuntimeDataDescriber $w) : void{
+		$tipped = $this->potionType !== null;
+		$w->bool($tipped);
+		if($tipped){
+			$type = $this->potionType ?? PotionType::WATER;
+			$w->enum($type);
+			$this->potionType = $type;
+		}else{
+			$this->potionType = null;
+		}
+	}
+
+	/**
+	 * Returns the potion applied to this arrow, or null if this is a regular arrow.
+	 */
+	public function getPotionType() : ?PotionType{ return $this->potionType; }
+
+	/**
+	 * @return $this
+	 */
+	public function setPotionType(?PotionType $type) : self{
+		$this->potionType = $type;
+		return $this;
+	}
 }

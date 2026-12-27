@@ -24,21 +24,14 @@ declare(strict_types=1);
 namespace pocketmine\block\tile;
 
 use pocketmine\block\utils\ChiseledBookshelfSlot;
-use pocketmine\data\bedrock\item\SavedItemData;
-use pocketmine\data\bedrock\item\SavedItemStackData;
 use pocketmine\inventory\SimpleInventory;
-use pocketmine\item\Item;
 use pocketmine\math\Vector3;
-use pocketmine\nbt\NBT;
 use pocketmine\nbt\tag\CompoundTag;
-use pocketmine\nbt\tag\ListTag;
-use pocketmine\nbt\tag\StringTag;
-use pocketmine\nbt\UnexpectedTagTypeException;
 use pocketmine\world\World;
 use function count;
 
 class ChiseledBookshelf extends Tile implements Container{
-	use ContainerTrait;
+	use OrderedContainerTrait;
 
 	private const TAG_LAST_INTERACTED_SLOT = "LastInteractedSlot"; //TAG_Int
 
@@ -83,57 +76,5 @@ class ChiseledBookshelf extends Tile implements Container{
 			$this->lastInteractedSlot->value + 1 :
 			0
 		);
-	}
-
-	protected function loadItems(CompoundTag $tag) : void{
-		try{
-			$inventoryTag = $tag->getListTag(Container::TAG_ITEMS, CompoundTag::class);
-		}catch(UnexpectedTagTypeException){
-			//preserve the old behaviour of not throwing on wrong types
-			$inventoryTag = null;
-		}
-		if($inventoryTag !== null){
-			$inventory = $this->getRealInventory();
-			$listeners = $inventory->getListeners()->toArray();
-			$inventory->getListeners()->remove(...$listeners); //prevent any events being fired by initialization
-
-			$newContents = [];
-			$errorLogContext = "ChiseledBookshelf ($this->position)";
-			foreach($inventoryTag as $slot => $itemNBT){
-				$count = $itemNBT->getByte(SavedItemStackData::TAG_COUNT);
-				if($count === 0){
-					continue;
-				}
-				$newContents[$slot] = Item::safeNbtDeserialize($itemNBT, "$errorLogContext slot $slot");
-			}
-			$inventory->setContents($newContents);
-
-			$inventory->getListeners()->add(...$listeners);
-		}
-
-		if(($lockTag = $tag->getTag(Container::TAG_LOCK)) instanceof StringTag){
-			$this->lock = $lockTag->getValue();
-		}
-	}
-
-	protected function saveItems(CompoundTag $tag) : void{
-		$items = [];
-		foreach($this->getRealInventory()->getContents(true) as $slot => $item){
-			if($item->isNull()){
-				$items[$slot] = CompoundTag::create()
-					->setByte(SavedItemStackData::TAG_COUNT, 0)
-					->setShort(SavedItemData::TAG_DAMAGE, 0)
-					->setString(SavedItemData::TAG_NAME, "")
-					->setByte(SavedItemStackData::TAG_WAS_PICKED_UP, 0);
-			}else{
-				$items[$slot] = $item->nbtSerialize();
-			}
-		}
-
-		$tag->setTag(Container::TAG_ITEMS, new ListTag($items, NBT::TAG_Compound));
-
-		if($this->lock !== null){
-			$tag->setString(Container::TAG_LOCK, $this->lock);
-		}
 	}
 }

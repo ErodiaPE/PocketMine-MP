@@ -25,8 +25,10 @@ namespace pocketmine\block;
 
 use pocketmine\block\utils\Lightable;
 use pocketmine\block\utils\LightableTrait;
+use pocketmine\block\utils\RedstonePower;
 use pocketmine\block\utils\RedstoneSignalEmitter;
 use pocketmine\data\runtime\RuntimeDataDescriber;
+use pocketmine\math\Facing;
 
 class RedstoneTorch extends Torch implements Lightable, RedstoneSignalEmitter{
 	use LightableTrait;
@@ -43,5 +45,24 @@ class RedstoneTorch extends Torch implements Lightable, RedstoneSignalEmitter{
 
 	public function getLightLevel() : int{
 		return $this->lit ? 7 : 0;
+	}
+
+	private function shouldBeLit() : bool{
+		$support = $this->getSide(Facing::opposite($this->facing));
+		return RedstonePower::getOutput($support, $this->facing) === 0 &&
+			(!RedstonePower::isConductor($support) || RedstonePower::getConductedPower($support, false, $this->facing) === 0);
+	}
+
+	public function onNearbyBlockChange() : void{
+		parent::onNearbyBlockChange();
+		if($this->lit !== $this->shouldBeLit()){
+			$this->position->getWorld()->scheduleDelayedBlockUpdate($this->position, 2);
+		}
+	}
+
+	public function onScheduledUpdate() : void{
+		if($this->lit !== $this->shouldBeLit()){
+			$this->position->getWorld()->setBlock($this->position, $this->setLit(!$this->lit));
+		}
 	}
 }

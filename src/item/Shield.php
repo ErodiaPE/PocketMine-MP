@@ -30,7 +30,7 @@ use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\network\mcpe\BedrockExperiments;
 use pocketmine\player\Player;
 
-class Shield extends Durable implements Releasable{
+final class Shield extends Durable implements Releasable{
 	public const RAISE_TICKS = 5;
 	public const DISABLE_TICKS = 100;
 
