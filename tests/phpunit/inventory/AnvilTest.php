@@ -150,6 +150,17 @@ final class AnvilTest extends TestCase{
 		self::assertNull(AnvilRecipe::calculate($pickaxe, $book, null));
 	}
 
+	public function testEnchantedBookCannotBeAppliedToAPlainBook() : void{
+		$enchanted = VanillaItems::ENCHANTED_BOOK();
+		$enchanted->addEnchantment(new EnchantmentInstance(VanillaEnchantments::SHARPNESS(), 2));
+		self::assertNull(AnvilRecipe::calculate(VanillaItems::BOOK(), $enchanted, null));
+		self::assertNull(AnvilRecipe::calculate(VanillaItems::BOOK(), $enchanted, "Renamed"));
+
+		$combined = AnvilRecipe::calculate($enchanted, $enchanted, null);
+		self::assertNotNull($combined);
+		self::assertSame(3, $combined->result->getEnchantmentLevel(VanillaEnchantments::SHARPNESS()));
+	}
+
 	public function testTwoUndamagedToolsNeedAnActualChange() : void{
 		$tool = VanillaItems::IRON_SWORD();
 		self::assertNull(AnvilRecipe::calculate($tool, $tool, null));
