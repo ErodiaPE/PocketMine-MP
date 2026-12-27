@@ -83,6 +83,26 @@ final class EnchantingHelperTest extends TestCase{
 		self::assertSame(0, $options[0]->getRequiredXpLevel());
 	}
 
+	public function testTridentEnchantments() : void{
+		$registry = AvailableEnchantmentRegistry::getInstance();
+		$item = Items::TRIDENT();
+		$primary = $registry->getPrimaryEnchantmentsForItem($item);
+		self::assertContains(VanillaEnchantments::UNBREAKING(), $primary);
+		foreach([VanillaEnchantments::MENDING(), VanillaEnchantments::VANISHING()] as $enchantment){
+			self::assertNotContains($enchantment, $primary);
+			self::assertTrue($registry->isAvailableForItem($enchantment, $item));
+		}
+		self::assertFalse($registry->isAvailableForItem(VanillaEnchantments::SHARPNESS(), $item));
+	}
+
+	public function testRecoveryCompassOnlyAcceptsVanishingAsSecondary() : void{
+		$registry = AvailableEnchantmentRegistry::getInstance();
+		$compass = Items::RECOVERY_COMPASS();
+		self::assertSame([], $registry->getPrimaryEnchantmentsForItem($compass));
+		self::assertTrue($registry->isAvailableForItem(VanillaEnchantments::VANISHING(), $compass));
+		self::assertFalse($registry->isAvailableForItem(VanillaEnchantments::MENDING(), $compass));
+	}
+
 	public function testHighPowerProtectionOptions() : void{
 		foreach([VanillaEnchantments::FEATHER_FALLING(), VanillaEnchantments::PROJECTILE_PROTECTION(), VanillaEnchantments::BLAST_PROTECTION(), VanillaEnchantments::FIRE_PROTECTION()] as $type){
 			self::assertGreaterThanOrEqual(48, $type->getMaxEnchantingPower(4));
