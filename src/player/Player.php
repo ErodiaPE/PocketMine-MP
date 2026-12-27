@@ -2511,7 +2511,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 				$this->glideRocket->flagForDespawn();
 			}
 			$this->glideRocket = null;
-			$this->glideTicks = 0;
+			//keep glideTicks, or restarting the flight every second would avoid all wear
 		}
 		parent::setGliding($value);
 	}

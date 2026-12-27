@@ -105,6 +105,19 @@ final class ElytraTest extends TestCase{
 		self::assertSame(0, $chest->getDamage());
 	}
 
+	public function testRestartingFlightDoesNotAvoidWear() : void{
+		$player = ElytraTestPlayer::create();
+		$player->getArmorInventory()->setChestplate(VanillaItems::ELYTRA());
+		for($i = 0; $i < 20; ++$i){
+			self::assertTrue($player->toggleGlide(true));
+			$player->tickFlight(19);
+			self::assertTrue($player->toggleGlide(false));
+		}
+		$wings = $player->getArmorInventory()->getChestplate();
+		self::assertInstanceOf(Elytra::class, $wings);
+		self::assertSame(19, $wings->getDamage());
+	}
+
 	public function testRocketFollowsLookDirectionAndCannotStackOrSurviveLanding() : void{
 		Timings::init();
 		$world = self::createMock(World::class);
