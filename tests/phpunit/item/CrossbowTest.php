@@ -204,6 +204,22 @@ final class CrossbowTest extends TestCase{
 		self::assertEqualsWithDelta($left->getMotion()->x, -$right->getMotion()->x, 0.00001);
 	}
 
+	public function testCustomArrowKeepsItsItemDataAfterPickup() : void{
+		$player = $this->player(25);
+		$ammo = VanillaItems::ARROW()->setCustomName("Marked arrow")->setLore(["Item data survives pickup"]);
+		$ammo->getNamedTag()->setString("testPluginData", "marker");
+		$crossbow = VanillaItems::CROSSBOW()->setChargedItem($ammo);
+		$player->getInventory()->setItemInHand($crossbow);
+		$returnedItems = [];
+		self::assertSame(ItemUseResult::SUCCESS, $crossbow->onClickAir($player, new Vector3(0, 0, 1), $returnedItems));
+		[$arrow] = array_values($this->world->updateEntities);
+		self::assertInstanceOf(ArrowEntity::class, $arrow);
+		$player->getInventory()->clearAll();
+		(new \ReflectionProperty(ArrowEntity::class, "blockHit"))->setValue($arrow, new Vector3(0, 64, 1));
+		$arrow->onCollideWithPlayer($player);
+		self::assertTrue($player->getInventory()->getItem(0)->equalsExact($ammo));
+	}
+
 	public function testOffHandShotOnlyDischargesTheFiringCrossbow() : void{
 		$player = $this->player(25, Hand::OFFHAND);
 		$loaded = VanillaItems::CROSSBOW()->setChargedItem(VanillaItems::ARROW());
