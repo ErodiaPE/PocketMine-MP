@@ -23,10 +23,15 @@ settings:
   enable-dev-builds: false
 
 experiments:
-  #Bedrock experiment IDs and boolean switches. Changes take effect after a restart.
-  #Other IDs may be added here. Advertising an experiment does not implement its server-side mechanics.
-  #Allow holding and using any item in the off-hand. Also enables data_driven_vanilla_blocks_and_items.
+  #Use Bedrock experiment IDs and true or false. Restart the server after changing these settings.
+  #Allow players to swap hands and use any item in the off-hand. Also enables data_driven_vanilla_blocks_and_items.
   offhand_parity: false
+  #The following switches enable client features for compatible packs and plugins.
+  #They do not load behaviour packs or change server-side collision boxes.
+  upcoming_creator_features: false
+  experimental_creator_cameras: false
+  voxel_shapes: false
+  #Other IDs may be added here. Plugins must provide any missing server-side mechanics.
 
 memory:
   #Global soft memory limit in megabytes. Set to 0 to disable

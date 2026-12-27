@@ -52,6 +52,10 @@ final class BedrockExperimentsTest extends TestCase{
 			["first_flag" => true, "second_flag_2" => true, "disabled_flag" => false],
 			["first_flag" => true, "second_flag_2" => true]
 		];
+		yield "creator features without off-hand parity" => [
+			["upcoming_creator_features" => true, "experimental_creator_cameras" => true, "voxel_shapes" => true, "offhand_parity" => false],
+			["upcoming_creator_features" => true, "experimental_creator_cameras" => true, "voxel_shapes" => true]
+		];
 		yield "offhand parity adds companion" => [
 			["offhand_parity" => true],
 			["offhand_parity" => true, self::COMPANION => true]
@@ -119,7 +123,7 @@ final class BedrockExperimentsTest extends TestCase{
 	}
 
 	public function testResourcePackStackCarriesExperiments() : void{
-		$experiments = $this->experiments(["offhand_parity" => true, "other_flag" => true, "disabled_flag" => false]);
+		$experiments = $this->experiments(["offhand_parity" => true, "voxel_shapes" => true, "experimental_creator_cameras" => false]);
 
 		/** @var ResourcePackStackPacket[] $sent */
 		$sent = [];
@@ -147,7 +151,7 @@ final class BedrockExperimentsTest extends TestCase{
 
 		self::assertSame(0, $reader->getUnreadLength());
 		self::assertSame(
-			["offhand_parity" => true, "other_flag" => true, self::COMPANION => true],
+			["offhand_parity" => true, "voxel_shapes" => true, self::COMPANION => true],
 			$decoded->experiments->getExperiments()
 		);
 		self::assertTrue($decoded->experiments->hasPreviouslyUsedExperiments());

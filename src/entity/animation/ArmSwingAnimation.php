@@ -29,6 +29,7 @@ use pocketmine\network\mcpe\protocol\ActorEventPacket;
 use pocketmine\network\mcpe\protocol\AnimatePacket;
 use pocketmine\network\mcpe\protocol\types\ActorEvent;
 use pocketmine\network\mcpe\protocol\types\inventory\HandSlot;
+use pocketmine\player\Player;
 
 final class ArmSwingAnimation implements Animation{
 
@@ -36,8 +37,9 @@ final class ArmSwingAnimation implements Animation{
 	public function __construct(private Living $entity, private Hand $hand = Hand::MAINHAND){}
 
 	public function encode() : array{
-		if($this->hand === Hand::OFFHAND){
-			return [AnimatePacket::create($this->entity->getId(), AnimatePacket::ACTION_SWING_ARM, hand: HandSlot::OFFHAND)];
+		if($this->entity instanceof Player){
+			$hand = $this->hand === Hand::OFFHAND ? HandSlot::OFFHAND : HandSlot::MAINHAND;
+			return [AnimatePacket::create($this->entity->getId(), AnimatePacket::ACTION_SWING_ARM, hand: $hand)];
 		}
 		return [
 			ActorEventPacket::create($this->entity->getId(), ActorEvent::ARM_SWING, 0, null)

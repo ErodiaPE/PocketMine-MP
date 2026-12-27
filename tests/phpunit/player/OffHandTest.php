@@ -28,7 +28,9 @@ use pocketmine\entity\animation\ArmSwingAnimation;
 use pocketmine\entity\Attribute;
 use pocketmine\entity\AttributeMap;
 use pocketmine\entity\effect\EffectManager;
+use pocketmine\entity\Entity;
 use pocketmine\entity\HungerManager;
+use pocketmine\entity\Living;
 use pocketmine\entity\Location;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
@@ -50,11 +52,13 @@ use pocketmine\network\mcpe\BedrockExperiments;
 use pocketmine\network\mcpe\handler\InGamePacketHandler;
 use pocketmine\network\mcpe\InventoryManager;
 use pocketmine\network\mcpe\NetworkSession;
+use pocketmine\network\mcpe\protocol\ActorEventPacket;
 use pocketmine\network\mcpe\protocol\AnimatePacket;
 use pocketmine\network\mcpe\protocol\InventoryTransactionPacket;
 use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
 use pocketmine\network\mcpe\protocol\serializer\BitSet;
+use pocketmine\network\mcpe\protocol\types\ActorEvent;
 use pocketmine\network\mcpe\protocol\types\BlockPosition;
 use pocketmine\network\mcpe\protocol\types\InputMode;
 use pocketmine\network\mcpe\protocol\types\InteractionMode;
@@ -369,8 +373,34 @@ final class OffHandTest extends TestCase{
 		}
 		self::assertItem($main, $player->getInventory()->getItemInHand());
 		self::assertItem($off->setCount(2), $player->getOffHandInventory()->getItemInHand());
-		$packet = (new ArmSwingAnimation($player, Hand::OFFHAND))->encode()[0];
-		self::assertInstanceOf(AnimatePacket::class, $packet);
-		self::assertSame(HandSlot::OFFHAND, $packet->hand);
+	}
+
+	public function testPlayerArmSwingEncodesBothHands() : void{
+		$player = $this->player(GameMode::SURVIVAL);
+		foreach([
+			[new ArmSwingAnimation($player), HandSlot::MAINHAND],
+			[new ArmSwingAnimation($player, Hand::OFFHAND), HandSlot::OFFHAND]
+		] as [$animation, $hand]){
+			$packets = $animation->encode();
+			self::assertCount(1, $packets);
+			$packet = $packets[0];
+			self::assertInstanceOf(AnimatePacket::class, $packet);
+			self::assertSame(AnimatePacket::ACTION_SWING_ARM, $packet->action);
+			self::assertSame($player->getId(), $packet->actorRuntimeId);
+			self::assertSame($hand, $packet->hand);
+		}
+	}
+
+	public function testMobArmSwingEncodesActorEvent() : void{
+		$mob = self::createStub(Living::class);
+		(new \ReflectionProperty(Entity::class, "closed"))->setValue($mob, true);
+		$mob->method("getId")->willReturn(42);
+
+		$packets = (new ArmSwingAnimation($mob))->encode();
+		self::assertCount(1, $packets);
+		$packet = $packets[0];
+		self::assertInstanceOf(ActorEventPacket::class, $packet);
+		self::assertSame(ActorEvent::ARM_SWING, $packet->eventId);
+		self::assertSame($mob->getId(), $packet->actorRuntimeId);
 	}
 }

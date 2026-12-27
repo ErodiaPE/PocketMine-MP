@@ -71,7 +71,10 @@ final class YmlServerProperties{
 	public const DEBUG = 'debug';
 	public const DEBUG_LEVEL = 'debug.level';
 	public const EXPERIMENTS = 'experiments';
+	public const EXPERIMENTS_EXPERIMENTAL_CREATOR_CAMERAS = 'experiments.experimental_creator_cameras';
 	public const EXPERIMENTS_OFFHAND_PARITY = 'experiments.offhand_parity';
+	public const EXPERIMENTS_UPCOMING_CREATOR_FEATURES = 'experiments.upcoming_creator_features';
+	public const EXPERIMENTS_VOXEL_SHAPES = 'experiments.voxel_shapes';
 	public const LEVEL_SETTINGS = 'level-settings';
 	public const LEVEL_SETTINGS_DEFAULT_FORMAT = 'level-settings.default-format';
 	public const MEMORY = 'memory';
