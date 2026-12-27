@@ -68,7 +68,8 @@ final class MendingTest extends TestCase{
 
 	public function testMendingRepairsShieldInOffHand() : void{
 		$human = MendingTestHuman::create();
-		$shield = VanillaItems::SHIELD()->setDamage(10);
+		$shield = VanillaItems::SHIELD();
+		$shield->setDamage(10);
 		$shield->addEnchantment(new EnchantmentInstance(VanillaEnchantments::MENDING(), 1));
 		$human->getOffHandInventory()->setItemInHand($shield);
 		$human->getInventory()->setItemInHand($sword = VanillaItems::IRON_SWORD());
