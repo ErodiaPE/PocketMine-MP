@@ -137,10 +137,11 @@ CLASS;
 		$importClasses[Utils::class] = true;
 	}
 
+	$sortResults = $registrySource->sortResults();
 	$sortMembers = "";
-	if($registrySource->sortResults()){
+	if($sortResults){
 		$importFunctions["ksort"] = true;
-		$sortMembers = "\n\t\tksort(self::\$members, \\SORT_STRING);";
+		$sortMembers = "\n\t\tksort(self::\$members, SORT_STRING);";
 	}
 
 	$commonParent = null;
@@ -217,6 +218,9 @@ TEMPLATE;
 	foreach(Utils::stringifyKeys($importFunctions) as $import => $_){
 		$output .= "\nuse function $import;";
 		$imports++;
+	}
+	if($sortResults){
+		$output .= "\nuse const SORT_STRING;";
 	}
 	if($imports > 0){
 		$output .= "\n";
