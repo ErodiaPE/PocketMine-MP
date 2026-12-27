@@ -25,6 +25,9 @@ namespace pocketmine\block;
 
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use pocketmine\block\utils\SlabType;
+use pocketmine\block\utils\WallConnectionType;
+use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\world\Dimension;
 use pocketmine\world\World;
@@ -73,5 +76,29 @@ final class UtilityBlockBehaviorsTest extends TestCase{
 		$dimension = Dimension::THE_END;
 		self::assertSame(30, $lava->tickRate());
 		self::assertSame(2, $lava->getFlowDecayPerBlock());
+	}
+
+	public function testWallUpdatesConnectionHeightWhenCoverChanges() : void{
+		$this->putBlock(VanillaBlocks::COBBLESTONE_WALL(), 0, 64, 0);
+		$this->putBlock(VanillaBlocks::STONE(), 0, 64, -1);
+		$this->putBlock(VanillaBlocks::GLASS_PANE(), 0, 64, 1);
+		foreach([VanillaBlocks::AIR(), VanillaBlocks::STONE_SLAB(), VanillaBlocks::STONE_SLAB()->setSlabType(SlabType::TOP), VanillaBlocks::AIR()] as $i => $cover){
+			$this->putBlock($cover, 0, 65, 0);
+			$this->getBlock(0, 64, 0)->onNearbyBlockChange();
+			$wall = $this->getBlock(0, 64, 0);
+			self::assertInstanceOf(Wall::class, $wall);
+			$expected = $i === 1 ? WallConnectionType::TALL : WallConnectionType::SHORT;
+			self::assertSame($expected, $wall->getConnection(Facing::NORTH));
+			self::assertSame($expected, $wall->getConnection(Facing::SOUTH));
+			self::assertFalse($wall->isPost());
+			self::assertSame(65.5, $wall->getCollisionBoxes()[0]->maxY);
+		}
+
+		$this->putBlock(VanillaBlocks::TORCH(), 0, 65, 0);
+		$this->getBlock(0, 64, 0)->onNearbyBlockChange();
+		$wall = $this->getBlock(0, 64, 0);
+		self::assertInstanceOf(Wall::class, $wall);
+		self::assertTrue($wall->isPost());
+		self::assertSame(WallConnectionType::SHORT, $wall->getConnection(Facing::NORTH));
 	}
 }
