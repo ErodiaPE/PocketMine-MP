@@ -24,18 +24,16 @@ declare(strict_types=1);
 namespace pocketmine\block;
 
 use pocketmine\block\tile\SculkCatalyst as TileSculkCatalyst;
-use pocketmine\block\utils\BlockEventHelper;
+use pocketmine\block\utils\SculkSpread;
 use pocketmine\block\utils\SculkVibration;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\item\Item;
-use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\LevelEventPacket;
 use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
 use pocketmine\network\mcpe\protocol\types\LevelEvent;
 use pocketmine\network\mcpe\protocol\types\LevelSoundEvent;
 use pocketmine\world\World;
-use function count;
 use function min;
 
 final class SculkCatalyst extends Opaque{
@@ -77,22 +75,29 @@ final class SculkCatalyst extends Opaque{
 	 * Uses XP from a nearby death to spread sculk. Returns the amount still available to drop.
 	 */
 	public static function consumeExperience(Vector3 $origin, World $world, int $experience) : int{
+		if($experience <= 0){
+			return $experience;
+		}
+
 		$closest = null;
 		$distanceSquared = self::BLOOM_RANGE ** 2;
 		foreach(SculkVibration::nearbyTiles($world, $origin, self::BLOOM_RANGE, TileSculkCatalyst::class) as $tile){
 			$distance = $tile->getPosition()->add(0.5, 0.5, 0.5)->distanceSquared($origin);
-			if($origin->y >= $tile->getPosition()->y && ($closest === null || $distance < $distanceSquared)){
-				$closest = $tile;
+			if($closest !== null && $distance >= $distanceSquared){
+				continue;
+			}
+			$candidate = $tile->getBlock();
+			if($candidate instanceof self){
+				$closest = $candidate;
 				$distanceSquared = $distance;
 			}
 		}
 
-		$catalyst = $closest?->getBlock();
-		if(!$catalyst instanceof self){
+		if($closest === null){
 			return $experience;
 		}
-		$catalyst->startBloom();
-		return $experience - $catalyst->spreadSculk($origin->subtract(0, 0.01, 0)->floor(), min($experience, self::MAX_SPREAD_PER_BLOOM));
+		$closest->startBloom();
+		return $experience - SculkSpread::spread($world, $origin->floor(), $closest, min($experience, self::MAX_SPREAD_PER_BLOOM));
 	}
 
 	private function startBloom() : void{
@@ -105,52 +110,6 @@ final class SculkCatalyst extends Opaque{
 		$centre = $this->position->add(0.5, 0.5, 0.5);
 		$world->broadcastPacketToViewers($centre, LevelEventPacket::create(LevelEvent::PARTICLE_SCULK_CATALYST_BLOOM, 0, $centre));
 		$world->broadcastPacketToViewers($centre, LevelSoundEventPacket::nonActorSound(LevelSoundEvent::BLOCK_SCULK_CATALYST_BLOOM, $centre, false));
-	}
-
-	private static function canReplace(Block $block) : bool{
-		return $block->hasTypeTag(BlockTypeTags::DIRT) || match($block->getTypeId()){
-			BlockTypeIds::STONE, BlockTypeIds::GRANITE, BlockTypeIds::ANDESITE, BlockTypeIds::DIORITE,
-			BlockTypeIds::CALCITE, BlockTypeIds::TUFF, BlockTypeIds::DEEPSLATE, BlockTypeIds::DRIPSTONE_BLOCK,
-			BlockTypeIds::GRASS, BlockTypeIds::PODZOL, BlockTypeIds::MUD, BlockTypeIds::NETHERRACK, BlockTypeIds::END_STONE => true,
-			default => false
-		};
-	}
-
-	private function spreadSculk(Vector3 $start, int $charge) : int{
-		$world = $this->position->getWorld();
-		$visited = [];
-		$queue = [$start];
-		$converted = 0;
-		for($head = 0; $head < count($queue) && $converted < $charge; ++$head){
-			$position = $queue[$head];
-			if(
-				$position->distanceSquared($start) > 16 ||
-				!$world->isInWorld($position->getFloorX(), $position->getFloorY(), $position->getFloorZ()) ||
-				!$world->isInLoadedTerrain($position)
-			){
-				continue;
-			}
-			$hash = World::blockHash($position->getFloorX(), $position->getFloorY(), $position->getFloorZ());
-			if(isset($visited[$hash])){
-				continue;
-			}
-			$visited[$hash] = true;
-
-			$block = $world->getBlock($position);
-			if($block->getSide(Facing::UP)->isSolid()){
-				continue;
-			}
-			if($block->getTypeId() !== BlockTypeIds::SCULK){
-				if(!self::canReplace($block) || !BlockEventHelper::spread($block, VanillaBlocks::SCULK(), $this)){
-					continue;
-				}
-				++$converted;
-			}
-			foreach(Facing::HORIZONTAL as $face){
-				$queue[] = $position->getSide($face);
-			}
-		}
-		return $converted;
 	}
 
 	public function onNearbyBlockChange() : void{
