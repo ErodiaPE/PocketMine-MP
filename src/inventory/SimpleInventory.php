@@ -70,6 +70,24 @@ class SimpleInventory extends BaseInventory{
 	}
 
 	/**
+	 * Commit validated changes before a listener can close the window or edit another slot.
+	 * @internal
+	 * @param list<array{SimpleInventory, int, Item}> $changes
+	 */
+	public static function applySlotChanges(array $changes) : void{
+		$before = [];
+		foreach($changes as [$inventory, $slot]){
+			$before[] = $inventory->getItem($slot);
+		}
+		foreach($changes as [$inventory, $slot, $item]){
+			$inventory->internalSetItem($slot, clone $item);
+		}
+		foreach($changes as $i => [$inventory, $slot]){
+			$inventory->onSlotChange($slot, $before[$i]);
+		}
+	}
+
+	/**
 	 * @return Item[]
 	 * @phpstan-return array<int, Item>
 	 */
