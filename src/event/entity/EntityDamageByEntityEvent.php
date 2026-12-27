@@ -72,7 +72,7 @@ class EntityDamageByEntityEvent extends EntityDamageEvent{
 			for($i = $weakness->getEffectLevel(); $i > 0 && $damage > 0; --$i){
 				$damage = 0.8 * $damage - 0.5;
 			}
-			$this->setModifier(max(0, $damage) - $before, self::MODIFIER_WEAKNESS);
+			$this->setModifierFromDamageChange($before, max(0, $damage), self::MODIFIER_WEAKNESS);
 		}
 	}
 

@@ -141,6 +141,7 @@ final class CombatDamageTest extends TestCase{
 		$player = CombatDamagePlayer::create($this->world);
 		$player->setFalling(true);
 		foreach([VanillaBlocks::WATER(), VanillaBlocks::LADDER(), VanillaBlocks::COBWEB()] as $block){
+			$block->position($this->world, 0, 64, 0);
 			$player->intersectingBlocks = [$block];
 			$target = CombatDamageTarget::create($this->world);
 			self::assertTrue($player->attackEntity($target));
@@ -156,6 +157,21 @@ final class CombatDamageTest extends TestCase{
 		self::assertSame(92.0, $target->getHealth());
 	}
 
+	public function testCriticalAtWaterBoundary() : void{
+		$player = CombatDamagePlayer::create($this->world);
+		foreach([0, 7] as $decay){
+			$water = VanillaBlocks::WATER()->setDecay($decay);
+			$water->position($this->world, 0, 64, 0);
+			$player->intersectingBlocks = [$water];
+			foreach([[64.59799194335938, 8.0], [64.5989990234375, 12.0], [64.8, 12.0]] as [$y, $damage]){
+				$player->setFalling(true, $y);
+				$target = CombatDamageTarget::create($this->world);
+				self::assertTrue($player->attackEntity($target));
+				self::assertSame($damage, 100 - $target->getHealth());
+			}
+		}
+	}
+
 	public function testSlowFallingOnlySlowsDescentAndClearsFallDistance() : void{
 		$target = CombatDamageTarget::create($this->world);
 		$target->setFallDistance(10);
@@ -166,6 +182,15 @@ final class CombatDamageTest extends TestCase{
 		$target->getEffects()->remove(VanillaEffects::SLOW_FALLING());
 		self::assertEqualsWithDelta(-0.0784, $target->moveVertically(0), self::DELTA);
 		self::assertEqualsWithDelta(0.0784, $target->getFallDistance(), self::DELTA);
+	}
+
+	public function testSlowFallingPreservesTimeInAir() : void{
+		$player = CombatDamagePlayer::create($this->world);
+		$player->getEffects()->add(new EffectInstance(VanillaEffects::SLOW_FALLING()));
+		$player->setFalling(true);
+		$player->descendAfterTicks(12);
+		self::assertSame(0.0, $player->getFallDistance());
+		self::assertSame(12, $player->getInAirTicks());
 	}
 
 	public function testArmorUsesToughnessAndCapsEffectiveDefense() : void{
@@ -289,11 +314,22 @@ final class CombatDamageTest extends TestCase{
 		self::assertTrue($target->getOffHandInventory()->getItem(0)->isNull());
 		self::assertSame(8.0, $target->getAbsorption());
 		self::assertSame(900, $target->getEffects()->get(VanillaEffects::REGENERATION())?->getDuration());
+		self::assertSame(0, $target->getEffects()->get(VanillaEffects::FIRE_RESISTANCE())?->getAmplifier());
+		self::assertSame(800, $target->getEffects()->get(VanillaEffects::FIRE_RESISTANCE())?->getDuration());
 
 		$third = new EntityDamageEvent($target, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 26);
 		$target->attack($third);
 		self::assertTrue($third->isCancelled());
 		self::assertSame(8.0, $target->getAbsorption());
+	}
+
+	public function testTotemRestoresOneHealthFromFractionalHealth() : void{
+		$target = CombatDamagePlayer::create($this->world);
+		$target->setHealth(0.5);
+		$target->getOffHandInventory()->setItem(0, VanillaItems::TOTEM());
+		$target->attack(new EntityDamageEvent($target, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 8));
+		self::assertSame(1.0, $target->getHealth());
+		self::assertTrue($target->getOffHandInventory()->getItem(0)->isNull());
 	}
 
 	public function testArmorWearUsesTheFullAttackEvenDuringCooldown() : void{
@@ -323,6 +359,40 @@ final class CombatDamageTest extends TestCase{
 		$target->getArmorInventory()->setChestplate($piece);
 		$target->damageArmor(1e30);
 		self::assertTrue($target->getArmorInventory()->getChestplate()->isNull());
+	}
+
+	public function testExtremeStrengthDoesNotBypassTotemOrResistance() : void{
+		$attacker = CombatDamagePlayer::create($this->world);
+		$attacker->getEffects()->add(new EffectInstance(VanillaEffects::STRENGTH(), amplifier: 255));
+		$target = CombatDamagePlayer::create($this->world);
+		$target->setHealth(7);
+		$target->getOffHandInventory()->setItem(0, VanillaItems::TOTEM());
+		$hit = new EntityDamageByEntityEvent($attacker, $target, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 8);
+		$target->applyDamageModifiers($hit);
+		self::assertSame(6.0, $hit->getFinalDamage());
+		$hit->setModifier(0, EntityDamageEvent::MODIFIER_TOTEM);
+		self::assertGreaterThan(1.0e30, $hit->getFinalDamage());
+
+		$target->attack(new EntityDamageByEntityEvent($attacker, $target, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 8));
+		self::assertSame(1.0, $target->getHealth());
+		self::assertTrue($target->getOffHandInventory()->getItem(0)->isNull());
+
+		$resistant = CombatDamageTarget::create($this->world);
+		$resistant->getEffects()->add(new EffectInstance(VanillaEffects::RESISTANCE(), amplifier: 4));
+		$hit = new EntityDamageByEntityEvent($attacker, $resistant, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 8);
+		$resistant->applyDamageModifiers($hit);
+		self::assertSame(0.0, $hit->getFinalDamage());
+	}
+
+	public function testExtremeStrengthAndWeaknessRetainTheReducedDamage() : void{
+		$attacker = CombatDamagePlayer::create($this->world);
+		$attacker->getEffects()->add(new EffectInstance(VanillaEffects::STRENGTH(), amplifier: 255));
+		$attacker->getEffects()->add(new EffectInstance(VanillaEffects::WEAKNESS(), amplifier: 255));
+		$target = CombatDamageTarget::create($this->world);
+		$hit = new EntityDamageByEntityEvent($attacker, $target, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 8);
+		self::assertEqualsWithDelta(259949.1167318769, $hit->getFinalDamage(), self::DELTA);
+		$hit->setModifier(0, EntityDamageEvent::MODIFIER_WEAKNESS);
+		self::assertGreaterThan(1.0e30, $hit->getFinalDamage());
 	}
 
 	public function testFullyWeakenedAttackHasNoHitEffects() : void{
@@ -440,7 +510,8 @@ final class CombatDamagePlayer extends Player{
 		$this->setFalling(false);
 	}
 
-	public function setFalling(bool $falling) : void{
+	public function setFalling(bool $falling, float $y = 64) : void{
+		$this->location->y = $y;
 		$this->onGround = !$falling;
 		$this->motion = new Vector3(0, $falling ? -0.5 : 0, 0);
 		$this->setFallDistance($falling ? 1 : 0);
@@ -448,6 +519,11 @@ final class CombatDamagePlayer extends Player{
 
 	public function moveUpwards() : void{
 		$this->updateFallState(0.25, false);
+	}
+
+	public function descendAfterTicks(int $ticks) : void{
+		$this->inAirTicks = $ticks;
+		$this->updateFallState(-0.1, false);
 	}
 }
 

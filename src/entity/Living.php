@@ -72,7 +72,6 @@ use pocketmine\world\sound\EntityShortFallSound;
 use pocketmine\world\sound\ItemBreakSound;
 use function abs;
 use function array_shift;
-use function array_sum;
 use function atan2;
 use function ceil;
 use function count;
@@ -394,7 +393,7 @@ abstract class Living extends Entity{
 		if($this->effectManager->has(VanillaEffects::SLOW_FALLING())){
 			// Still let the landing block react, without accumulating distance or trampling farmland.
 			$landed = $onGround && ($distanceThisTick < 0 || $this->fallDistance > 0);
-			$this->resetFallDistance();
+			$this->fallDistance = 0.0;
 			return $landed ? $this->onHitGround() : null;
 		}
 		return parent::updateFallState($distanceThisTick, $onGround);
@@ -463,20 +462,6 @@ abstract class Living extends Entity{
 	}
 
 	/**
-	 * Compare the full mitigated hits, even if the previous hit only applied a difference
-	 * or consumed absorption hearts. Include any changes made by event handlers.
-	 */
-	private static function getDamageForCooldown(EntityDamageEvent $source) : float{
-		$modifiers = $source->getModifiers();
-		unset(
-			$modifiers[EntityDamageEvent::MODIFIER_PREVIOUS_DAMAGE_COOLDOWN],
-			$modifiers[EntityDamageEvent::MODIFIER_ABSORPTION],
-			$modifiers[EntityDamageEvent::MODIFIER_TOTEM]
-		);
-		return max(0, $source->getBaseDamage() + array_sum($modifiers));
-	}
-
-	/**
 	 * Called prior to EntityDamageEvent execution to apply modifications to the event's damage, such as reduction due
 	 * to effects or armour.
 	 */
@@ -510,7 +495,7 @@ abstract class Living extends Entity{
 		}
 
 		if($this->lastDamageCause !== null && $this->attackTime > 0){
-			$previous = self::getDamageForCooldown($this->lastDamageCause);
+			$previous = $this->lastDamageCause->getDamageForCooldown();
 			if($previous >= $source->getFinalDamage()){
 				$source->cancel();
 			}
@@ -527,14 +512,7 @@ abstract class Living extends Entity{
 	protected function applyPostDamageEffects(EntityDamageEvent $source) : void{
 		$this->setAbsorption(max(0, $this->getAbsorption() + $source->getModifier(EntityDamageEvent::MODIFIER_ABSORPTION)));
 		if($source->canBeReducedByArmor()){
-			// Even a stronger hit during immunity wears armour for the full, unmitigated attack.
-			$this->damageArmor(
-				$source->getBaseDamage() +
-				$source->getModifier(EntityDamageEvent::MODIFIER_WEAPON_ENCHANTMENTS) +
-				$source->getModifier(EntityDamageEvent::MODIFIER_STRENGTH) +
-				$source->getModifier(EntityDamageEvent::MODIFIER_WEAKNESS) +
-				$source->getModifier(EntityDamageEvent::MODIFIER_CRITICAL)
-			);
+			$this->damageArmor($source->getDamageForArmorWear());
 		}
 
 		if($source instanceof EntityDamageByEntityEvent && ($attacker = $source->getDamager()) !== null){

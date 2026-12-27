@@ -162,6 +162,7 @@ use function mb_strlen;
 use function microtime;
 use function min;
 use function preg_match;
+use function round;
 use function spl_object_id;
 use function sqrt;
 use function str_starts_with;
@@ -2041,9 +2042,13 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			return false;
 		}
 
-		// A player's feet can be in water even when their eyes are above the surface.
 		foreach($this->getBlocksAroundWithEntityInsideActions() as $block){
-			if($block instanceof Water || $block instanceof Cobweb || $block->canClimb()){
+			// Bedrock 26.70 permits a critical hit at 0.599 blocks above the base of both
+			// source and flowing water. Round off float32 position noise at the boundary.
+			if($block instanceof Water && round($this->location->y - $block->getPosition()->y, 5) < 0.599){
+				return false;
+			}
+			if($block instanceof Cobweb || $block->canClimb()){
 				return false;
 			}
 		}
