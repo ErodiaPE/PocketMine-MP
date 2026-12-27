@@ -35,7 +35,7 @@ use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\sound\DoorSound;
 
-class Trapdoor extends Transparent implements HorizontalFacing{
+class Trapdoor extends Transparent implements HorizontalFacing, Waterloggable{
 	use HorizontalFacingTrait;
 
 	protected bool $open = false;
@@ -84,6 +84,9 @@ class Trapdoor extends Transparent implements HorizontalFacing{
 	}
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
+		if($this->getTypeId() === BlockTypeIds::IRON_TRAPDOOR){
+			return false;
+		}
 		$this->open = !$this->open;
 		$world = $this->position->getWorld();
 		$world->setBlock($this->position, $this);

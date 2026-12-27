@@ -43,7 +43,7 @@ use pocketmine\utils\TextFormat;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\World;
 
-class Bed extends Transparent implements Colored, HorizontalFacing{
+class Bed extends Transparent implements Colored, HorizontalFacing, Waterloggable{
 	use ColoredTrait;
 	use HorizontalFacingTrait;
 
@@ -112,7 +112,7 @@ class Bed extends Transparent implements Colored, HorizontalFacing{
 
 	public function getOtherHalf() : ?Bed{
 		$other = $this->getSide($this->getOtherHalfSide());
-		if($other instanceof Bed && $other->head !== $this->head && $other->facing === $this->facing){
+		if($other instanceof Bed && $other->hasSameTypeId($this) && $other->head !== $this->head && $other->facing === $this->facing){
 			return $other;
 		}
 
@@ -205,7 +205,7 @@ class Bed extends Transparent implements Colored, HorizontalFacing{
 	}
 
 	private function canBeSupportedAt(Block $block) : bool{
-		return $block->getAdjacentSupportType(Facing::DOWN) !== SupportType::NONE;
+		return !($this instanceof StrawBed && $block instanceof Water) && $block->getAdjacentSupportType(Facing::DOWN) !== SupportType::NONE;
 	}
 
 	public function getMaxStackSize() : int{ return 1; }

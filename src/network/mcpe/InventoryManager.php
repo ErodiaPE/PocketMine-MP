@@ -27,15 +27,21 @@ use pocketmine\block\inventory\AnvilInventory;
 use pocketmine\block\inventory\BlockInventory;
 use pocketmine\block\inventory\BrewingStandInventory;
 use pocketmine\block\inventory\CartographyTableInventory;
+use pocketmine\block\inventory\CrafterInventory;
 use pocketmine\block\inventory\CraftingTableInventory;
+use pocketmine\block\inventory\DispenserInventory;
+use pocketmine\block\inventory\DropperInventory;
 use pocketmine\block\inventory\EnchantInventory;
 use pocketmine\block\inventory\FurnaceInventory;
+use pocketmine\block\inventory\GrindstoneInventory;
 use pocketmine\block\inventory\HopperInventory;
 use pocketmine\block\inventory\LoomInventory;
 use pocketmine\block\inventory\SmithingTableInventory;
 use pocketmine\block\inventory\StonecutterInventory;
+use pocketmine\block\tile\Crafter as TileCrafter;
 use pocketmine\crafting\FurnaceType;
 use pocketmine\data\bedrock\EnchantmentIdMap;
+use pocketmine\inventory\ChestBoatInventory;
 use pocketmine\inventory\Inventory;
 use pocketmine\inventory\transaction\action\SlotChangeAction;
 use pocketmine\inventory\transaction\InventoryTransaction;
@@ -210,6 +216,25 @@ class InventoryManager{
 		return $this->lastInventoryNetworkId;
 	}
 
+	/** @internal */
+	public function getOpenCrafter() : ?TileCrafter{
+		$inventory = $this->player->getCurrentWindow();
+		if(!$inventory instanceof CrafterInventory ||
+			$this->currentWindowType !== WindowTypes::CRAFTER ||
+			($this->networkIdToInventoryMap[$this->lastInventoryNetworkId] ?? null) !== $inventory ||
+			$this->player->isSpectator()){
+			return null;
+		}
+
+		$holder = $inventory->getHolder();
+		// Use the same reach as a normal block interaction.
+		if(!$holder->isValid() || $holder->getWorld() !== $this->player->getWorld() ||
+			!$this->player->canInteract($holder->add(0.5, 0.5, 0.5), $this->player->isCreative() ? 13 : 7)){
+			return null;
+		}
+		return $inventory->getTile();
+	}
+
 	/**
 	 * @phpstan-return array{Inventory, int}|null
 	 */
@@ -225,6 +250,12 @@ class InventoryManager{
 		}
 		$inventory = $this->networkIdToInventoryMap[$windowId] ?? null;
 		if($inventory !== null && $inventory->slotExists($netSlotId)){
+			if($inventory instanceof ChestBoatInventory && !$inventory->getHolder()->canAccessInventory($this->player)){
+				return null;
+			}
+			if($inventory instanceof CrafterInventory && $this->getOpenCrafter()?->getInventory() !== $inventory){
+				return null;
+			}
 			return [$inventory, $netSlotId];
 		}
 		return null;
@@ -319,6 +350,7 @@ class InventoryManager{
 		//TODO: make this dynamic so plugins can add mappings for stuff not implemented by PM
 		return match(true){
 			$inventory instanceof AnvilInventory => UIInventorySlotOffset::ANVIL,
+			$inventory instanceof GrindstoneInventory => UIInventorySlotOffset::GRINDSTONE,
 			$inventory instanceof EnchantInventory => UIInventorySlotOffset::ENCHANTING_TABLE,
 			$inventory instanceof LoomInventory => UIInventorySlotOffset::LOOM,
 			$inventory instanceof StonecutterInventory => [UIInventorySlotOffset::STONE_CUTTER_INPUT => StonecutterInventory::SLOT_INPUT],
@@ -369,6 +401,9 @@ class InventoryManager{
 	protected static function createContainerOpen(int $id, Inventory $inv) : ?array{
 		//TODO: we should be using some kind of tagging system to identify the types. Instanceof is flaky especially
 		//if the class isn't final, not to mention being inflexible.
+		if($inv instanceof ChestBoatInventory){
+			return [ContainerOpenPacket::entityInv($id, WindowTypes::CHEST_BOAT, $inv->getHolder()->getId())];
+		}
 		if($inv instanceof BlockInventory){
 			$blockPosition = BlockPosition::fromVector3($inv->getHolder());
 			$windowType = match(true){
@@ -382,6 +417,10 @@ class InventoryManager{
 				$inv instanceof EnchantInventory => WindowTypes::ENCHANTMENT,
 				$inv instanceof BrewingStandInventory => WindowTypes::BREWING_STAND,
 				$inv instanceof AnvilInventory => WindowTypes::ANVIL,
+				$inv instanceof GrindstoneInventory => WindowTypes::GRINDSTONE,
+				$inv instanceof DropperInventory => WindowTypes::DROPPER,
+				$inv instanceof DispenserInventory => WindowTypes::DISPENSER,
+				$inv instanceof CrafterInventory => WindowTypes::CRAFTER,
 				$inv instanceof HopperInventory => WindowTypes::HOPPER,
 				$inv instanceof CraftingTableInventory => WindowTypes::WORKBENCH,
 				$inv instanceof StonecutterInventory => WindowTypes::STONECUTTER,
@@ -389,7 +428,11 @@ class InventoryManager{
 				$inv instanceof SmithingTableInventory => WindowTypes::SMITHING_TABLE,
 				default => WindowTypes::CONTAINER
 			};
-			return [ContainerOpenPacket::blockInv($id, $windowType, $blockPosition)];
+			$packets = [ContainerOpenPacket::blockInv($id, $windowType, $blockPosition)];
+			if($inv instanceof CrafterInventory && ($tile = $inv->getTile()) !== null){
+				$packets[] = $tile->createDisabledSlotsUpdatePacket();
+			}
+			return $packets;
 		}
 		return null;
 	}
@@ -411,6 +454,7 @@ class InventoryManager{
 	}
 
 	public function onCurrentWindowRemove() : void{
+		$this->pendingOpenWindowCallback = null;
 		if(isset($this->networkIdToInventoryMap[$this->lastInventoryNetworkId])){
 			$this->remove($this->lastInventoryNetworkId);
 			$this->session->sendDataPacket(ContainerClosePacket::create($this->lastInventoryNetworkId, $this->currentWindowType, true));
@@ -455,41 +499,6 @@ class InventoryManager{
 		}
 	}
 
-	/**
-	 * Compares itemstack extra data for equality. This is used to verify legacy InventoryTransaction slot predictions.
-	 *
-	 * TODO: It would be preferable if we didn't have to deserialize this, to improve performance and reduce attack
-	 * surface. However, the raw data may not match due to differences in ordering. Investigate whether the
-	 * client-provided NBT is consistently sorted.
-	 */
-	private function itemStackExtraDataEqual(ItemStack $left, ItemStack $right) : bool{
-		if($left->getRawExtraData() === $right->getRawExtraData()){
-			return true;
-		}
-
-		$typeConverter = $this->session->getTypeConverter();
-		$leftExtraData = $typeConverter->deserializeItemStackExtraData($left->getRawExtraData(), $left->getId());
-		$rightExtraData = $typeConverter->deserializeItemStackExtraData($right->getRawExtraData(), $right->getId());
-
-		$leftNbt = $leftExtraData->getNbt();
-		$rightNbt = $rightExtraData->getNbt();
-		return
-			$leftExtraData->getCanPlaceOn() === $rightExtraData->getCanPlaceOn() &&
-			$leftExtraData->getCanDestroy() === $rightExtraData->getCanDestroy() && (
-				$leftNbt === $rightNbt || //this covers null === null and fast object identity
-				($leftNbt !== null && $rightNbt !== null && $leftNbt->equals($rightNbt))
-			);
-	}
-
-	private function itemStacksEqual(ItemStack $left, ItemStack $right) : bool{
-		return
-			$left->getId() === $right->getId() &&
-			$left->getMeta() === $right->getMeta() &&
-			$left->getBlockRuntimeId() === $right->getBlockRuntimeId() &&
-			$left->getCount() === $right->getCount() &&
-			$this->itemStackExtraDataEqual($left, $right);
-	}
-
 	public function onSlotChange(Inventory $inventory, int $slot) : void{
 		$inventoryEntry = $this->inventories[spl_object_id($inventory)] ?? null;
 		if($inventoryEntry === null){
@@ -497,9 +506,10 @@ class InventoryManager{
 			//is cleared before removal.
 			return;
 		}
-		$currentItem = $this->session->getTypeConverter()->coreItemStackToNet($inventory->getItem($slot));
+		$typeConverter = $this->session->getTypeConverter();
+		$currentItem = $typeConverter->coreItemStackToNet($inventory->getItem($slot));
 		$clientSideItem = $inventoryEntry->predictions[$slot] ?? null;
-		if($clientSideItem === null || !$this->itemStacksEqual($currentItem, $clientSideItem)){
+		if($clientSideItem === null || !$typeConverter->itemStacksEqual($currentItem, $clientSideItem)){
 			//no prediction or incorrect - do not associate this with the currently active itemstack request
 			$this->trackItemStack($inventoryEntry, $slot, $currentItem, null);
 			$inventoryEntry->pendingSyncs[$slot] = $currentItem;
@@ -720,11 +730,14 @@ class InventoryManager{
 	 * @phpstan-param list<EnchantingOption> $options
 	 */
 	public function syncEnchantingTableOptions(array $options) : void{
+		$this->enchantingTableOptions = [];
 		$protocolOptions = [];
 
 		foreach($options as $index => $option){
 			$optionId = $this->nextEnchantingTableOptionId++;
-			$this->enchantingTableOptions[$optionId] = $index;
+			if(count($option->getEnchantments()) > 0){
+				$this->enchantingTableOptions[$optionId] = $index;
+			}
 
 			$protocolEnchantments = array_map(
 				fn(EnchantmentInstance $e) => new Enchant(EnchantmentIdMap::getInstance()->toId($e->getType()), $e->getLevel()),

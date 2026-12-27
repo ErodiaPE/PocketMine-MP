@@ -61,10 +61,10 @@ final class GeneratorManager{
 		$this->addGenerator(Nether::class, "nether", fn() => null);
 		$this->addAlias("nether", "hell");
 		$this->addGenerator(VanillaOverworld::class, "vanilla", VanillaOverworld::validatePreset(...));
-		$this->addGenerator(VanillaNether::class, "vanilla_nether", VanillaNether::validatePreset(...), spawnPositionProvider: fn(int $seed) => new Vector3(0, 64, 0));
-		$this->addGenerator(VanillaEnd::class, "vanilla_end", VanillaEnd::validatePreset(...), spawnPositionProvider: fn(int $seed) => new Vector3(0, 64, 0));
+		$this->addGenerator(VanillaNether::class, "vanilla_nether", VanillaNether::validatePreset(...));
+		$this->addGenerator(VanillaEnd::class, "vanilla_end", VanillaEnd::validatePreset(...));
 		$this->addGenerator(Terraform::class, "terraform", Terraform::validatePreset(...));
-		$this->addGenerator(VoidGenerator::class, "void", fn() => null, fast: true, spawnPositionProvider: fn(int $seed) => new Vector3(0, 64, 0));
+		$this->addGenerator(VoidGenerator::class, "void", fn() => null, fast: true);
 	}
 
 	/**

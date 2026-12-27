@@ -33,6 +33,7 @@ use pocketmine\network\mcpe\protocol\types\inventory\CreativeGroupEntry;
 use pocketmine\network\mcpe\protocol\types\inventory\CreativeItemEntry;
 use pocketmine\network\mcpe\protocol\types\inventory\ItemStack;
 use pocketmine\utils\SingletonTrait;
+use function array_key_exists;
 use function is_string;
 use function spl_object_id;
 use const PHP_INT_MIN;
@@ -41,23 +42,22 @@ final class CreativeInventoryCache{
 	use SingletonTrait;
 
 	/**
-	 * @var CreativeInventoryCacheEntry[]
-	 * @phpstan-var array<int, CreativeInventoryCacheEntry>
+	 * @var (CreativeInventoryCacheEntry|null)[]
+	 * @phpstan-var array<int, CreativeInventoryCacheEntry|null>
 	 */
 	private array $caches = [];
 
 	private function getCacheEntry(CreativeInventory $inventory) : CreativeInventoryCacheEntry{
 		$id = spl_object_id($inventory);
-		if(!isset($this->caches[$id])){
+		if(!array_key_exists($id, $this->caches)){
 			$inventory->getDestructorCallbacks()->add(function() use ($id) : void{
 				unset($this->caches[$id]);
 			});
 			$inventory->getContentChangedCallbacks()->add(function() use ($id) : void{
-				unset($this->caches[$id]);
+				$this->caches[$id] = null;
 			});
-			$this->caches[$id] = $this->buildCacheEntry($inventory);
 		}
-		return $this->caches[$id];
+		return $this->caches[$id] ??= $this->buildCacheEntry($inventory);
 	}
 
 	/**
@@ -66,8 +66,6 @@ final class CreativeInventoryCache{
 	private function buildCacheEntry(CreativeInventory $inventory) : CreativeInventoryCacheEntry{
 		$categories = [];
 		$groups = [];
-
-		$typeConverter = TypeConverter::getInstance();
 
 		$nextIndex = 0;
 		$groupIndexes = [];
@@ -92,17 +90,7 @@ final class CreativeInventoryCache{
 			$itemGroupIndexes[$k] = $groupIndexes[$category->name][$groupId];
 		}
 
-		//creative inventory may have holes if items were unregistered - ensure network IDs used are always consistent
-		$items = [];
-		foreach($inventory->getAllEntries() as $k => $entry){
-			$items[] = new CreativeItemEntry(
-				$k,
-				$typeConverter->coreItemStackToNet($entry->getItem()),
-				$itemGroupIndexes[$k]
-			);
-		}
-
-		return new CreativeInventoryCacheEntry($categories, $groups, $items);
+		return new CreativeInventoryCacheEntry($categories, $groups, $itemGroupIndexes);
 	}
 
 	public function buildPacket(CreativeInventory $inventory, NetworkSession $session) : CreativeContentPacket{
@@ -153,7 +141,17 @@ final class CreativeInventoryCache{
 			}
 		}
 
-		$packet = CreativeContentPacket::create($groupEntries, $cachedEntry->items);
+		//Convert with the session converter, preserving sparse indexes if items were removed.
+		$items = [];
+		foreach($inventory->getAllEntries() as $k => $entry){
+			$items[] = new CreativeItemEntry(
+				$k,
+				$typeConverter->coreItemStackToNet($entry->getItem()),
+				$cachedEntry->itemGroupIndexes[$k]
+			);
+		}
+
+		$packet = CreativeContentPacket::create($groupEntries, $items);
 		if($cacheKey !== null){
 			$cachedEntry->packets[$cacheKey] = $packet;
 		}

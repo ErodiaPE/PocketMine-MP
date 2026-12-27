@@ -26,6 +26,7 @@ namespace pocketmine\item;
 use pocketmine\block\Block;
 use pocketmine\block\Lava;
 use pocketmine\block\Liquid;
+use pocketmine\block\Water;
 use pocketmine\event\player\PlayerBucketEmptyEvent;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
@@ -54,18 +55,32 @@ class LiquidBucket extends Item{
 		return VanillaItems::BUCKET();
 	}
 
+	/** @internal The clicked cell takes priority over the adjacent placement target. */
+	public function canWaterlog(Block $block) : bool{
+		return $this->liquid instanceof Water && $block->canBeWaterlogged() && $block->getWater()?->isSource() !== true;
+	}
+
 	public function onInteractBlock(Player $player, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, array &$returnedItems) : ItemUseResult{
-		if(!$blockReplace->canBeReplaced()){
+		$resultBlock = clone $this->liquid;
+		if($this->canWaterlog($blockClicked)){
+			$blockReplace = $blockClicked;
+		}
+		$waterlog = $resultBlock instanceof Water && $blockReplace->canBeWaterlogged();
+		if($waterlog ? $blockReplace->getWater()?->isSource() === true : !$blockReplace->canBeReplaced()){
 			return ItemUseResult::NONE;
 		}
 
-		//TODO: move this to generic placement logic
-		$resultBlock = clone $this->liquid;
-
-		$ev = new PlayerBucketEmptyEvent($player, $blockReplace, $face, $this, VanillaItems::BUCKET());
+		$ev = new PlayerBucketEmptyEvent($player, $blockReplace, $face, $this, VanillaItems::BUCKET(), $player->getInteractionHand());
 		$ev->call();
 		if(!$ev->isCancelled()){
-			$player->getWorld()->setBlock($blockReplace->getPosition(), $resultBlock->getFlowingForm());
+			$pos = $blockReplace->getPosition();
+			if($waterlog){
+				if(!$player->getWorld()->setWaterloggingAt($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ(), $resultBlock->setStill(false))){
+					return ItemUseResult::FAIL;
+				}
+			}else{
+				$player->getWorld()->setBlock($pos, $resultBlock->getFlowingForm());
+			}
 			$player->getWorld()->addSound($blockReplace->getPosition()->add(0.5, 0.5, 0.5), $resultBlock->getBucketEmptySound());
 
 			$this->pop();

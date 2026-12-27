@@ -167,6 +167,10 @@ jobs:
             -d extension=crypto.so \
             ./vendor/bin/phpunit --bootstrap vendor/autoload.php --fail-on-warning --fail-on-skipped \
               tests/phpunit/network/mcpe/NativePacketBatchTest.php \
+              tests/phpunit/network/mcpe/SpawnResponseCompatibilityTest.php \
+              tests/phpunit/world/generator/hell/NetherGenerationTest.php \
+              tests/phpunit/world/generator/normal/NormalGenerationTest.php \
+              tests/phpunit/world/generator/executor/AsyncGeneratorExecutorTest.php \
               tests/phpunit/world/generator/noise/NativeSimplexTest.php \
               tests/phpunit/world/light/NativeLightTest.php \
               tests/phpunit/world/light/LightPopulationTaskTest.php

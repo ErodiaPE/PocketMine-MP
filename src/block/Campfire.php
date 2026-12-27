@@ -61,7 +61,7 @@ use function count;
 use function min;
 use function mt_rand;
 
-class Campfire extends Transparent implements Lightable, HorizontalFacing{
+class Campfire extends Transparent implements Lightable, HorizontalFacing, Waterloggable{
 	use HorizontalFacingTrait{
 		HorizontalFacingTrait::describeBlockOnlyState as encodeFacingState;
 	}
@@ -183,7 +183,7 @@ class Campfire extends Transparent implements Lightable, HorizontalFacing{
 	}
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
-		if(!$this->lit){
+		if(!$this->lit && $this->getWater() === null){
 			if($item->getTypeId() === ItemTypeIds::FIRE_CHARGE){
 				$item->pop();
 				$this->ignite();
@@ -196,7 +196,7 @@ class Campfire extends Transparent implements Lightable, HorizontalFacing{
 				$this->ignite();
 				return true;
 			}
-		}elseif($item instanceof Shovel){
+		}elseif($this->lit && $item instanceof Shovel){
 			$item->applyDamage(1);
 			$this->extinguish();
 			return true;
@@ -215,15 +215,14 @@ class Campfire extends Transparent implements Lightable, HorizontalFacing{
 	}
 
 	public function onNearbyBlockChange() : void{
-		if($this->lit && $this->getSide(Facing::UP)->getTypeId() === BlockTypeIds::WATER){
+		if($this->lit && ($this->getWater() !== null || $this->getSide(Facing::UP)->getWater() !== null)){
 			$this->extinguish();
-			//TODO: Waterlogging
 		}
 	}
 
 	public function onEntityInside(Entity $entity) : bool{
 		if(!$this->lit){
-			if($entity->isOnFire()){
+			if($entity->isOnFire() && $this->getWater() === null){
 				$this->ignite();
 				return false;
 			}

@@ -29,13 +29,14 @@ use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
+use function array_keys;
 use function array_reverse;
 use function array_search;
 use function array_shift;
 use function count;
 use function in_array;
 
-abstract class BaseRail extends Flowable{
+abstract class BaseRail extends Flowable implements Waterloggable{
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
 		if($blockReplace->getAdjacentSupportType(Facing::DOWN)->hasEdgeSupport()){
@@ -79,17 +80,20 @@ abstract class BaseRail extends Flowable{
 	abstract protected function getCurrentShapeConnections() : array;
 
 	/**
-	 * Returns all the directions this rail is already connected in.
+	 * Returns the neighbouring rails with reciprocal connections.
 	 *
-	 * @return int[]
+	 * @return array<int, BaseRail>
 	 */
-	private function getConnectedDirections() : array{
-		/** @var int[] $connections */
+	protected function getConnectedRails() : array{
 		$connections = [];
 
 		/** @var int $connection */
 		foreach($this->getCurrentShapeConnections() as $connection){
-			$other = $this->getSide($connection & ~RailConnectionInfo::FLAG_ASCEND);
+			$side = $this->position->getSide($connection & ~RailConnectionInfo::FLAG_ASCEND);
+			if(!$this->position->getWorld()->isInLoadedTerrain($side)){
+				continue;
+			}
+			$other = $this->position->getWorld()->getBlock($side);
 			$otherConnection = Facing::opposite($connection & ~RailConnectionInfo::FLAG_ASCEND);
 
 			if(($connection & RailConnectionInfo::FLAG_ASCEND) !== 0){
@@ -104,7 +108,7 @@ abstract class BaseRail extends Flowable{
 				$other instanceof BaseRail &&
 				in_array($otherConnection, $other->getCurrentShapeConnections(), true)
 			){
-				$connections[] = $connection;
+				$connections[$connection] = $other;
 			}
 		}
 
@@ -159,7 +163,7 @@ abstract class BaseRail extends Flowable{
 	}
 
 	private function tryReconnect() : void{
-		$thisConnections = $this->getConnectedDirections();
+		$thisConnections = array_keys($this->getConnectedRails());
 		$changed = false;
 
 		$world = $this->position->getWorld();
@@ -180,7 +184,7 @@ abstract class BaseRail extends Flowable{
 					$otherSide |= RailConnectionInfo::FLAG_ASCEND;
 				}
 
-				if(!($other instanceof BaseRail) || count($otherConnections = $other->getConnectedDirections()) >= 2){
+				if(!($other instanceof BaseRail) || count($otherConnections = array_keys($other->getConnectedRails())) >= 2){
 					//we can only connect to a rail that has less than 2 connections
 					continue;
 				}
@@ -218,6 +222,22 @@ abstract class BaseRail extends Flowable{
 		}
 
 		$this->setShapeFromConnections($connections);
+	}
+
+	public function onBreak(Item $item, ?Player $player = null, array &$returnedItems = []) : bool{
+		$world = $this->position->getWorld();
+		$neighbours = $this->getConnectedRails();
+
+		if(!parent::onBreak($item, $player, $returnedItems)){
+			return false;
+		}
+		// The ordinary neighbour update cannot reach the opposite end of a slope.
+		foreach($neighbours as $other){
+			if($other->position->y !== $this->position->y){
+				$world->notifyNeighbourBlockUpdate($other->position);
+			}
+		}
+		return true;
 	}
 
 	public function onNearbyBlockChange() : void{

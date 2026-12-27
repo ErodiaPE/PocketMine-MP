@@ -21,16 +21,12 @@
 
 declare(strict_types=1);
 
-namespace pocketmine\block;
+namespace pocketmine\block\utils;
 
-/** The gateway block for terrain and storage. Teleportation requires a linked destination. */
-final class EndGateway extends Flowable{
-
-	public function getLightLevel() : int{
-		return 15;
-	}
-
-	public function canBeFlowedInto() : bool{
-		return false;
-	}
+enum DripstoneThickness{
+	case TIP;
+	case FRUSTUM;
+	case MIDDLE;
+	case BASE;
+	case MERGE;
 }

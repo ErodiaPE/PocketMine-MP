@@ -23,7 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
-final class MangroveRoots extends Transparent{
+final class MangroveRoots extends Transparent implements Waterloggable{
 
 	public function getFlammability() : int{ return 5; }
 

@@ -21,20 +21,15 @@
 
 declare(strict_types=1);
 
-namespace pocketmine\block;
+namespace pocketmine\inventory;
 
-use pocketmine\item\Item;
+use pocketmine\entity\Human;
 
-/**
- * Same support rules as a dead bush, but drops nothing without shears.
- */
-final class DryGrass extends DeadBush{
+enum Hand{
+	case MAINHAND;
+	case OFFHAND;
 
-	public function getDropsForIncompatibleTool(Item $item) : array{
-		return [];
-	}
-
-	public function canBeReplaced() : bool{
-		return true;
+	public function getInventory(Human $holder) : PlayerInventory|PlayerOffHandInventory{
+		return $this === self::MAINHAND ? $holder->getInventory() : $holder->getOffHandInventory();
 	}
 }

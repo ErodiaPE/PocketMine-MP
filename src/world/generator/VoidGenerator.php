@@ -25,12 +25,18 @@ namespace pocketmine\world\generator;
 
 use pocketmine\block\Block;
 use pocketmine\data\bedrock\BiomeIds;
+use pocketmine\math\Vector3;
 use pocketmine\world\ChunkManager;
+use pocketmine\world\Dimension;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\PalettedBlockArray;
 use pocketmine\world\format\SubChunk;
 
 class VoidGenerator extends Generator{
+	public static function getDefaultSpawnPosition(int $seed, Dimension $dimension) : Vector3{
+		return new Vector3(0, 64, 0);
+	}
+
 	public function generateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{
 		$subChunks = [];
 		for($y = Chunk::MIN_SUBCHUNK_INDEX; $y <= Chunk::MAX_SUBCHUNK_INDEX; ++$y){

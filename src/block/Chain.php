@@ -30,7 +30,7 @@ use pocketmine\math\Axis;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 
-class Chain extends Transparent implements PillarRotation{
+class Chain extends Transparent implements PillarRotation, Waterloggable{
 	use PillarRotationTrait;
 
 	public function getSupportType(int $facing) : SupportType{

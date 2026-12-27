@@ -24,9 +24,12 @@ declare(strict_types=1);
 namespace pocketmine\world\light;
 
 use PHPUnit\Framework\TestCase;
+use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\LightArray;
+use pocketmine\world\SimpleChunkManager;
+use pocketmine\world\utils\SubChunkExplorer;
 use pocketmine\world\World;
 use function array_fill;
 use function array_keys;
@@ -96,5 +99,55 @@ final class LightPopulationTaskTest extends TestCase{
 		self::assertSame(14, $sky[1]->get(3, 8, 11));
 		self::assertTrue($block[Chunk::MAX_SUBCHUNK_INDEX]->isUniform(0));
 		self::assertTrue($sky[Chunk::MAX_SUBCHUNK_INDEX]->isUniform(15));
+	}
+
+	public function testPopulationAccountsForWaterAndPreservesHostEmission() : void{
+		$chunk = new Chunk([], true);
+		$water = VanillaBlocks::WATER()->getStateId();
+		$chunk->setBlockStateId(8, 64, 8, VanillaBlocks::OAK_FENCE()->getStateId());
+		$chunk->setExtraBlockStateId(8, 64, 8, $water);
+		$chunk->setBlockStateId(9, 64, 8, VanillaBlocks::SEA_PICKLE()->setUnderwater(true)->setCount(4)->getStateId());
+		$chunk->setExtraBlockStateId(9, 64, 8, $water);
+
+		[$block, $sky, $heights] = self::runTask($chunk);
+		self::assertSame(65, $heights[8 * Chunk::EDGE_LENGTH + 8]);
+		self::assertSame(14, $sky[4]->get(8, 0, 8));
+		self::assertSame(14, $block[4]->get(8, 0, 8));
+		self::assertSame(15, $block[4]->get(9, 0, 8));
+		self::assertSame(14, $block[4]->get(10, 0, 8));
+	}
+
+	public function testFillingAndDrainingChangesSkyLightWithoutDimmingBlockLight() : void{
+		$world = new SimpleChunkManager(World::Y_MIN, World::Y_MAX);
+		$chunk = new Chunk([], true);
+		$world->setChunk(0, 0, $chunk);
+		$chunk->setBlockStateId(8, 64, 8, VanillaBlocks::OAK_FENCE()->getStateId());
+		$chunk->setBlockStateId(9, 64, 8, VanillaBlocks::GLOWSTONE()->getStateId());
+		$section = $chunk->getSubChunk(4);
+		$registry = RuntimeBlockStateRegistry::getInstance();
+		$newUpdates = static fn() : array => [
+			new BlockLightUpdate(new SubChunkExplorer($world), $registry->lightFilter, $registry->light),
+			new SkyLightUpdate(new SubChunkExplorer($world), $registry->lightFilter, $registry->blocksDirectSkyLight),
+		];
+
+		foreach($newUpdates() as $update){
+			$update->recalculateChunk(0, 0);
+			$update->execute();
+		}
+		self::assertSame(World::Y_MIN, $chunk->getHeightMap(8, 8));
+		self::assertSame(15, $section->getBlockSkyLightArray()->get(8, 0, 8));
+		self::assertSame(14, $section->getBlockLightArray()->get(8, 0, 8));
+
+		foreach([VanillaBlocks::WATER()->getStateId(), VanillaBlocks::AIR()->getStateId()] as $state){
+			$chunk->setExtraBlockStateId(8, 64, 8, $state);
+			foreach($newUpdates() as $update){
+				$update->recalculateNode(8, 64, 8);
+				$update->execute();
+			}
+			$wet = $state !== VanillaBlocks::AIR()->getStateId();
+			self::assertSame($wet ? 65 : World::Y_MIN, $chunk->getHeightMap(8, 8));
+			self::assertSame($wet ? 14 : 15, $section->getBlockSkyLightArray()->get(8, 0, 8));
+			self::assertSame(14, $section->getBlockLightArray()->get(8, 0, 8));
+		}
 	}
 }

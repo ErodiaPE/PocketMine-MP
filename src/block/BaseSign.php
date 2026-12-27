@@ -49,7 +49,7 @@ use function fmod;
 use function rad2deg;
 use function strlen;
 
-abstract class BaseSign extends Transparent implements WoodMaterial{
+abstract class BaseSign extends Transparent implements WoodMaterial, Waterloggable{
 	use WoodTypeTrait;
 
 	protected SignText $text; //TODO: rename this (BC break)

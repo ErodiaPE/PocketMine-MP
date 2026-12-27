@@ -33,7 +33,7 @@ use pocketmine\math\Facing;
 /**
  * @phpstan-type WallConnectionSet array<Facing::NORTH|Facing::EAST|Facing::SOUTH|Facing::WEST, WallConnectionType>
  */
-class Wall extends Transparent{
+class Wall extends Transparent implements Waterloggable{
 
 	/**
 	 * @var WallConnectionType[]

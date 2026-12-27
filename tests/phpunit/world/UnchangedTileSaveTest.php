@@ -24,11 +24,14 @@ declare(strict_types=1);
 namespace pocketmine\world;
 
 use PHPUnit\Framework\TestCase;
+use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\tile\Chest;
 use pocketmine\block\tile\Container;
 use pocketmine\block\tile\Sign;
 use pocketmine\block\tile\Tile;
 use pocketmine\block\utils\SignText;
+use pocketmine\block\VanillaBlocks;
+use pocketmine\entity\projectile\Arrow;
 use pocketmine\inventory\SimpleInventory;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\Vector3;
@@ -48,7 +51,7 @@ final class UnchangedTileSaveTest extends TestCase{
 
 	public function setUp() : void{
 		Timings::init();
-		$this->world = $this->getMockBuilder(World::class)->disableOriginalConstructor()->onlyMethods(["removeTile", "getDisplayName"])->getMock();
+		$this->world = $this->getMockBuilder(World::class)->disableOriginalConstructor()->onlyMethods(["removeTile", "getDisplayName", "isSpawnChunk"])->getMock();
 		$provider = $this->createMock(WritableWorldProvider::class);
 		$provider->method("saveChunk")->willReturnCallback(function(int $x, int $z, ChunkData $data) : void{
 			$this->written[] = $data;
@@ -72,6 +75,49 @@ final class UnchangedTileSaveTest extends TestCase{
 
 	private function addTile(Tile $tile) : void{
 		$this->chunk->addTile($tile);
+	}
+
+	public function testNarrowerDimensionPreservesHiddenBlocksAndTilesOnSave() : void{
+		(new \ReflectionProperty(World::class, "logger"))->setValue($this->world, new \PrefixedLogger(new \SimpleLogger(), "test"));
+		(new \ReflectionProperty(World::class, "minY"))->setValue($this->world, Dimension::NETHER->getMinY());
+		(new \ReflectionProperty(World::class, "maxY"))->setValue($this->world, Dimension::NETHER->getMaxY());
+		$chest = VanillaBlocks::CHEST()->getStateId();
+		$this->chunk->setBlockStateId(1, 150, 1, $chest);
+		$this->chunk->setBlockStateId(1, 80, 1, VanillaBlocks::STONE()->getStateId());
+		$tile = new Chest($this->world, new Vector3(1, 150, 1));
+		$tile->getInventory()->setItem(0, VanillaItems::DIAMOND());
+		$nbt = $tile->saveNBT();
+		$data = new ChunkData($this->chunk->getSubChunks(), true, [], [$nbt]);
+		(new \ReflectionMethod(World::class, "initChunk"))->invoke($this->world, 0, 0, $data, $this->chunk);
+		self::assertSame([], $this->chunk->getTiles());
+		self::assertSame(80, $this->world->getHighestBlockAt(1, 1));
+		self::assertTrue($this->save());
+		self::assertSame([$nbt], $this->written[0]->getTileNBT());
+		self::assertSame($chest, $this->chunk->getBlockStateId(1, 150, 1));
+
+		(new \ReflectionProperty(World::class, "blockStateRegistry"))->setValue($this->world, RuntimeBlockStateRegistry::getInstance());
+		$replacement = new Chunk([], true);
+		$replacement->setBlockStateId(1, 150, 1, $chest);
+		$this->world->setChunk(0, 0, $replacement);
+		self::assertTrue($this->save());
+		self::assertSame([$nbt], $this->written[1]->getTileNBT());
+
+		$this->world->setChunk(0, 0, new Chunk([], true));
+		self::assertTrue($this->save());
+		self::assertSame([], $this->written[2]->getTileNBT());
+	}
+
+	public function testPendingDespawnIsNotSavedWithChunk() : void{
+		$builder = $this->getMockBuilder(Arrow::class)->disableOriginalConstructor()->onlyMethods(["onDispose", "saveNBT", "isFlaggedForDespawn"]);
+		$active = $builder->getMock();
+		$active->expects(self::once())->method("saveNBT")->willReturn($tag = new CompoundTag());
+		$cancelled = $builder->getMock();
+		$cancelled->method("isFlaggedForDespawn")->willReturn(true);
+		$cancelled->expects(self::never())->method("saveNBT");
+		(new \ReflectionProperty(World::class, "entitiesByChunk"))->setValue($this->world, [World::chunkHash(0, 0) => [$active, $cancelled]]);
+
+		self::assertTrue($this->save());
+		self::assertSame([$tag], $this->written[0]->getEntityNBT());
 	}
 
 	public function testOnlyChangedTilesAreWritten() : void{

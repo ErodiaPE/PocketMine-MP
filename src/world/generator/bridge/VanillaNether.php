@@ -23,6 +23,17 @@ declare(strict_types=1);
 
 namespace pocketmine\world\generator\bridge;
 
+use pocketmine\math\Vector3;
+use pocketmine\world\Dimension;
+
 final class VanillaNether extends BridgeGenerator{
 	protected const DIMENSION = "nether";
+
+	public static function getDefaultDimension() : Dimension{
+		return Dimension::NETHER;
+	}
+
+	public static function getDefaultSpawnPosition(int $seed, Dimension $dimension) : Vector3{
+		return new Vector3(0, 64, 0);
+	}
 }

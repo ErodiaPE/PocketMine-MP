@@ -23,11 +23,14 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
+use pocketmine\block\utils\BlockEventHelper;
 use pocketmine\block\utils\FortuneDropHelper;
 use pocketmine\block\utils\LeavesType;
 use pocketmine\block\utils\SupportType;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\event\block\LeavesDecayEvent;
+use pocketmine\item\enchantment\VanillaEnchantments;
+use pocketmine\item\Fertilizer;
 use pocketmine\item\Item;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\Facing;
@@ -35,9 +38,11 @@ use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\World;
+use function max;
+use function min;
 use function mt_rand;
 
-class Leaves extends Transparent{
+class Leaves extends Transparent implements Waterloggable{
 	private const MAX_LOG_DISTANCE = 4;
 
 	protected LeavesType $leavesType; //immutable for now
@@ -104,6 +109,21 @@ class Leaves extends Transparent{
 		return false;
 	}
 
+	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
+		if($this->leavesType === LeavesType::MANGROVE && $item instanceof Fertilizer){
+			$below = $this->getSide(Facing::DOWN);
+			if($below->getTypeId() === BlockTypeIds::AIR &&
+				$this->position->getWorld()->isInWorld($below->position->getFloorX(), $below->position->getFloorY(), $below->position->getFloorZ()) &&
+				BlockEventHelper::grow($below, VanillaBlocks::MANGROVE_PROPAGULE()->setHanging(true), $player)){
+				$item->pop();
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	public function onNearbyBlockChange() : void{
 		if(!$this->noDecay && !$this->checkDecay){
 			$this->checkDecay = true;
@@ -145,8 +165,9 @@ class Leaves extends Transparent{
 		}
 
 		$drops = [];
-		if(FortuneDropHelper::bonusChanceDivisor($item, 20, 4)){ //Saplings
-			// TODO: according to the wiki, the jungle saplings have a different drop rate
+		$fortune = max(0, min(3, $item->getEnchantmentLevel(VanillaEnchantments::FORTUNE())));
+		$saplingDivisor = $this->leavesType === LeavesType::JUNGLE ? [40, 36, 32, 24] : [20, 16, 12, 10];
+		if(mt_rand(1, $saplingDivisor[$fortune]) === 1){
 			$sapling = (match($this->leavesType){
 				LeavesType::ACACIA => VanillaBlocks::ACACIA_SAPLING(),
 				LeavesType::BIRCH => VanillaBlocks::BIRCH_SAPLING(),
@@ -154,14 +175,14 @@ class Leaves extends Transparent{
 				LeavesType::JUNGLE => VanillaBlocks::JUNGLE_SAPLING(),
 				LeavesType::OAK => VanillaBlocks::OAK_SAPLING(),
 				LeavesType::SPRUCE => VanillaBlocks::SPRUCE_SAPLING(),
-				LeavesType::MANGROVE, //TODO: mangrove propagule
+				LeavesType::MANGROVE => null, //propagules only come from fertilizing the leaves
 				LeavesType::AZALEA => VanillaBlocks::AZALEA(),
 				LeavesType::FLOWERING_AZALEA => VanillaBlocks::FLOWERING_AZALEA(),
-				LeavesType::CHERRY => null, //TODO: cherry
-				LeavesType::RED_POPLAR => null, //TODO: red poplar
-				LeavesType::ORANGE_POPLAR => null, //TODO: orange poplar
-				LeavesType::YELLOW_POPLAR => null, //TODO: yellow poplar
-				LeavesType::PALE_OAK => null, //TODO: pale oak
+				LeavesType::CHERRY => VanillaBlocks::CHERRY_SAPLING(),
+				LeavesType::RED_POPLAR,
+				LeavesType::ORANGE_POPLAR,
+				LeavesType::YELLOW_POPLAR => VanillaBlocks::POPLAR_SAPLING(),
+				LeavesType::PALE_OAK => VanillaBlocks::PALE_OAK_SAPLING(),
 			})?->asItem();
 			if($sapling !== null){
 				$drops[] = $sapling;

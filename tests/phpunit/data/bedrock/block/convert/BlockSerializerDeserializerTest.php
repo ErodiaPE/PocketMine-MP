@@ -31,6 +31,7 @@ use pocketmine\block\CaveVines;
 use pocketmine\block\Farmland;
 use pocketmine\block\MobHead;
 use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\Target;
 use pocketmine\data\bedrock\block\BlockStateDeserializeException;
 use pocketmine\data\bedrock\block\BlockStateSerializeException;
 use function print_r;
@@ -84,6 +85,10 @@ final class BlockSerializerDeserializerTest extends TestCase{
 				$newBlock->setMobHeadType($block->getMobHeadType());
 			}elseif($block instanceof CaveVines && $newBlock instanceof CaveVines && !$block->hasBerries()){
 				$newBlock->setHead($block->isHead());
+			}elseif($block instanceof Target && $newBlock instanceof Target){
+				// Bedrock has no block property for the transient projectile pulse. Reloading must switch it off.
+				self::assertSame(0, $newBlock->getOutputSignalStrength());
+				$newBlock->setOutputSignalStrength($block->getOutputSignalStrength());
 			}elseif($block instanceof Farmland && $newBlock instanceof Farmland){
 				$block->setWaterPositionIndex($newBlock->getWaterPositionIndex());
 			}

@@ -25,12 +25,17 @@ namespace pocketmine\command\defaults;
 
 use pocketmine\command\CommandSender;
 use pocketmine\command\utils\InvalidCommandSyntaxException;
+use pocketmine\data\bedrock\EnchantmentIdMap;
+use pocketmine\item\Book;
+use pocketmine\item\EnchantedBook;
+use pocketmine\item\enchantment\AvailableEnchantmentRegistry;
 use pocketmine\item\enchantment\EnchantingHelper;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\StringToEnchantmentParser;
 use pocketmine\lang\KnownTranslationFactory;
 use pocketmine\permission\DefaultPermissionNames;
 use function count;
+use function ctype_digit;
 
 class EnchantCommand extends VanillaCommand{
 
@@ -63,10 +68,24 @@ class EnchantCommand extends VanillaCommand{
 			return true;
 		}
 
-		$enchantment = StringToEnchantmentParser::getInstance()->parse($args[1]);
+		$enchantment = ctype_digit($args[1]) ?
+			EnchantmentIdMap::getInstance()->fromId((int) $args[1]) :
+			StringToEnchantmentParser::getInstance()->parse($args[1]);
 		if($enchantment === null){
 			$sender->sendMessage(KnownTranslationFactory::commands_enchant_notFound($args[1]));
 			return true;
+		}
+
+		$registry = AvailableEnchantmentRegistry::getInstance();
+		if(!$item instanceof Book && !$item instanceof EnchantedBook && $registry->isRegistered($enchantment) && !$registry->isAvailableForItem($enchantment, $item)){
+			$sender->sendMessage(KnownTranslationFactory::commands_enchant_cantEnchant());
+			return true;
+		}
+		foreach($item->getEnchantments() as $current){
+			if($enchantment !== $current->getType() && !$enchantment->isCompatibleWith($current->getType())){
+				$sender->sendMessage(KnownTranslationFactory::commands_enchant_cantEnchant());
+				return true;
+			}
 		}
 
 		$level = 1;

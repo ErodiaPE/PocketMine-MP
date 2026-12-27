@@ -63,6 +63,7 @@ use pocketmine\network\mcpe\handler\ResourcePacksPacketHandler;
 use pocketmine\network\mcpe\handler\SessionStartPacketHandler;
 use pocketmine\network\mcpe\handler\SpawnResponsePacketHandler;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
+use pocketmine\network\mcpe\protocol\ChangeDimensionPacket;
 use pocketmine\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use pocketmine\network\mcpe\protocol\ClientboundCloseFormPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
@@ -76,6 +77,7 @@ use pocketmine\network\mcpe\protocol\OpenSignPacket;
 use pocketmine\network\mcpe\protocol\Packet;
 use pocketmine\network\mcpe\protocol\PacketDecodeException;
 use pocketmine\network\mcpe\protocol\PacketPool;
+use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\PlayerListPacket;
 use pocketmine\network\mcpe\protocol\PlayerStartItemCooldownPacket;
 use pocketmine\network\mcpe\protocol\PlayStatusPacket;
@@ -101,8 +103,8 @@ use pocketmine\network\mcpe\protocol\types\command\CommandOverload;
 use pocketmine\network\mcpe\protocol\types\command\CommandParameter;
 use pocketmine\network\mcpe\protocol\types\command\CommandPermissions;
 use pocketmine\network\mcpe\protocol\types\CompressionAlgorithm;
-use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use pocketmine\network\mcpe\protocol\types\DisconnectReason;
+use pocketmine\network\mcpe\protocol\types\PlayerAction;
 use pocketmine\network\mcpe\protocol\types\PlayerListEntry;
 use pocketmine\network\mcpe\protocol\types\PlayerPermissions;
 use pocketmine\network\mcpe\protocol\types\SCTPRecoveryProfile;
@@ -127,6 +129,8 @@ use pocketmine\timings\TimingsHandler;
 use pocketmine\utils\AssumptionFailedError;
 use pocketmine\utils\ObjectSet;
 use pocketmine\utils\TextFormat;
+use pocketmine\world\Dimension;
+use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\GlobalItemDataHandlers;
 use pocketmine\world\Position;
 use pocketmine\world\World;
@@ -176,6 +180,11 @@ class NetworkSession{
 
 	private \PrefixedLogger $logger;
 	private ?Player $player = null;
+	private ?Dimension $clientDimension = null;
+	private bool $sendDimensionChangeAck = false;
+	// PlayerAction ACKs are ordered but carry no dimension ID. Multiple teleports can be in flight.
+	private int $pendingDimensionAcks = 0;
+	private ?int $dimensionAckDeadline = null;
 	private ?PlayerInfo $info = null;
 	private ?int $ping = null;
 
@@ -200,6 +209,8 @@ class NetworkSession{
 	 * @phpstan-var list<string>
 	 */
 	private array $sendBuffer = [];
+	private int $measuredSendBufferPackets = 0;
+	private int $measuredSendBufferLength = 0;
 	/**
 	 * @var PromiseResolver[]
 	 * @phpstan-var list<PromiseResolver<true>>
@@ -344,6 +355,7 @@ class NetworkSession{
 		$this->disposeHooks->add(static function() use ($permissionHooks, $permHook) : void{
 			$permissionHooks->remove($permHook);
 		});
+		$this->clientDimension = $player->getWorld()->getDimension();
 		$this->beginSpawnSequence();
 	}
 
@@ -789,6 +801,8 @@ class NetworkSession{
 					$batch = $stream->getData();
 				}
 				$this->sendBuffer = [];
+				$this->measuredSendBufferPackets = 0;
+				$this->measuredSendBufferLength = 0;
 				$ackPromises = $this->sendBufferAckPromises;
 				$this->sendBufferAckPromises = [];
 				//these packets were already potentially buffered for up to 50ms - make sure the transport layer doesn't
@@ -804,15 +818,20 @@ class NetworkSession{
 	 * Returns the maximum length the send buffer could have once the packets are put together in a batch.
 	 */
 	private function getSendBufferLength() : int{
-		$length = 0;
-		foreach($this->sendBuffer as $buffer){
-			$length += strlen($buffer) + 5; //5 = max length of a varint length prefix
+		// Only the async compression threshold uses this. Callbacks can append packets between eligibility
+		// checks, so count just the new suffix and avoid extra work when enqueuing packets.
+		$count = count($this->sendBuffer);
+		$length = $this->measuredSendBufferLength;
+		for($i = $this->measuredSendBufferPackets; $i < $count; ++$i){
+			$length += strlen($this->sendBuffer[$i]) + 5; //5 = max length of a varint length prefix
 		}
-		return $length;
+		$this->measuredSendBufferPackets = $count;
+		return $this->measuredSendBufferLength = $length;
 	}
 
 	private function canUseNativeBatchFlush() : bool{
-		return $this->compressor instanceof ZlibCompressor &&
+		return $this->encodedPayload === null &&
+			$this->compressor instanceof ZlibCompressor &&
 			$this->enableCompression &&
 			!$this->forceAsyncCompression &&
 			(!$this->server->isNetworkCompressionAsync() || $this->getSendBufferLength() < $this->server->getNetworkCompressionAsyncThreshold()) &&
@@ -831,10 +850,15 @@ class NetworkSession{
 	public static function flushSendBuffers(array $sessions) : void{
 		// Flush ineligible sessions first so callbacks cannot invalidate snapshotted batches.
 		foreach($sessions as $session){
-			if(!$session->connected || $session->info === null || count($session->sendBuffer) === 0){
+			if(!$session->connected || $session->info === null){
 				continue;
 			}
-			if(!$session->canUseNativeBatchFlush()){
+			// A pending send may append to another session's buffer. Finish those callbacks before
+			// capturing the first batch, otherwise the callback's packets can be lost when we clear it.
+			if($session->encodedPayload !== null){
+				$session->sendEncodedPayload();
+			}
+			if($session->connected && $session->info !== null && count($session->sendBuffer) > 0 && !$session->canUseNativeBatchFlush()){
 				$session->flushGamePacketQueue();
 			}
 		}
@@ -862,43 +886,50 @@ class NetworkSession{
 			$compressor = $compressors[$compressorId];
 			$compressorBatches = [];
 			$compressorEncryptors = [];
+			$fallback = [];
 			foreach($sessionIds as $id){
 				$session = $sessions[$id];
-				$session->sendEncodedPayload();
 				if(!$session->connected || $session->info === null || count($session->sendBuffer) === 0){
 					continue;
 				}
 				if($session->compressor !== $compressor || !$session->canUseNativeBatchFlush()){
-					$session->flushGamePacketQueue();
+					// No transport callbacks between capturing the first buffer and installing the results.
+					$fallback[] = $session;
 					continue;
 				}
 				$compressorBatches[$id] = $session->sendBuffer;
 				$compressorEncryptors[$id] = $session->cipher?->getNativeEncryptor();
 			}
-			if(count($compressorBatches) === 0){
-				continue;
-			}
-			Timings::$playerNetworkSend->startTiming();
-			try{
-				Timings::$playerNetworkSendCompressSessionBuffer->startTiming();
+			if($compressorBatches !== []){
+				Timings::$playerNetworkSend->startTiming();
 				try{
-					$payloads = $compressor->encodeBatches($compressorBatches, $compressorEncryptors);
+					Timings::$playerNetworkSendCompressSessionBuffer->startTiming();
+					try{
+						$payloads = $compressor->encodeBatches($compressorBatches, $compressorEncryptors);
+					}finally{
+						Timings::$playerNetworkSendCompressSessionBuffer->stopTiming();
+					}
+					//Sending to one session may cause packets to be sent to another one. All the payloads must be registered
+					//first, because the encrypted payloads have to arrive in the order they were encrypted.
+					foreach($payloads as $id => $payload){
+						$session = $sessions[$id];
+						$session->encodedPayload = [$payload, $session->sendBufferAckPromises];
+						$session->sendBuffer = [];
+						$session->measuredSendBufferPackets = 0;
+						$session->measuredSendBufferLength = 0;
+						$session->sendBufferAckPromises = [];
+					}
+					foreach($payloads as $id => $_){
+						$sessions[$id]->sendEncodedPayload();
+					}
 				}finally{
-					Timings::$playerNetworkSendCompressSessionBuffer->stopTiming();
+					Timings::$playerNetworkSend->stopTiming();
 				}
-				//Sending to one session may cause packets to be sent to another one. All the payloads must be registered
-				//first, because the encrypted payloads have to arrive in the order they were encrypted.
-				foreach($payloads as $id => $payload){
-					$session = $sessions[$id];
-					$session->encodedPayload = [$payload, $session->sendBufferAckPromises];
-					$session->sendBuffer = [];
-					$session->sendBufferAckPromises = [];
+			}
+			foreach($fallback as $session){
+				if($session->connected && $session->info !== null){
+					$session->flushGamePacketQueue();
 				}
-				foreach($payloads as $id => $_){
-					$sessions[$id]->sendEncodedPayload();
-				}
-			}finally{
-				Timings::$playerNetworkSend->stopTiming();
 			}
 		}
 	}
@@ -926,6 +957,8 @@ class NetworkSession{
 	}
 
 	public function getTypeConverter() : TypeConverter{ return $this->typeConverter; }
+
+	public function getExperiments() : BedrockExperiments{ return $this->server->getExperiments(); }
 
 	public function queueCompressed(CompressBatchPromise|string $payload, bool $immediate = false) : void{
 		Timings::$playerNetworkSend->startTiming();
@@ -1350,7 +1383,7 @@ class NetworkSession{
 				$yaw, //TODO: head yaw
 				$mode,
 				$this->player->onGround,
-				0, //TODO: riding entity ID
+				$this->player->getVehicle()?->getId() ?? 0,
 				0 //TODO: tick
 			));
 
@@ -1371,11 +1404,11 @@ class NetworkSession{
 	public function syncPlayerSpawnPoint(Position $newSpawn) : void{
 		$newSpawnBlockPosition = BlockPosition::fromVector3($newSpawn);
 		//TODO: respawn causing block position (bed, respawn anchor)
-		$this->sendDataPacket(SetSpawnPositionPacket::playerSpawn($newSpawnBlockPosition, DimensionIds::OVERWORLD, $newSpawnBlockPosition));
+		$this->sendDataPacket(SetSpawnPositionPacket::playerSpawn($newSpawnBlockPosition, $newSpawn->getWorld()->getDimension()->value, $newSpawnBlockPosition));
 	}
 
 	public function syncWorldSpawnPoint(Position $newSpawn) : void{
-		$this->sendDataPacket(SetSpawnPositionPacket::worldSpawn(BlockPosition::fromVector3($newSpawn), DimensionIds::OVERWORLD));
+		$this->sendDataPacket(SetSpawnPositionPacket::worldSpawn(BlockPosition::fromVector3($newSpawn), $newSpawn->getWorld()->getDimension()->value));
 	}
 
 	public function syncGameMode(GameMode $mode, bool $isRollback = false) : void{
@@ -1560,7 +1593,7 @@ class NetworkSession{
 	public function startUsingChunk(int $chunkX, int $chunkZ, \Closure $onCompletion) : void{
 		$world = $this->player->getLocation()->getWorld();
 		$blobs = $this->clientChunkBlobs?->isFull() === false ? $this->clientChunkBlobs : null;
-		$promiseOrPacket = ChunkCache::getInstance($world, $this->compressor, $blobs !== null)->request($chunkX, $chunkZ);
+		$promiseOrPacket = ChunkCache::getInstanceForClient($world, $this->compressor, $blobs !== null)->request($chunkX, $chunkZ);
 		if(is_string($promiseOrPacket)){
 			$this->sendChunkPacket($blobs?->add($promiseOrPacket) ?? $promiseOrPacket, $onCompletion, $world);
 			return;
@@ -1634,13 +1667,82 @@ class NetworkSession{
 	}
 
 	public function onEnterWorld() : void{
-		if($this->player !== null){
-			$world = $this->player->getWorld();
+		$player = $this->player;
+		if($player !== null && $this->clientDimension !== null){
+			$world = $player->getWorld();
+			if($world->getDimension() !== $this->clientDimension){
+				if($this->sendDimensionChangeAck){
+					// Another teleport superseded the previous destination before its terrain was sent.
+					$this->acknowledgeDimensionChange($player);
+				}
+				$this->clientDimension = $world->getDimension();
+				$this->sendDataPacket(ChangeDimensionPacket::create(
+					$this->clientDimension->value,
+					$player->getPosition()->asVector3(),
+					!$player->isAlive(),
+					null
+				));
+				$this->sendDimensionChangeAck = true;
+				++$this->pendingDimensionAcks;
+				$this->dimensionAckDeadline = null;
+				if($this->handler instanceof InGamePacketHandler){
+					$this->handler->forceMoveSync = true;
+				}
+			}
 			$this->syncWorldTime($world->getTime());
 			$this->syncWorldDifficulty($world->getDifficulty());
 			$this->syncWorldSpawnPoint($world->getSpawnLocation());
-			//TODO: weather needs to be synced here (when implemented)
+			$this->syncPlayerSpawnPoint($player->getSpawn());
+			$world->sendWeather($player);
 		}
+	}
+
+	private function tickDimensionChange(Player $player) : void{
+		if($this->sendDimensionChangeAck){
+			// Async preparation can deliver neighbouring chunks before the one under the player.
+			$pos = $player->getPosition();
+			if(!$player->hasReceivedChunk($pos->getFloorX() >> Chunk::COORD_BIT_SIZE, $pos->getFloorZ() >> Chunk::COORD_BIT_SIZE)){
+				return;
+			}
+			$this->acknowledgeDimensionChange($player);
+			// Don't leave input locked indefinitely if a proxy only forwards the last of several ACKs.
+			$this->dimensionAckDeadline = time() + 10;
+		}
+		if($this->pendingDimensionAcks === 0 || ($this->dimensionAckDeadline !== null && time() >= $this->dimensionAckDeadline)){
+			$this->finishDimensionChange($player);
+		}
+	}
+
+	private function acknowledgeDimensionChange(Player $player) : void{
+		$this->sendDimensionChangeAck = false;
+		$zero = new BlockPosition(0, 0, 0);
+		$this->sendDataPacket(PlayerActionPacket::create($player->getId(), PlayerAction::DIMENSION_CHANGE_ACK, $zero, $zero, 0));
+	}
+
+	/** @internal */
+	public function isAwaitingDimensionChangeAck() : bool{
+		return $this->sendDimensionChangeAck || $this->pendingDimensionAcks > 0;
+	}
+
+	/** @internal */
+	public function handleDimensionChangeAck(PlayerActionPacket $packet) : bool{
+		if($packet->action !== PlayerAction::DIMENSION_CHANGE_ACK){
+			return false;
+		}
+		if($this->pendingDimensionAcks === 0){
+			return true;
+		}
+		--$this->pendingDimensionAcks;
+		if(!$this->isAwaitingDimensionChangeAck() && $this->player !== null){
+			$this->finishDimensionChange($this->player);
+		}
+		return true;
+	}
+
+	private function finishDimensionChange(Player $player) : void{
+		$this->pendingDimensionAcks = 0;
+		$this->dimensionAckDeadline = null;
+		$this->syncMovement($player->getPosition(), mode: MovePlayerPacket::MODE_RESET);
 	}
 
 	public function syncWorldTime(int $worldTime) : void{
@@ -1735,11 +1837,15 @@ class NetworkSession{
 			return;
 		}
 
-		if($this->player !== null){
-			$this->player->doChunkRequests();
+		$player = $this->player;
+		if($player !== null){
+			$player->doChunkRequests();
+			if($this->isAwaitingDimensionChangeAck()){
+				$this->tickDimensionChange($player);
+			}
 
-			$dirtyAttributes = $this->player->getAttributeMap()->needSend();
-			$this->entityEventBroadcaster->syncAttributes([$this], $this->player, $dirtyAttributes);
+			$dirtyAttributes = $player->getAttributeMap()->needSend();
+			$this->entityEventBroadcaster->syncAttributes([$this], $player, $dirtyAttributes);
 			foreach($dirtyAttributes as $attribute){
 				//TODO: we might need to send these to other players in the future
 				//if that happens, this will need to become more complex than a flag on the attribute itself

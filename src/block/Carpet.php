@@ -25,9 +25,25 @@ namespace pocketmine\block;
 
 use pocketmine\block\utils\Colored;
 use pocketmine\block\utils\ColoredTrait;
+use pocketmine\block\utils\StaticSupportTrait;
+use pocketmine\math\AxisAlignedBB;
+use pocketmine\math\Facing;
 
-class Carpet extends BaseCarpet implements Colored{
+class Carpet extends Flowable implements Colored, Waterloggable{
 	use ColoredTrait;
+	use StaticSupportTrait;
+
+	public function isSolid() : bool{
+		return true;
+	}
+
+	protected function recalculateCollisionBoxes() : array{
+		return [AxisAlignedBB::one()->trim(Facing::UP, 15 / 16)];
+	}
+
+	private function canBeSupportedAt(Block $block) : bool{
+		return $block->getSide(Facing::DOWN)->getTypeId() !== BlockTypeIds::AIR;
+	}
 
 	public function getFlameEncouragement() : int{
 		return 30;

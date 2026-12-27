@@ -23,6 +23,52 @@ declare(strict_types=1);
 
 namespace pocketmine\item;
 
+use pocketmine\data\runtime\RuntimeDataDescriber;
+use pocketmine\inventory\Inventory;
+use pocketmine\player\Player;
+
 class Arrow extends Item{
 
+	private ?PotionType $potionType = null;
+
+	/**
+	 * Prefer the off hand, then the first stack of normal or tipped arrows.
+	 * @internal
+	 * @return array{Inventory, int, self}|null
+	 */
+	public static function findAmmunition(Player $player) : ?array{
+		foreach([$player->getOffHandInventory(), $player->getInventory()] as $inventory){
+			for($slot = 0, $size = $inventory->getSize(); $slot < $size; ++$slot){
+				if(!$inventory->isSlotEmpty($slot) && ($item = $inventory->getItem($slot)) instanceof self){
+					return [$inventory, $slot, $item];
+				}
+			}
+		}
+		return null;
+	}
+
+	protected function describeState(RuntimeDataDescriber $w) : void{
+		$tipped = $this->potionType !== null;
+		$w->bool($tipped);
+		if($tipped){
+			$type = $this->potionType ?? PotionType::WATER;
+			$w->enum($type);
+			$this->potionType = $type;
+		}else{
+			$this->potionType = null;
+		}
+	}
+
+	/**
+	 * Returns the potion applied to this arrow, or null if this is a regular arrow.
+	 */
+	public function getPotionType() : ?PotionType{ return $this->potionType; }
+
+	/**
+	 * @return $this
+	 */
+	public function setPotionType(?PotionType $type) : self{
+		$this->potionType = $type;
+		return $this;
+	}
 }

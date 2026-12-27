@@ -28,7 +28,7 @@ use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\item\Item;
 use pocketmine\math\Facing;
 
-final class HangingRoots extends Flowable{
+final class HangingRoots extends Flowable implements Waterloggable{
 	use StaticSupportTrait;
 
 	private function canBeSupportedAt(Block $block) : bool{
@@ -40,5 +40,9 @@ final class HangingRoots extends Flowable{
 			return $this->getDropsForCompatibleTool($item);
 		}
 		return [];
+	}
+
+	public function canBeFlowedInto() : bool{
+		return false;
 	}
 }

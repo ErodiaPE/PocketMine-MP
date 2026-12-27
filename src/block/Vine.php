@@ -34,7 +34,7 @@ use pocketmine\world\BlockTransaction;
 use function array_intersect_key;
 use function count;
 
-class Vine extends Flowable{
+class Vine extends Flowable implements Waterloggable{
 
 	/** @var int[] */
 	protected array $faces = [];

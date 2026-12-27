@@ -32,9 +32,7 @@ use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\event\block\BlockBurnEvent;
 use pocketmine\math\Facing;
 use pocketmine\world\format\Chunk;
-use pocketmine\world\World;
 use function intdiv;
-use function max;
 use function min;
 use function mt_rand;
 
@@ -188,7 +186,7 @@ class Fire extends BaseFire implements Ageable, HorizontalConnectable{
 	}
 
 	private function burnBlock(Block $block, int $chanceBound) : void{
-		if(mt_rand(0, $chanceBound) < $block->getFlammability()){
+		if(mt_rand(0, $chanceBound) < $block->getFlammability() && $block->getWater() === null){
 			$cancelled = false;
 			if(BlockBurnEvent::hasHandlers()){
 				$ev = new BlockBurnEvent($block, $this);
@@ -219,7 +217,7 @@ class Fire extends BaseFire implements Ageable, HorizontalConnectable{
 
 		for($y = -1; $y <= 4; ++$y){
 			$targetY = $y + (int) $this->position->y;
-			if($targetY < World::Y_MIN || $targetY >= World::Y_MAX){
+			if($targetY < $world->getMinY() || $targetY >= $world->getMaxY()){
 				continue;
 			}
 			//Higher blocks have a lower chance of catching fire
@@ -249,7 +247,10 @@ class Fire extends BaseFire implements Ageable, HorizontalConnectable{
 					$encouragement = 0;
 					foreach($block->position->sides() as $vector3){
 						if($world->isInWorld($vector3->x, $vector3->y, $vector3->z)){
-							$encouragement = max($encouragement, $world->getBlockAt($vector3->x, $vector3->y, $vector3->z)->getFlameEncouragement());
+							$neighbour = $world->getBlockAt($vector3->x, $vector3->y, $vector3->z);
+							if($neighbour->getFlameEncouragement() > $encouragement && $neighbour->getWater() === null){
+								$encouragement = $neighbour->getFlameEncouragement();
+							}
 						}
 					}
 

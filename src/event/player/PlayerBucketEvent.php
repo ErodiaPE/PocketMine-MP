@@ -26,6 +26,7 @@ namespace pocketmine\event\player;
 use pocketmine\block\Block;
 use pocketmine\event\Cancellable;
 use pocketmine\event\CancellableTrait;
+use pocketmine\inventory\Hand;
 use pocketmine\item\Item;
 use pocketmine\player\Player;
 
@@ -40,7 +41,8 @@ abstract class PlayerBucketEvent extends PlayerEvent implements Cancellable{
 		private Block $blockClicked,
 		private int $blockFace,
 		private Item $bucket,
-		private Item $itemInHand
+		private Item $itemInHand,
+		private Hand $hand = Hand::MAINHAND
 	){
 		$this->player = $who;
 	}
@@ -69,5 +71,9 @@ abstract class PlayerBucketEvent extends PlayerEvent implements Cancellable{
 
 	public function getBlockFace() : int{
 		return $this->blockFace;
+	}
+
+	public function getHand() : Hand{
+		return $this->hand;
 	}
 }

@@ -26,12 +26,27 @@ namespace pocketmine\event\entity;
 use pocketmine\entity\effect\VanillaEffects;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Living;
+use pocketmine\inventory\Hand;
+use function max;
 
 /**
  * Called when an entity takes damage from another entity.
  */
 class EntityDamageByEntityEvent extends EntityDamageEvent{
 	private int $damagerEntityId;
+	private float $armorPenetration = 0.0;
+
+	public function getArmorPenetration() : float{
+		return $this->armorPenetration;
+	}
+
+	/** Amount subtracted from the fraction of damage blocked by armour, before enchantments and resistance. */
+	public function setArmorPenetration(float $penetration) : void{
+		if($penetration < 0 || $penetration > 1){
+			throw new \InvalidArgumentException("Expected armour penetration between 0 and 1");
+		}
+		$this->armorPenetration = $penetration;
+	}
 
 	/**
 	 * @param float[] $modifiers
@@ -43,7 +58,8 @@ class EntityDamageByEntityEvent extends EntityDamageEvent{
 		float $damage,
 		array $modifiers = [],
 		private float $knockBack = Living::DEFAULT_KNOCKBACK_FORCE,
-		private float $verticalKnockBackLimit = Living::DEFAULT_KNOCKBACK_VERTICAL_LIMIT
+		private float $verticalKnockBackLimit = Living::DEFAULT_KNOCKBACK_VERTICAL_LIMIT,
+		private Hand $hand = Hand::MAINHAND
 	){
 		$this->damagerEntityId = $damager->getId();
 		parent::__construct($entity, $cause, $damage, $modifiers);
@@ -51,15 +67,27 @@ class EntityDamageByEntityEvent extends EntityDamageEvent{
 	}
 
 	protected function addAttackerModifiers(Entity $damager) : void{
-		if($damager instanceof Living){ //TODO: move this to entity classes
-			$effects = $damager->getEffects();
-			if(($strength = $effects->get(VanillaEffects::STRENGTH())) !== null){
-				$this->setModifier($this->getBaseDamage() * 0.3 * $strength->getEffectLevel(), self::MODIFIER_STRENGTH);
-			}
+		if(!$damager instanceof Living || $this->getCause() !== self::CAUSE_ENTITY_ATTACK){
+			return;
+		}
 
-			if(($weakness = $effects->get(VanillaEffects::WEAKNESS())) !== null && $this->getCause() === EntityDamageEvent::CAUSE_ENTITY_ATTACK){
-				$this->setModifier(-($this->getBaseDamage() * 0.2 * $weakness->getEffectLevel()), self::MODIFIER_WEAKNESS);
+		// Bedrock applies each level to the previous result, including the weapon enchantment bonus.
+		$effects = $damager->getEffects();
+		$damage = $this->getBaseDamage() + $this->getModifier(self::MODIFIER_WEAPON_ENCHANTMENTS);
+		if(($strength = $effects->get(VanillaEffects::STRENGTH())) !== null){
+			$before = $damage;
+			for($i = $strength->getEffectLevel(); $i > 0; --$i){
+				$damage = 1.3 * $damage + 1;
 			}
+			$this->setModifier($damage - $before, self::MODIFIER_STRENGTH);
+		}
+
+		if(($weakness = $effects->get(VanillaEffects::WEAKNESS())) !== null){
+			$before = $damage;
+			for($i = $weakness->getEffectLevel(); $i > 0 && $damage > 0; --$i){
+				$damage = 0.8 * $damage - 0.5;
+			}
+			$this->setModifierFromDamageChange($before, max(0, $damage), self::MODIFIER_WEAKNESS);
 		}
 	}
 
@@ -68,6 +96,10 @@ class EntityDamageByEntityEvent extends EntityDamageEvent{
 	 */
 	public function getDamager() : ?Entity{
 		return $this->getEntity()->getWorld()->getServer()->getWorldManager()->findEntity($this->damagerEntityId);
+	}
+
+	public function getHand() : Hand{
+		return $this->hand;
 	}
 
 	/**

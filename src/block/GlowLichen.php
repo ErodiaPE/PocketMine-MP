@@ -36,7 +36,7 @@ use pocketmine\world\World;
 use function count;
 use function shuffle;
 
-class GlowLichen extends Transparent implements MultiAnyFacing{
+class GlowLichen extends Transparent implements MultiAnyFacing, Waterloggable{
 	use MultiAnySupportTrait;
 
 	public function getLightLevel() : int{
@@ -72,10 +72,9 @@ class GlowLichen extends Transparent implements MultiAnyFacing{
 				return null;
 			}
 			$result = $replace;
-		}elseif($replace->getTypeId() === BlockTypeIds::AIR){
+		}elseif($replace->getTypeId() === BlockTypeIds::AIR || ($replace instanceof Water && $replace->isSource())){
 			$result = VanillaBlocks::GLOW_LICHEN();
 		}else{
-			//TODO: if this is a water block, generate a waterlogged block
 			return null;
 		}
 		return $result->setFace($spreadFace, true);

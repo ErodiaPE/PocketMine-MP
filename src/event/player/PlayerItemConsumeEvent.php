@@ -25,6 +25,7 @@ namespace pocketmine\event\player;
 
 use pocketmine\event\Cancellable;
 use pocketmine\event\CancellableTrait;
+use pocketmine\inventory\Hand;
 use pocketmine\item\Item;
 use pocketmine\player\Player;
 use pocketmine\utils\Utils;
@@ -41,7 +42,8 @@ class PlayerItemConsumeEvent extends PlayerEvent implements Cancellable{
 	public function __construct(
 		Player $player,
 		private Item $item,
-		private array $residue = []
+		private array $residue = [],
+		private Hand $hand = Hand::MAINHAND
 	){
 		$this->player = $player;
 	}
@@ -69,5 +71,9 @@ class PlayerItemConsumeEvent extends PlayerEvent implements Cancellable{
 		Utils::validateArrayValueType($items, function(Item $_) : void{});
 
 		$this->residue = Utils::cloneObjectArray($items);
+	}
+
+	public function getHand() : Hand{
+		return $this->hand;
 	}
 }

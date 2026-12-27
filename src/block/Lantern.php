@@ -33,7 +33,7 @@ use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 
-class Lantern extends Transparent{
+class Lantern extends Transparent implements Waterloggable{
 	private int $lightLevel; //readonly
 
 	protected bool $hanging = false;

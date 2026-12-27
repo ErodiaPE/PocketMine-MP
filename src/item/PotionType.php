@@ -75,6 +75,12 @@ use function spl_object_id;
  * @method static PotionType WATER_BREATHING()
  * @method static PotionType WEAKNESS()
  * @method static PotionType WITHER()
+ * @method static PotionType WIND_CHARGED()
+ * @method static PotionType WEAVING()
+ * @method static PotionType OOZING()
+ * @method static PotionType INFESTED()
+ * @method static PotionType FREEZING()
+ * @method static PotionType LONG_FREEZING()
  *
  * @phpstan-type TMetadata array{0: string, 1: \Closure() : list<EffectInstance>}
  */
@@ -124,6 +130,12 @@ enum PotionType{
 	case SLOW_FALLING;
 	case LONG_SLOW_FALLING;
 	case STRONG_SLOWNESS;
+	case WIND_CHARGED;
+	case WEAVING;
+	case OOZING;
+	case INFESTED;
+	case FREEZING;
+	case LONG_FREEZING;
 
 	/**
 	 * @phpstan-return TMetadata
@@ -205,7 +217,7 @@ enum PotionType{
 				new EffectInstance(VanillaEffects::POISON(), 2400)
 			]],
 			self::STRONG_POISON => ["Strong Poison", fn() => [
-				new EffectInstance(VanillaEffects::POISON(), 440, 1)
+				new EffectInstance(VanillaEffects::POISON(), 450, 1)
 			]],
 			self::REGENERATION => ["Regeneration", fn() => [
 				new EffectInstance(VanillaEffects::REGENERATION(), 900)
@@ -214,7 +226,7 @@ enum PotionType{
 				new EffectInstance(VanillaEffects::REGENERATION(), 2400)
 			]],
 			self::STRONG_REGENERATION => ["Strong Regeneration", fn() => [
-				new EffectInstance(VanillaEffects::REGENERATION(), 440, 1)
+				new EffectInstance(VanillaEffects::REGENERATION(), 450, 1)
 			]],
 			self::STRENGTH => ["Strength", fn() => [
 				new EffectInstance(VanillaEffects::STRENGTH(), 3600)
@@ -247,14 +259,21 @@ enum PotionType{
 				new EffectInstance(VanillaEffects::RESISTANCE(), 20 * 20, 3),
 			]],
 			self::SLOW_FALLING => ["Slow Falling", fn() => [
-				//TODO
+				new EffectInstance(VanillaEffects::SLOW_FALLING(), 1800)
 			]],
 			self::LONG_SLOW_FALLING => ["Long Slow Falling", fn() => [
-				//TODO
+				new EffectInstance(VanillaEffects::SLOW_FALLING(), 4800)
 			]],
 			self::STRONG_SLOWNESS => ["Strong Slowness", fn() => [
 				new EffectInstance(VanillaEffects::SLOWNESS(), 20 * 20, 3)
-			]]
+			]],
+			//TODO: these effects don't exist in the engine yet
+			self::WIND_CHARGED => ["Wind Charging", fn() => []],
+			self::WEAVING => ["Weaving", fn() => []],
+			self::OOZING => ["Oozing", fn() => []],
+			self::INFESTED => ["Infestation", fn() => []],
+			self::FREEZING => ["Freezing", fn() => []],
+			self::LONG_FREEZING => ["Long Freezing", fn() => []]
 		};
 	}
 

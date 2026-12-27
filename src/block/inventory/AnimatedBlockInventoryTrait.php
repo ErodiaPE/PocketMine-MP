@@ -44,8 +44,22 @@ trait AnimatedBlockInventoryTrait{
 
 	abstract protected function getCloseSound() : Sound;
 
+	private function notifyViewerChange() : void{
+		if(!$this->holder->isValid()){
+			return;
+		}
+		if($this instanceof ChestInventory || $this instanceof DoubleChestInventory){
+			$world = $this->holder->getWorld();
+			$world->notifyTrappedChestUpdate($this->holder);
+			if($this instanceof DoubleChestInventory){
+				$world->notifyTrappedChestUpdate($this->getRightSide()->getHolder());
+			}
+		}
+	}
+
 	public function onOpen(Player $who) : void{
 		parent::onOpen($who);
+		$this->notifyViewerChange();
 
 		if($this->holder->isValid() && $this->getViewerCount() === 1){
 			//TODO: this crap really shouldn't be managed by the inventory
@@ -63,5 +77,6 @@ trait AnimatedBlockInventoryTrait{
 			$this->holder->getWorld()->addSound($this->holder->add(0.5, 0.5, 0.5), $this->getCloseSound());
 		}
 		parent::onClose($who);
+		$this->notifyViewerChange();
 	}
 }

@@ -27,7 +27,6 @@ use pocketmine\entity\Location;
 use pocketmine\entity\projectile\Arrow as ArrowEntity;
 use pocketmine\entity\projectile\Projectile;
 use pocketmine\event\entity\EntityShootBowEvent;
-use pocketmine\event\entity\ProjectileLaunchEvent;
 use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\player\Player;
 use pocketmine\world\sound\BowShootSound;
@@ -45,16 +44,11 @@ class Bow extends Tool implements Releasable{
 	}
 
 	public function onReleaseUsing(Player $player, array &$returnedItems) : ItemUseResult{
-		$arrow = VanillaItems::ARROW();
-		$inventory = match(true){
-			$player->getOffHandInventory()->contains($arrow) => $player->getOffHandInventory(),
-			$player->getInventory()->contains($arrow) => $player->getInventory(),
-			default => null
-		};
-
-		if($player->hasFiniteResources() && $inventory === null){
+		$ammo = Arrow::findAmmunition($player);
+		if($player->hasFiniteResources() && $ammo === null){
 			return ItemUseResult::FAIL;
 		}
+		$arrow = $ammo[2] ?? VanillaItems::ARROW();
 
 		$location = $player->getLocation();
 
@@ -69,9 +63,10 @@ class Bow extends Tool implements Releasable{
 			-$location->pitch
 		), $player, $baseForce >= 1);
 		$entity->setMotion($player->getDirectionVector());
+		$entity->setPotionType($arrow->getPotionType());
 
-		$infinity = $this->hasEnchantment(VanillaEnchantments::INFINITY());
-		if($infinity){
+		$infinity = $arrow->getPotionType() === null && $this->hasEnchantment(VanillaEnchantments::INFINITY());
+		if($infinity || !$player->hasFiniteResources()){
 			$entity->setPickupMode(ArrowEntity::PICKUP_CREATIVE);
 		}
 		if(($punchLevel = $this->getEnchantmentLevel(VanillaEnchantments::PUNCH())) > 0){
@@ -83,7 +78,7 @@ class Bow extends Tool implements Releasable{
 		if($this->hasEnchantment(VanillaEnchantments::FLAME())){
 			$entity->setOnFire(intdiv($entity->getFireTicks(), 20) + 100);
 		}
-		$ev = new EntityShootBowEvent($player, $this, $entity, $baseForce * 3);
+		$ev = new EntityShootBowEvent($player, $this, $entity, $baseForce * 3, $player->getInteractionHand());
 
 		if($baseForce < 0.1 || $diff < 5 || $player->isSpectator()){
 			$ev->cancel();
@@ -93,6 +88,9 @@ class Bow extends Tool implements Releasable{
 
 		$entity = $ev->getProjectile(); //This might have been changed by plugins
 
+		if($entity->isClosed() || $entity->isFlaggedForDespawn()){
+			return ItemUseResult::FAIL;
+		}
 		if($ev->isCancelled()){
 			$entity->flagForDespawn();
 			return ItemUseResult::FAIL;
@@ -101,22 +99,18 @@ class Bow extends Tool implements Releasable{
 		$entity->setMotion($entity->getMotion()->multiply($ev->getForce()));
 
 		if($entity instanceof Projectile){
-			$projectileEv = new ProjectileLaunchEvent($entity);
-			$projectileEv->call();
-			if($projectileEv->isCancelled()){
-				$ev->getProjectile()->flagForDespawn();
+			if(!$entity->spawnWithLaunchEvent()){
 				return ItemUseResult::FAIL;
 			}
 
-			$ev->getProjectile()->spawnToAll();
 			$location->getWorld()->addSound($location, new BowShootSound());
 		}else{
 			$entity->spawnToAll();
 		}
 
 		if($player->hasFiniteResources()){
-			if(!$infinity){ //TODO: tipped arrows are still consumed when Infinity is applied
-				$inventory?->removeItem($arrow);
+			if(!$infinity && $ammo !== null){
+				$ammo[0]->removeItem($arrow->setCount(1));
 			}
 			$this->applyDamage(1);
 		}
@@ -125,6 +119,6 @@ class Bow extends Tool implements Releasable{
 	}
 
 	public function canStartUsingItem(Player $player) : bool{
-		return !$player->hasFiniteResources() || $player->getOffHandInventory()->contains($arrow = VanillaItems::ARROW()) || $player->getInventory()->contains($arrow);
+		return !$player->hasFiniteResources() || Arrow::findAmmunition($player) !== null;
 	}
 }

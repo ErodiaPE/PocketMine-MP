@@ -284,6 +284,7 @@ class BlockTest extends TestCase{
 		self::assertSame(RuntimeBlockStateRegistry::COLLISION_NONE, $this->blockFactory->collisionInfo[$lavaId]);
 		self::assertTrue(isset($this->blockFactory->hasEntityCollision[$waterId]));
 		self::assertTrue(isset($this->blockFactory->hasEntityCollision[$lavaId]));
+		self::assertSame(15, $this->blockFactory->light[$fireId]);
 		self::assertTrue(isset($this->blockFactory->hasEntityCollision[$fireId]));
 		self::assertTrue(isset($this->blockFactory->hasEntityCollision[$cobwebId]));
 		self::assertFalse(isset($this->blockFactory->hasEntityCollision[Block::EMPTY_STATE_ID]));

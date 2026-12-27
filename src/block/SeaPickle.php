@@ -30,7 +30,7 @@ use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 
-class SeaPickle extends Transparent{
+class SeaPickle extends Transparent implements Waterloggable{
 	public const MIN_COUNT = 1;
 	public const MAX_COUNT = 4;
 
@@ -78,12 +78,15 @@ class SeaPickle extends Transparent{
 	}
 
 	public function canBePlacedAt(Block $blockReplace, Vector3 $clickVector, int $face, bool $isClickedBlock) : bool{
+		if($blockReplace instanceof Water && !$blockReplace->canSupportAquaticPlants()){
+			return false;
+		}
 		//TODO: proper placement logic (needs a supporting face below)
 		return ($blockReplace instanceof SeaPickle && $blockReplace->count < self::MAX_COUNT) || parent::canBePlacedAt($blockReplace, $clickVector, $face, $isClickedBlock);
 	}
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
-		$this->underwater = false; //TODO: implement this once we have new water logic in place
+		$this->underwater = $blockReplace->getWater() !== null;
 		if($blockReplace instanceof SeaPickle && $blockReplace->count < self::MAX_COUNT){
 			$this->count = $blockReplace->count + 1;
 		}
@@ -98,5 +101,9 @@ class SeaPickle extends Transparent{
 
 	public function getDropsForCompatibleTool(Item $item) : array{
 		return [$this->asItem()->setCount($this->count)];
+	}
+
+	public function canBeFlowedInto() : bool{
+		return true;
 	}
 }

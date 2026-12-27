@@ -39,7 +39,7 @@ use pocketmine\player\Player;
 use pocketmine\utils\AssumptionFailedError;
 use pocketmine\world\BlockTransaction;
 
-final class AmethystCluster extends Transparent implements AnyFacing{
+final class AmethystCluster extends Transparent implements AnyFacing, Waterloggable{
 	use AmethystTrait;
 	use AnyFacingTrait;
 

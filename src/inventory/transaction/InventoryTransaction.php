@@ -35,7 +35,6 @@ use function assert;
 use function count;
 use function get_class;
 use function min;
-use function spl_object_hash;
 use function spl_object_id;
 
 /**
@@ -129,12 +128,24 @@ class InventoryTransaction{
 	 * @throws TransactionValidationException
 	 */
 	protected function matchItems(array &$needItems, array &$haveItems) : void{
-		$needItems = [];
-		$haveItems = [];
-		foreach($this->actions as $key => $action){
+		$this->matchItemsForActions($this->actions, $needItems, $haveItems);
+	}
+
+	/**
+	 * @param InventoryAction[] $actions
+	 * @param Item[]            $needItems
+	 * @param Item[]            $haveItems
+	 * @phpstan-param-out list<Item> $needItems
+	 * @phpstan-param-out list<Item> $haveItems
+	 * @throws TransactionValidationException
+	 */
+	protected function matchItemsForActions(array $actions, array &$needItems, array &$haveItems) : void{
+		$needed = [];
+		$available = [];
+		foreach($actions as $action){
 			$targetItem = $action->getTargetItem();
 			if(!$targetItem->isNull()){
-				$needItems[] = $targetItem;
+				$needed[] = $targetItem;
 			}
 
 			try{
@@ -145,28 +156,28 @@ class InventoryTransaction{
 
 			$sourceItem = $action->getSourceItem();
 			if(!$sourceItem->isNull()){
-				$haveItems[] = $sourceItem;
+				$available[] = $sourceItem;
 			}
 		}
 
-		foreach($needItems as $i => $needItem){
-			foreach($haveItems as $j => $haveItem){
+		foreach($needed as $i => $needItem){
+			foreach($available as $j => $haveItem){
 				if($needItem->canStackWith($haveItem)){
 					$amount = min($needItem->getCount(), $haveItem->getCount());
 					$needItem->setCount($needItem->getCount() - $amount);
 					$haveItem->setCount($haveItem->getCount() - $amount);
 					if($haveItem->getCount() === 0){
-						unset($haveItems[$j]);
+						unset($available[$j]);
 					}
 					if($needItem->getCount() === 0){
-						unset($needItems[$i]);
+						unset($needed[$i]);
 						break;
 					}
 				}
 			}
 		}
-		$needItems = array_values($needItems);
-		$haveItems = array_values($haveItems);
+		$needItems = array_values($needed);
+		$haveItems = array_values($available);
 	}
 
 	/**
@@ -186,7 +197,7 @@ class InventoryTransaction{
 
 		foreach($this->actions as $key => $action){
 			if($action instanceof SlotChangeAction){
-				$slotChanges[$h = (spl_object_hash($action->getInventory()) . "@" . $action->getSlot())][] = $action;
+				$slotChanges[$h = (spl_object_id($action->getInventory()) . "@" . $action->getSlot())][] = $action;
 				$inventories[$h] = $action->getInventory();
 				$slots[$h] = $action->getSlot();
 			}

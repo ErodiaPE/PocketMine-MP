@@ -36,6 +36,8 @@ use function array_filter;
 use function chr;
 use function count;
 use function floor;
+use function in_array;
+use function intdiv;
 use function max;
 use function min;
 use function mt_rand;
@@ -76,7 +78,11 @@ final class EnchantingHelper{
 	 * @return EnchantingOption[]
 	 */
 	public static function generateOptions(Position $tablePos, Item $input, int $seed) : array{
-		if($input->isNull() || $input->hasEnchantments()){
+		if($input->isNull()){
+			return [];
+		}
+		$types = EnchantmentRegistry::getInstance()->getPrimaryEnchantmentsForItem($input);
+		if(count($types) === 0){
 			return [];
 		}
 
@@ -89,9 +95,9 @@ final class EnchantingHelper{
 		$bottomRequiredLevel = max($baseRequiredLevel, $bookshelfCount * 2);
 
 		return [
-			self::createOption($random, $input, $topRequiredLevel),
-			self::createOption($random, $input, $middleRequiredLevel),
-			self::createOption($random, $input, $bottomRequiredLevel),
+			self::createOption($random, $input, $topRequiredLevel, $types),
+			self::createOption($random, $input, $middleRequiredLevel, $types),
+			self::createOption($random, $input, $bottomRequiredLevel, $types),
 		];
 	}
 
@@ -133,54 +139,79 @@ final class EnchantingHelper{
 		return $bookshelfCount;
 	}
 
-	private static function createOption(Random $random, Item $inputItem, int $requiredXpLevel) : EnchantingOption{
+	/**
+	 * @param Enchantment[] $types
+	 */
+	private static function createOption(Random $random, Item $inputItem, int $requiredXpLevel, array $types) : EnchantingOption{
+		$enchantments = self::rollEnchantments($random, $inputItem, $requiredXpLevel, $types);
+		if(count($enchantments) === 0){
+			// Keep the row in place so later rows retain their level and lapis costs.
+			return new EnchantingOption(0, "", []);
+		}
+		return new EnchantingOption($requiredXpLevel, self::getRandomOptionName($random), $enchantments);
+	}
+
+	/**
+	 * Enchants generated loot with both primary and secondary enchantments.
+	 * @param Enchantment[] $excludedEnchantments
+	 */
+	public static function enchantLoot(Random $random, Item $item, int $xpLevel, array $excludedEnchantments = []) : Item{
+		$candidates = array_filter(
+			EnchantmentRegistry::getInstance()->getAllEnchantmentsForItem($item),
+			fn(Enchantment $enchantment) => !in_array($enchantment, $excludedEnchantments, true)
+		);
+		return self::enchantItem($item, self::rollEnchantments($random, $item, $xpLevel, $candidates));
+	}
+
+	/**
+	 * @param Enchantment[] $types
+	 * @return EnchantmentInstance[]
+	 * @phpstan-return list<EnchantmentInstance>
+	 */
+	private static function rollEnchantments(Random $random, Item $inputItem, int $requiredXpLevel, array $types) : array{
 		$enchantingPower = $requiredXpLevel;
 
 		$enchantability = $inputItem->getEnchantability();
 		$enchantingPower = $enchantingPower + $random->nextRange(0, $enchantability >> 2) + $random->nextRange(0, $enchantability >> 2) + 1;
 		// Random bonus for enchanting power between 0.85 and 1.15
-		$bonus = 1 + ($random->nextFloat() + $random->nextFloat() - 1) * 0.15;
+		$bonus = 1 + $random->nextSignedFloat() * 0.15;
 		$enchantingPower = (int) round($enchantingPower * $bonus);
 
-		$resultEnchantments = [];
-		$availableEnchantments = self::getAvailableEnchantments($enchantingPower, $inputItem);
+		$availableEnchantments = self::getAvailableEnchantments($enchantingPower, $types);
+		$first = self::takeRandomWeightedEnchantment($random, $availableEnchantments);
+		if($first === null){
+			return [];
+		}
+		$resultEnchantments = [$first];
 
-		$lastEnchantment = self::getRandomWeightedEnchantment($random, $availableEnchantments);
-		if($lastEnchantment !== null){
-			$resultEnchantments[] = $lastEnchantment;
-
-			// With probability (power + 1) / 50, continue adding enchantments
-			while($random->nextFloat() <= ($enchantingPower + 1) / 50){
-				// Remove from the list of available enchantments anything that conflicts
-				// with previously-chosen enchantments
-				$availableEnchantments = array_filter(
-					$availableEnchantments,
-					function(EnchantmentInstance $e) use ($lastEnchantment){
-						return $e->getType() !== $lastEnchantment->getType() &&
-							$e->getType()->isCompatibleWith($lastEnchantment->getType());
-					}
-				);
-
-				$lastEnchantment = self::getRandomWeightedEnchantment($random, $availableEnchantments);
-				if($lastEnchantment === null){
-					break;
-				}
-
-				$resultEnchantments[] = $lastEnchantment;
-				$enchantingPower >>= 1;
+		// Bedrock's extra rolls lose about a fifth of their power per attempt.
+		// Incompatible draws consume an attempt without granting an enchantment.
+		while(count($availableEnchantments) > 0 && $random->nextBoundedInt(50) <= $enchantingPower){
+			$candidate = self::takeRandomWeightedEnchantment($random, $availableEnchantments);
+			if($candidate === null){
+				break;
 			}
+			$enchantingPower -= intdiv($enchantingPower, 5);
+			foreach($resultEnchantments as $chosen){
+				if(!$candidate->getType()->isCompatibleWith($chosen->getType())){
+					continue 2;
+				}
+			}
+			$resultEnchantments[] = $candidate;
 		}
 
-		return new EnchantingOption($requiredXpLevel, self::getRandomOptionName($random), $resultEnchantments);
+		return $resultEnchantments;
 	}
 
 	/**
+	 * @param Enchantment[] $types
 	 * @return EnchantmentInstance[]
+	 * @phpstan-return list<EnchantmentInstance>
 	 */
-	private static function getAvailableEnchantments(int $enchantingPower, Item $item) : array{
+	private static function getAvailableEnchantments(int $enchantingPower, array $types) : array{
 		$list = [];
 
-		foreach(EnchantmentRegistry::getInstance()->getPrimaryEnchantmentsForItem($item) as $enchantment){
+		foreach($types as $enchantment){
 			for($lvl = $enchantment->getMaxLevel(); $lvl > 0; $lvl--){
 				if($enchantingPower >= $enchantment->getMinEnchantingPower($lvl) &&
 					$enchantingPower <= $enchantment->getMaxEnchantingPower($lvl)
@@ -196,8 +227,9 @@ final class EnchantingHelper{
 
 	/**
 	 * @param EnchantmentInstance[] $enchantments
+	 * @phpstan-param array<int, EnchantmentInstance> $enchantments
 	 */
-	private static function getRandomWeightedEnchantment(Random $random, array $enchantments) : ?EnchantmentInstance{
+	private static function takeRandomWeightedEnchantment(Random $random, array &$enchantments) : ?EnchantmentInstance{
 		if(count($enchantments) === 0){
 			return null;
 		}
@@ -207,19 +239,18 @@ final class EnchantingHelper{
 			$totalWeight += $enchantment->getType()->getRarity();
 		}
 
-		$result = null;
 		$randomWeight = $random->nextRange(1, $totalWeight);
 
-		foreach($enchantments as $enchantment){
+		foreach($enchantments as $key => $enchantment){
 			$randomWeight -= $enchantment->getType()->getRarity();
 
 			if($randomWeight <= 0){
-				$result = $enchantment;
-				break;
+				unset($enchantments[$key]);
+				return $enchantment;
 			}
 		}
 
-		return $result;
+		return null;
 	}
 
 	private static function getRandomOptionName(Random $random) : string{

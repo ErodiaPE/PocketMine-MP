@@ -36,7 +36,7 @@ use function max;
 use function min;
 use function mt_rand;
 
-class DragonEgg extends Transparent implements Fallable{
+class DragonEgg extends Transparent implements Fallable, Waterloggable{
 	use FallableTrait;
 
 	public function getLightLevel() : int{

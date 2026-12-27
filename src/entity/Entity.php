@@ -27,9 +27,13 @@ declare(strict_types=1);
 namespace pocketmine\entity;
 
 use pocketmine\block\Block;
+use pocketmine\block\Hopper;
 use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\tile\Hopper as TileHopper;
+use pocketmine\block\utils\SculkVibration;
 use pocketmine\block\Water;
 use pocketmine\entity\animation\Animation;
+use pocketmine\entity\object\ItemEntity;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\entity\EntityDespawnEvent;
 use pocketmine\event\entity\EntityExtinguishEvent;
@@ -547,7 +551,7 @@ abstract class Entity{
 			$source->cancel();
 		}
 		$source->call();
-		if($source->isCancelled()){
+		if($source->isCancelled() || $source->isBlockedByShield()){
 			return;
 		}
 
@@ -665,7 +669,7 @@ abstract class Entity{
 		}
 		$this->checkBlockIntersectionsNextTick = true;
 
-		if($this->location->y <= World::Y_MIN - 16 && $this->isAlive()){
+		if($this->location->y <= $this->getWorld()->getMinY() - 16 && $this->isAlive()){
 			$ev = new EntityDamageEvent($this, EntityDamageEvent::CAUSE_VOID, 10);
 			$this->attack($ev);
 			$hasUpdate = true;
@@ -786,6 +790,10 @@ abstract class Entity{
 		}
 
 		if($teleport || $diffPosition > 0.0001 || $diffRotation > 1.0 || (!$wasStill && $still)){
+			if(!$teleport && $this instanceof Living && $this->onGround &&
+				($this->location->getFloorX() !== $this->lastLocation->getFloorX() || $this->location->getFloorZ() !== $this->lastLocation->getFloorZ())){
+				SculkVibration::emit($this->location, 1, $this, true);
+			}
 			$this->lastLocation = $this->location->asLocation();
 
 			$this->broadcastMovement($teleport);
@@ -802,8 +810,13 @@ abstract class Entity{
 		return $vector3;
 	}
 
+	/** @return Player[] */
+	protected function getMovementViewers() : array{
+		return $this->hasSpawned;
+	}
+
 	protected function broadcastMovement(bool $teleport = false) : void{
-		$this->getWorld()->broadcastEntityMovement($this->hasSpawned, MoveActorAbsolutePacket::create(
+		$this->getWorld()->broadcastEntityMovement($this->getMovementViewers(), MoveActorAbsolutePacket::create(
 			$this->id,
 			$this->getOffsetPosition($this->location),
 			$this->location->pitch,
@@ -821,7 +834,7 @@ abstract class Entity{
 	}
 
 	protected function broadcastMotion() : void{
-		$this->getWorld()->broadcastEntityMovement($this->hasSpawned, SetActorMotionPacket::create($this->id, $this->getMotion(), tick: 0), false);
+		$this->getWorld()->broadcastEntityMovement($this->getMovementViewers(), SetActorMotionPacket::create($this->id, $this->getMotion(), tick: 0), false);
 	}
 
 	/** The movement must not arrive after the removal of the entity. */
@@ -852,6 +865,10 @@ abstract class Entity{
 		return false;
 	}
 
+	protected function getEffectiveGravity() : float{
+		return $this->gravity;
+	}
+
 	protected function tryChangeMovement() : void{
 		$friction = 1 - $this->drag;
 
@@ -862,7 +879,7 @@ abstract class Entity{
 		}
 
 		if($this->gravityEnabled){
-			$mY -= $this->gravity;
+			$mY -= $this->getEffectiveGravity();
 		}
 
 		if(!$this->applyDragBeforeGravity()){
@@ -1028,6 +1045,10 @@ abstract class Entity{
 
 			if(floatval($this->motion->x) !== 0.0 || floatval($this->motion->y) !== 0.0 || floatval($this->motion->z) !== 0.0){
 				$this->move($this->motion->x, $this->motion->y, $this->motion->z);
+				if($this->closed){
+					$this->timings->stopTiming();
+					return false;
+				}
 			}
 
 			$this->forceMovementUpdate = false;
@@ -1141,10 +1162,25 @@ abstract class Entity{
 		return false;
 	}
 
+	/** Unlike isUnderwater(), even contact with shallow water counts. */
+	public function isInWater() : bool{
+		foreach($this->getBlocksAroundWithEntityInsideActions() as $block){
+			if($block instanceof Water && $this->location->y < $block->getPosition()->y + 1 - $block->getFluidHeightPercent() + 1 / 9){
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public function isWet() : bool{
+		return $this->isInWater() || $this->getWorld()->isRainingAt($this->location);
+	}
+
 	public function isUnderwater() : bool{
 		$block = $this->getWorld()->getBlockAt((int) floor($this->location->x), $blockY = (int) floor($y = ($this->location->y + $this->getEyeHeight())), (int) floor($this->location->z));
 
-		if($block instanceof Water){
+		$block = $block->getWater();
+		if($block !== null){
 			$f = ($blockY + 1) - ($block->getFluidHeightPercent() - 0.1111111);
 			return $y < $f;
 		}
@@ -1323,6 +1359,21 @@ abstract class Entity{
 			$this->blocksAround = [];
 
 			$inset = 0.001; //Offset against floating-point errors
+			// A plugin can redefine which blocks intersect this entity.
+			static $overrides = [];
+			$custom = $overrides[static::class] ??= (new \ReflectionMethod($this, "getBlocksIntersected"))->getDeclaringClass()->getName() !== self::class;
+			if($custom || $this->getWorld()::class !== World::class){
+				foreach($this->getBlocksIntersected($inset) as $block){
+					if($block->canBeWaterlogged() && ($water = $block->getWater()) !== null){
+						$this->blocksAround[] = $water;
+					}
+					if($block->hasEntityCollision()){
+						$this->blocksAround[] = $block;
+					}
+				}
+				return $this->blocksAround;
+			}
+
 			$minX = (int) floor($this->boundingBox->minX + $inset);
 			$minY = (int) floor($this->boundingBox->minY + $inset);
 			$minZ = (int) floor($this->boundingBox->minZ + $inset);
@@ -1346,8 +1397,21 @@ abstract class Entity{
 						continue;
 					}
 					$relX = $x & SubChunk::COORD_MASK;
+					// The intake extends above the hopper rim (e.g. through carpet). Use the loaded chunk
+					// when rebuilding an item's collision cache, so idle hoppers need no entity scans.
+					if($this instanceof ItemEntity && $minY > $worldMinY && $minY <= $worldMaxY && $chunk->getTile($relX, $minY - 1, $relZ) instanceof TileHopper){
+						$below = $world->getBlockAt($x, $minY - 1, $z);
+						if($below instanceof Hopper){
+							$this->blocksAround[] = $below;
+						}
+					}
 					for($y = $minY; $y <= $maxY; ++$y){
-						$stateId = $chunk->getSubChunk($y >> SubChunk::COORD_BIT_SIZE)->getBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ);
+						$section = $chunk->getSubChunk($y >> SubChunk::COORD_BIT_SIZE);
+						$stateId = $section->getBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ);
+						if($section->getExtraBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ) !== Block::EMPTY_STATE_ID &&
+							($water = $world->getWaterloggingAt($x, $y, $z)) !== null){
+							$this->blocksAround[] = $water;
+						}
 						if(isset($hasEntityCollision[$stateId])){
 							$block = $world->getBlockAt($x, $y, $z);
 							if($block->hasEntityCollision()){
@@ -1369,6 +1433,10 @@ abstract class Entity{
 		return true;
 	}
 
+	protected function applyCurrent(Vector3 $flow) : void{
+		$this->motion = $this->motion->addVector($flow);
+	}
+
 	protected function checkBlockIntersections() : void{
 		$this->checkBlockIntersectionsNextTick = false;
 		$vectors = [];
@@ -1385,8 +1453,7 @@ abstract class Entity{
 		if(count($vectors) > 0){
 			$vector = Vector3::sum(...$vectors);
 			if($vector->lengthSquared() > 0){
-				$d = 0.014;
-				$this->motion = $this->motion->addVector($vector->normalize()->multiply($d));
+				$this->applyCurrent($vector->normalize()->multiply(0.014));
 			}
 		}
 	}

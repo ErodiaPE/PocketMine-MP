@@ -37,7 +37,7 @@ use pocketmine\world\BlockTransaction;
 use pocketmine\world\Position;
 use function mt_rand;
 
-class SmallDripleaf extends Transparent implements HorizontalFacing{
+class SmallDripleaf extends Transparent implements HorizontalFacing, FlowingWaterloggable{
 	use HorizontalFacingTrait;
 
 	protected bool $top = false;
@@ -57,15 +57,17 @@ class SmallDripleaf extends Transparent implements HorizontalFacing{
 		return $this;
 	}
 
-	private function canBeSupportedBy(Block $block) : bool{
-		//TODO: Moss
-		//TODO: Small Dripleaf also can be placed on dirt, coarse dirt, farmland, grass blocks,
-		// podzol, rooted dirt, mycelium, and mud if these blocks are underwater (needs waterlogging)
-		return $block->getTypeId() === BlockTypeIds::CLAY;
+	private function canBeSupportedAt(Block $target) : bool{
+		return match($target->getSide(Facing::DOWN)->getTypeId()){
+			BlockTypeIds::CLAY, BlockTypeIds::MOSS_BLOCK => true,
+			BlockTypeIds::DIRT, BlockTypeIds::FARMLAND, BlockTypeIds::GRASS, BlockTypeIds::PODZOL,
+			BlockTypeIds::MYCELIUM, BlockTypeIds::MUD => $target->getWater() !== null,
+			default => false
+		};
 	}
 
 	public function onNearbyBlockChange() : void{
-		if(!$this->top && !$this->canBeSupportedBy($this->getSide(Facing::DOWN))){
+		if(!$this->top && !$this->canBeSupportedAt($this)){
 			$this->position->getWorld()->useBreakOn($this->position);
 			return;
 		}
@@ -77,7 +79,7 @@ class SmallDripleaf extends Transparent implements HorizontalFacing{
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
 		$block = $blockReplace->getSide(Facing::UP);
-		if($block->getTypeId() !== BlockTypeIds::AIR || !$this->canBeSupportedBy($blockReplace->getSide(Facing::DOWN))){
+		if(($block->getTypeId() !== BlockTypeIds::AIR && !$block instanceof Water) || !$this->canBeSupportedAt($blockReplace)){
 			return false;
 		}
 		if($player !== null){
@@ -105,7 +107,7 @@ class SmallDripleaf extends Transparent implements HorizontalFacing{
 			return false;
 		}
 		$block = $world->getBlock($pos);
-		return $block->hasSameTypeId($this) || $block->getTypeId() === BlockTypeIds::AIR;
+		return $block->hasSameTypeId($this) || $block->getTypeId() === BlockTypeIds::AIR || $block instanceof Water;
 	}
 
 	private function grow(?Player $player) : bool{

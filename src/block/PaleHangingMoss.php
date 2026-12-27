@@ -23,16 +23,20 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
-use pocketmine\block\utils\StaticSupportTrait;
-use pocketmine\block\utils\SupportType;
+use pocketmine\block\utils\BlockEventHelper;
+use pocketmine\block\utils\ShearableDropTrait;
 use pocketmine\data\runtime\RuntimeDataDescriber;
+use pocketmine\item\Fertilizer;
 use pocketmine\item\Item;
 use pocketmine\math\Facing;
+use pocketmine\math\Vector3;
+use pocketmine\player\Player;
+use pocketmine\world\BlockTransaction;
 
-final class PaleHangingMoss extends Flowable{
-	use StaticSupportTrait;
+class PaleHangingMoss extends Flowable{
+	use ShearableDropTrait;
 
-	private bool $tip = false;
+	protected bool $tip = true;
 
 	protected function describeBlockOnlyState(RuntimeDataDescriber $w) : void{
 		$w->bool($this->tip);
@@ -46,16 +50,47 @@ final class PaleHangingMoss extends Flowable{
 		return $this;
 	}
 
-	public function getDropsForIncompatibleTool(Item $item) : array{
-		return [];
-	}
-
-	public function isAffectedBySilkTouch() : bool{
-		return true;
-	}
-
 	private function canBeSupportedAt(Block $block) : bool{
-		$above = $block->getSide(Facing::UP);
-		return $above->hasSameTypeId($this) || $above instanceof Leaves || $above->getSupportType(Facing::DOWN) !== SupportType::NONE;
+		return $block->getSide(Facing::UP)->getTypeId() === $this->getTypeId() || $block->getAdjacentSupportType(Facing::UP)->hasCenterSupport();
 	}
+
+	public function canBePlacedAt(Block $blockReplace, Vector3 $clickVector, int $face, bool $isClickedBlock) : bool{
+		return $this->canBeSupportedAt($blockReplace) && parent::canBePlacedAt($blockReplace, $clickVector, $face, $isClickedBlock);
+	}
+
+	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
+		$this->tip = $blockReplace->getSide(Facing::DOWN)->getTypeId() !== $this->getTypeId();
+		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
+	}
+
+	public function onNearbyBlockChange() : void{
+		if(!$this->canBeSupportedAt($this)){
+			$this->position->getWorld()->useBreakOn($this->position);
+			return;
+		}
+		$tip = $this->getSide(Facing::DOWN)->getTypeId() !== $this->getTypeId();
+		if($tip !== $this->tip){
+			$this->position->getWorld()->setBlock($this->position, $this->setTip($tip));
+		}
+	}
+
+	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
+		if(!$item instanceof Fertilizer){
+			return false;
+		}
+		$below = $this->getSide(Facing::DOWN);
+		while($below->getTypeId() === $this->getTypeId()){
+			$below = $below->getSide(Facing::DOWN);
+		}
+		$pos = $below->getPosition();
+		if($below->getTypeId() === BlockTypeIds::AIR && $pos->getWorld()->isInWorld($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ()) && BlockEventHelper::grow($below, (clone $this)->setTip(true), $player)){
+			$item->pop();
+			return true;
+		}
+		return false;
+	}
+
+	public function getFlameEncouragement() : int{ return 5; }
+
+	public function getFlammability() : int{ return 100; }
 }

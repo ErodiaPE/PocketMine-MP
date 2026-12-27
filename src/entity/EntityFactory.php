@@ -96,6 +96,14 @@ final class EntityFactory{
 			return new Arrow(Helper::parseLocation($nbt, $world), null, $nbt->getByte(Arrow::TAG_CRIT, 0) === 1, $nbt);
 		}, ['Arrow', 'minecraft:arrow']);
 
+		$this->register(Boat::class, function(World $world, CompoundTag $nbt) : Boat{
+			return new Boat(Helper::parseLocation($nbt, $world), $nbt);
+		}, ['Boat', 'minecraft:boat']);
+
+		$this->register(ChestBoat::class, function(World $world, CompoundTag $nbt) : ChestBoat{
+			return new ChestBoat(Helper::parseLocation($nbt, $world), $nbt);
+		}, ['ChestBoat', 'minecraft:chest_boat']);
+
 		$this->register(Egg::class, function(World $world, CompoundTag $nbt) : Egg{
 			return new Egg(Helper::parseLocation($nbt, $world), null, $nbt);
 		}, ['Egg', 'minecraft:egg']);
@@ -210,6 +218,21 @@ final class EntityFactory{
 		$this->register(Human::class, function(World $world, CompoundTag $nbt) : Human{
 			return new Human(Helper::parseLocation($nbt, $world), Human::parseSkinNBT($nbt), $nbt);
 		}, ['Human']);
+	}
+
+	/**
+	 * Returns a factory for a supported vanilla mob identified by its Bedrock network ID.
+	 *
+	 * @internal
+	 * @return (\Closure(Location) : Living)|null
+	 */
+	public static function getVanillaMobFactory(?string $networkTypeId) : ?\Closure{
+		return match($networkTypeId){
+			Zombie::getNetworkTypeId() => static fn(Location $location) : Zombie => new Zombie($location),
+			Squid::getNetworkTypeId() => static fn(Location $location) : Squid => new Squid($location),
+			Villager::getNetworkTypeId() => static fn(Location $location) : Villager => new Villager($location),
+			default => null
+		};
 	}
 
 	/**

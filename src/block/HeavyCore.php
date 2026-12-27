@@ -27,8 +27,7 @@ use pocketmine\item\Item;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 
-final class HeavyCore extends Transparent{
-	//TODO: Waterlogging!
+final class HeavyCore extends Transparent implements Waterloggable{
 
 	protected function recalculateCollisionBoxes() : array{
 		return [AxisAlignedBB::one()

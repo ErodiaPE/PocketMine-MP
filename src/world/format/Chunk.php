@@ -27,6 +27,9 @@ declare(strict_types=1);
 namespace pocketmine\world\format;
 
 use pocketmine\block\Block;
+use pocketmine\block\tile\SculkCatalyst;
+use pocketmine\block\tile\SculkSensor;
+use pocketmine\block\tile\SculkShrieker;
 use pocketmine\block\tile\Tile;
 use pocketmine\data\bedrock\BiomeIds;
 use function array_map;
@@ -63,6 +66,9 @@ class Chunk{
 	 */
 	protected array $tiles = [];
 
+	/** @var array<int, SculkSensor|SculkShrieker|SculkCatalyst> */
+	private array $sculkTiles = [];
+
 	protected HeightArray $heightMap;
 
 	/**
@@ -80,7 +86,7 @@ class Chunk{
 
 		foreach($this->subChunks as $y => $null){
 			//TODO: we should probably require all subchunks to be provided here
-			$this->subChunks[$y] = $subChunks[$y + self::MIN_SUBCHUNK_INDEX] ?? new SubChunk(Block::EMPTY_STATE_ID, [], new PalettedBlockArray(BiomeIds::OCEAN));
+			$this->subChunks[$y] = $subChunks[$y + self::MIN_SUBCHUNK_INDEX] ?? SubChunk::createEmptyWithBiome(Block::EMPTY_STATE_ID, BiomeIds::OCEAN);
 		}
 
 		$val = (self::MAX_SUBCHUNK_INDEX + 1) * SubChunk::EDGE_LENGTH;
@@ -117,6 +123,15 @@ class Chunk{
 		$this->terrainDirtyFlags |= self::DIRTY_FLAG_BLOCKS;
 	}
 
+	public function getExtraBlockStateId(int $x, int $y, int $z) : int{
+		return $this->getSubChunk($y >> SubChunk::COORD_BIT_SIZE)->getExtraBlockStateId($x, $y & SubChunk::COORD_MASK, $z);
+	}
+
+	public function setExtraBlockStateId(int $x, int $y, int $z, int $block) : void{
+		$this->getSubChunk($y >> SubChunk::COORD_BIT_SIZE)->setExtraBlockStateId($x, $y & SubChunk::COORD_MASK, $z, $block);
+		$this->terrainDirtyFlags |= self::DIRTY_FLAG_BLOCKS;
+	}
+
 	/**
 	 * Returns the Y coordinate of the highest non-air block at the specified X/Z chunk block coordinates
 	 *
@@ -126,7 +141,12 @@ class Chunk{
 	 * @return int|null the Y coordinate, or null if there are no blocks in the column
 	 */
 	public function getHighestBlockAt(int $x, int $z) : ?int{
-		for($y = self::MAX_SUBCHUNK_INDEX; $y >= self::MIN_SUBCHUNK_INDEX; --$y){
+		return $this->getHighestBlockAtInRange($x, $z, self::MIN_SUBCHUNK_INDEX, self::MAX_SUBCHUNK_INDEX);
+	}
+
+	/** @internal Both subchunk indexes are inclusive. */
+	public function getHighestBlockAtInRange(int $x, int $z, int $minSubChunk, int $maxSubChunk) : ?int{
+		for($y = $maxSubChunk; $y >= $minSubChunk; --$y){
 			$height = $this->getSubChunk($y)->getHighestBlockAt($x, $z);
 			if($height !== null){
 				return $height | ($y << SubChunk::COORD_BIT_SIZE);
@@ -211,11 +231,15 @@ class Chunk{
 			throw new \InvalidArgumentException("Another tile is already at this location");
 		}
 		$this->tiles[$index] = $tile;
+		if($tile instanceof SculkSensor || $tile instanceof SculkShrieker || $tile instanceof SculkCatalyst){
+			$this->sculkTiles[$index] = $tile;
+		}
 	}
 
 	public function removeTile(Tile $tile) : void{
 		$pos = $tile->getPosition();
-		unset($this->tiles[Chunk::blockHash($pos->x, $pos->y, $pos->z)]);
+		$index = Chunk::blockHash($pos->x, $pos->y, $pos->z);
+		unset($this->tiles[$index], $this->sculkTiles[$index]);
 	}
 
 	/**
@@ -224,6 +248,15 @@ class Chunk{
 	 */
 	public function getTiles() : array{
 		return $this->tiles;
+	}
+
+	/**
+	 * Avoid scanning every stored inventory and sign on each footstep.
+	 * @internal
+	 * @return array<int, SculkSensor|SculkShrieker|SculkCatalyst>
+	 */
+	public function getSculkTiles() : array{
+		return $this->sculkTiles;
 	}
 
 	/**
@@ -351,7 +384,7 @@ class Chunk{
 			throw new \InvalidArgumentException("Invalid subchunk Y coordinate $y");
 		}
 
-		$this->subChunks[$y - self::MIN_SUBCHUNK_INDEX] = $subChunk ?? new SubChunk(Block::EMPTY_STATE_ID, [], new PalettedBlockArray(BiomeIds::OCEAN));
+		$this->subChunks[$y - self::MIN_SUBCHUNK_INDEX] = $subChunk ?? SubChunk::createEmptyWithBiome(Block::EMPTY_STATE_ID, BiomeIds::OCEAN);
 		unset($this->savedBlockRevisions[$y]);
 		$this->terrainDirtyFlags |= self::DIRTY_FLAG_BLOCKS;
 	}

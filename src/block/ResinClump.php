@@ -27,7 +27,7 @@ use pocketmine\block\utils\MultiAnyFacing;
 use pocketmine\block\utils\MultiAnySupportTrait;
 use pocketmine\block\utils\SupportType;
 
-final class ResinClump extends Transparent implements MultiAnyFacing{
+final class ResinClump extends Transparent implements MultiAnyFacing, Waterloggable{
 	use MultiAnySupportTrait;
 
 	public function isSolid() : bool{

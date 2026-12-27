@@ -54,8 +54,11 @@ final class YmlServerProperties{
 	public const AUTO_UPDATER_PREFERRED_CHANNEL = 'auto-updater.preferred-channel';
 	public const AUTO_UPDATER_SUGGEST_CHANNELS = 'auto-updater.suggest-channels';
 	public const CHUNK_GENERATION = 'chunk-generation';
+	public const CHUNK_GENERATION_PARALLEL_TERRAIN = 'chunk-generation.parallel-terrain';
 	public const CHUNK_GENERATION_POPULATION_QUEUE_SIZE = 'chunk-generation.population-queue-size';
 	public const CHUNK_GENERATION_RESERVE_WORKER = 'chunk-generation.reserve-worker';
+	public const CHUNK_SAVING = 'chunk-saving';
+	public const CHUNK_SAVING_AUTOSAVE_BUDGET_MS = 'chunk-saving.autosave-budget-ms';
 	public const CHUNK_SENDING = 'chunk-sending';
 	public const CHUNK_SENDING_BURST_PER_TICK = 'chunk-sending.burst-per-tick';
 	public const CHUNK_SENDING_CLIENT_CACHE = 'chunk-sending.client-cache';
@@ -70,6 +73,11 @@ final class YmlServerProperties{
 	public const CONSOLE_TITLE_TICK = 'console.title-tick';
 	public const DEBUG = 'debug';
 	public const DEBUG_LEVEL = 'debug.level';
+	public const EXPERIMENTS = 'experiments';
+	public const EXPERIMENTS_EXPERIMENTAL_CREATOR_CAMERAS = 'experiments.experimental_creator_cameras';
+	public const EXPERIMENTS_OFFHAND_PARITY = 'experiments.offhand_parity';
+	public const EXPERIMENTS_UPCOMING_CREATOR_FEATURES = 'experiments.upcoming_creator_features';
+	public const EXPERIMENTS_VOXEL_SHAPES = 'experiments.voxel_shapes';
 	public const LEVEL_SETTINGS = 'level-settings';
 	public const LEVEL_SETTINGS_DEFAULT_FORMAT = 'level-settings.default-format';
 	public const MEMORY = 'memory';

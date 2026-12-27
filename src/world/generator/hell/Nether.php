@@ -27,17 +27,26 @@ use pocketmine\block\VanillaBlocks;
 use pocketmine\data\bedrock\BiomeIds;
 use pocketmine\world\biome\BiomeRegistry;
 use pocketmine\world\ChunkManager;
+use pocketmine\world\Dimension;
 use pocketmine\world\format\Chunk;
+use pocketmine\world\format\PalettedBlockArray;
+use pocketmine\world\format\SubChunk;
 use pocketmine\world\generator\Generator;
 use pocketmine\world\generator\InvalidGeneratorOptionsException;
 use pocketmine\world\generator\noise\Simplex;
 use pocketmine\world\generator\object\OreType;
 use pocketmine\world\generator\populator\Ore;
 use pocketmine\world\generator\populator\Populator;
+use pocketmine\world\SimpleChunkManager;
 use pocketmine\world\World;
 use function abs;
+use function array_slice;
 
 class Nether extends Generator{
+
+	public static function getDefaultDimension() : Dimension{
+		return Dimension::NETHER;
+	}
 
 	private int $waterHeight = 32;
 	private int $emptyHeight = 64;
@@ -77,11 +86,19 @@ class Nether extends Generator{
 		$bedrock = VanillaBlocks::BEDROCK()->getStateId();
 		$netherrack = VanillaBlocks::NETHERRACK()->getStateId();
 		$stillLava = VanillaBlocks::LAVA()->getStateId();
+		$minY = $world->getMinY();
+		$maxY = $world->getMaxY();
 
+		$biomesFilled = static::class === self::class && $chunk::class === Chunk::class &&
+			($world::class === SimpleChunkManager::class || $world::class === World::class) &&
+			$minY % SubChunk::EDGE_LENGTH === 0 && $maxY % SubChunk::EDGE_LENGTH === 0 &&
+			self::fillFreshBiomes($chunk, $minY, $maxY);
 		for($x = 0; $x < Chunk::EDGE_LENGTH; ++$x){
 			for($z = 0; $z < Chunk::EDGE_LENGTH; ++$z){
-				for($y = World::Y_MIN; $y < World::Y_MAX; $y++){
-					$chunk->setBiomeId($x, $y, $z, BiomeIds::HELL);
+				if(!$biomesFilled){
+					for($y = $minY; $y < $maxY; $y++){
+						$chunk->setBiomeId($x, $y, $z, BiomeIds::HELL);
+					}
 				}
 
 				for($y = 0; $y < 128; ++$y){
@@ -104,6 +121,28 @@ class Nether extends Generator{
 		foreach($this->generationPopulators as $populator){
 			$populator->populate($world, $chunkX, $chunkZ, $this->random);
 		}
+	}
+
+	private static function fillFreshBiomes(Chunk $chunk, int $minY, int $maxY) : bool{
+		static $template = null;
+		if($template === null){
+			// Preserve the original unused OCEAN palette entry and packed offsets.
+			$template = new PalettedBlockArray(BiomeIds::OCEAN);
+			for($x = 0; $x < SubChunk::EDGE_LENGTH; ++$x){
+				for($z = 0; $z < SubChunk::EDGE_LENGTH; ++$z){
+					for($y = 0; $y < SubChunk::EDGE_LENGTH; ++$y){
+						$template->set($x, $y, $z, BiomeIds::HELL);
+					}
+				}
+			}
+		}
+
+		$sections = array_slice($chunk->getSubChunks(), ($minY >> SubChunk::COORD_BIT_SIZE) - Chunk::MIN_SUBCHUNK_INDEX, ($maxY - $minY) >> SubChunk::COORD_BIT_SIZE);
+		if(!SubChunk::replaceUnsharedBiomeArrays($sections, BiomeIds::OCEAN, $template)){
+			return false;
+		}
+		$chunk->setTerrainDirtyFlag(Chunk::DIRTY_FLAG_BIOMES, true);
+		return true;
 	}
 
 	public function populateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{

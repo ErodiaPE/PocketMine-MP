@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\world\format;
 
 use function array_map;
+use function array_slice;
 use function count;
 
 class SubChunk{
@@ -35,6 +36,8 @@ class SubChunk{
 	private int $blockRevision = 0;
 	/** The layers can be changed directly after they were given to external code, which leaves the revision as it is. */
 	private bool $blockLayersExposed = false;
+	/** True only for a biome palette created here and never handed to a caller. */
+	private bool $ownsBiomeArray = false;
 
 	private int $stateCheckRevision = -1;
 	private int $stateCheckId = -1;
@@ -52,7 +55,36 @@ class SubChunk{
 		private PalettedBlockArray $biomes,
 		private ?LightArray $skyLight = null,
 		private ?LightArray $blockLight = null
-	){}
+	){
+		$this->ownsBiomeArray = false;
+	}
+
+	/** @internal */
+	public static function createEmptyWithBiome(int $emptyBlockId, int $biomeId) : self{
+		$section = new self($emptyBlockId, [], new PalettedBlockArray($biomeId));
+		$section->ownsBiomeArray = true;
+		return $section;
+	}
+
+	/**
+	 * Replaces the palettes of fresh sections while preserving the sections themselves.
+	 * Returns false without modifying anything if a section may have an existing palette reference.
+	 *
+	 * @internal
+	 * @param SubChunk[] $sections
+	 */
+	public static function replaceUnsharedBiomeArrays(array $sections, int $originalBiome, PalettedBlockArray $template) : bool{
+		foreach($sections as $section){
+			if($section::class !== self::class || !$section->ownsBiomeArray || !$section->isEmptyFast() ||
+				$section->biomes->getBitsPerBlock() !== 0 || $section->biomes->get(0, 0, 0) !== $originalBiome){
+				return false;
+			}
+		}
+		foreach($sections as $section){
+			$section->biomes = clone $template;
+		}
+		return true;
+	}
 
 	/**
 	 * Returns whether this subchunk contains any non-air blocks.
@@ -93,6 +125,21 @@ class SubChunk{
 		++$this->blockRevision;
 	}
 
+	public function getExtraBlockStateId(int $x, int $y, int $z) : int{
+		return isset($this->blockLayers[1]) ? $this->blockLayers[1]->get($x, $y, $z) : $this->emptyBlockId;
+	}
+
+	public function setExtraBlockStateId(int $x, int $y, int $z, int $block) : void{
+		if($this->getExtraBlockStateId($x, $y, $z) === $block){
+			return;
+		}
+		while(count($this->blockLayers) < 2){
+			$this->blockLayers[] = new PalettedBlockArray($this->emptyBlockId);
+		}
+		$this->blockLayers[1]->set($x, $y, $z, $block);
+		++$this->blockRevision;
+	}
+
 	/**
 	 * @return PalettedBlockArray[]
 	 * @phpstan-return list<PalettedBlockArray>
@@ -110,7 +157,7 @@ class SubChunk{
 	 * @phpstan-return list<PalettedBlockArray>
 	 */
 	public function getBlockLayersReadOnly() : array{
-		return $this->blockLayers;
+		return static::class === self::class ? $this->blockLayers : $this->getBlockLayers();
 	}
 
 	/**
@@ -158,7 +205,10 @@ class SubChunk{
 		return null; //highest block not in this subchunk
 	}
 
-	public function getBiomeArray() : PalettedBlockArray{ return $this->biomes; }
+	public function getBiomeArray() : PalettedBlockArray{
+		$this->ownsBiomeArray = false;
+		return $this->biomes;
+	}
 
 	public function getBlockSkyLightArray() : LightArray{
 		return $this->skyLight ??= LightArray::fill(0);
@@ -184,18 +234,19 @@ class SubChunk{
 	}
 
 	public function collectGarbage() : void{
-		$cleanedLayers = [];
-		foreach($this->blockLayers as $layer){
+		// Only trim trailing empty layers. Removing an empty base would promote the liquid to layer 0.
+		$layerCount = 0;
+		foreach($this->blockLayers as $index => $layer){
 			$layer->collectGarbage();
 
 			if($layer->getBitsPerBlock() !== 0 || $layer->get(0, 0, 0) !== $this->emptyBlockId){
-				$cleanedLayers[] = $layer;
+				$layerCount = $index + 1;
 			}
 		}
-		if(count($cleanedLayers) !== count($this->blockLayers)){
-			++$this->blockRevision; //the first layer may be a different one now
+		if($layerCount !== count($this->blockLayers)){
+			$this->blockLayers = array_slice($this->blockLayers, 0, $layerCount);
+			++$this->blockRevision;
 		}
-		$this->blockLayers = $cleanedLayers;
 		$this->biomes->collectGarbage();
 
 		if($this->skyLight !== null && $this->skyLight->isUniform(0)){

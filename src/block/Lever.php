@@ -36,7 +36,7 @@ use pocketmine\world\BlockTransaction;
 use pocketmine\world\sound\RedstonePowerOffSound;
 use pocketmine\world\sound\RedstonePowerOnSound;
 
-class Lever extends Flowable implements RedstoneSignalEmitter{
+class Lever extends Flowable implements RedstoneSignalEmitter, FlowingWaterloggable{
 	protected LeverFacing $facing = LeverFacing::UP_AXIS_X;
 	protected bool $activated = false;
 

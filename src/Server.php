@@ -51,6 +51,7 @@ use pocketmine\lang\LanguageNotFoundException;
 use pocketmine\lang\Translatable;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\auth\AuthKeyProvider;
+use pocketmine\network\mcpe\BedrockExperiments;
 use pocketmine\network\mcpe\cache\ChunkCache;
 use pocketmine\network\mcpe\compression\CompressBatchPromise;
 use pocketmine\network\mcpe\compression\CompressBatchTask;
@@ -118,6 +119,7 @@ use pocketmine\utils\SignalHandler;
 use pocketmine\utils\Terminal;
 use pocketmine\utils\TextFormat;
 use pocketmine\utils\Utils;
+use pocketmine\world\Dimension;
 use pocketmine\world\format\io\WorldProviderManager;
 use pocketmine\world\format\io\WritableWorldProviderManagerEntry;
 use pocketmine\world\generator\Generator;
@@ -308,6 +310,7 @@ class Server{
 	private QueryInfo $queryInfo;
 
 	private ServerConfigGroup $configGroup;
+	private BedrockExperiments $experiments;
 
 	/** @var Player[] */
 	private array $playerList = [];
@@ -686,6 +689,10 @@ class Server{
 		return $this->configGroup;
 	}
 
+	public function getExperiments() : BedrockExperiments{
+		return $this->experiments;
+	}
+
 	/**
 	 * @return Command|PluginOwned|null
 	 * @phpstan-return (Command&PluginOwned)|null
@@ -860,6 +867,7 @@ class Server{
 					ServerProperties::LANGUAGE => "eng"
 				])
 			);
+			$this->experiments = new BedrockExperiments($this->configGroup->getProperty(Yml::EXPERIMENTS, []), $this->logger);
 			TypeConverter::setInstance(new TypeConverter($this->useBlockNetworkIdsHashes()));
 
 			$debugLogLevel = $this->configGroup->getPropertyInt(Yml::DEBUG_LEVEL, 1);
@@ -907,12 +915,8 @@ class Server{
 			$this->logger->info($this->language->translate(KnownTranslationFactory::pocketmine_server_start(TextFormat::AQUA . $this->getVersion() . TextFormat::RESET)));
 
 			if(($poolSize = $this->configGroup->getPropertyString(Yml::SETTINGS_ASYNC_WORKERS, "auto")) === "auto"){
-				$poolSize = 2;
 				$processors = Utils::getCoreCount() - 2;
-
-				if($processors > 0){
-					$poolSize = max(1, $processors);
-				}
+				$poolSize = $processors > 0 ? $processors : (Utils::getOS() === Utils::OS_LINUX ? 1 : 2);
 			}else{
 				$poolSize = max(1, (int) $poolSize);
 			}
@@ -1193,13 +1197,22 @@ class Server{
 				//TODO: this probably should be an error
 				continue;
 			}
-			if(!$this->worldManager->loadWorld($name, true)){
+			$dimension = null;
+			if(isset($options["dimension"])){
+				$dimension = Dimension::fromConfig($options["dimension"]);
+				if($dimension === null){
+					$this->logger->error("Invalid dimension for world \"$name\". Expected overworld (0), nether (1) or the_end (2).");
+					$anyWorldFailedToLoad = true;
+					continue;
+				}
+			}
+			if(!$this->worldManager->loadWorld($name, true, $dimension)){
 				if($this->worldManager->isWorldGenerated($name)){
 					//allow checking if other worlds are loadable, so the user gets all the errors in one go
 					$anyWorldFailedToLoad = true;
 					continue;
 				}
-				$creationOptions = WorldCreationOptions::create();
+				$creationOptions = WorldCreationOptions::create()->setDimension($dimension);
 				//TODO: error checking
 
 				$generatorName = $options["generator"] ?? "default";
@@ -1225,7 +1238,7 @@ class Server{
 					}
 				}
 
-				$spawnPosition = $generatorEntry->getSpawnPosition($creationOptions->getSeed());
+				$spawnPosition = $generatorEntry->getSpawnPosition($creationOptions->getSeed(), $creationOptions->getDimension());
 				if($spawnPosition !== null){
 					$creationOptions->setSpawnPosition($spawnPosition);
 				}
@@ -1264,7 +1277,7 @@ class Server{
 				}
 				$creationOptions->setDifficulty($this->getDifficulty());
 
-				$spawnPosition = $generatorEntry->getSpawnPosition($creationOptions->getSeed());
+				$spawnPosition = $generatorEntry->getSpawnPosition($creationOptions->getSeed(), $creationOptions->getDimension());
 				if($spawnPosition !== null){
 					$creationOptions->setSpawnPosition($spawnPosition);
 				}

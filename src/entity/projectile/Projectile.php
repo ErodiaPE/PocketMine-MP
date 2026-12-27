@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\entity\projectile;
 
 use pocketmine\block\Block;
+use pocketmine\block\utils\SculkVibration;
 use pocketmine\data\SavedDataLoadingException;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Living;
@@ -36,35 +37,96 @@ use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\entity\ProjectileHitBlockEvent;
 use pocketmine\event\entity\ProjectileHitEntityEvent;
 use pocketmine\event\entity\ProjectileHitEvent;
+use pocketmine\event\entity\ProjectileLaunchEvent;
+use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\RayTraceResult;
 use pocketmine\math\Vector3;
 use pocketmine\math\VoxelRayTrace;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\ListTag;
+use pocketmine\player\Player;
+use pocketmine\ServerProperties;
 use pocketmine\timings\Timings;
 use function atan2;
 use function ceil;
 use function count;
 use function sqrt;
+use function strlen;
+use function usort;
 use const M_PI;
 use const PHP_INT_MAX;
 
 abstract class Projectile extends Entity{
 	private const TAG_STUCK_ON_BLOCK_POS = "StuckToBlockPos";
 	private const TAG_DAMAGE = "damage"; //TAG_Double
+	private const TAG_OWNER_PLAYER_UUID = "OwnerPlayerUUID"; //TAG_ByteArray
 	private const TAG_TILE_X = "tileX"; //TAG_Int
 	private const TAG_TILE_Y = "tileY"; //TAG_Int
 	private const TAG_TILE_Z = "tileZ"; //TAG_Int
 
 	protected float $damage = 0.0;
 	protected ?Vector3 $blockHit = null;
+	private ?string $ownerPlayerUUID = null;
 
 	public function __construct(Location $location, ?Entity $shootingEntity, ?CompoundTag $nbt = null){
 		parent::__construct($location, $nbt);
 		if($shootingEntity !== null){
 			$this->setOwningEntity($shootingEntity);
 		}
+	}
+
+	public function setOwningEntity(?Entity $owner) : void{
+		parent::setOwningEntity($owner);
+		// Keep player attribution for the PvP check even if the shooter logs out before impact.
+		$this->ownerPlayerUUID = $owner instanceof Player ? $owner->getUniqueId()->getBytes() : null;
+	}
+
+	private function resolvePlayerOwner() : ?Player{
+		// Don't reconnect throwable effects such as ender pearl teleports to a new session.
+		if($this->ownerPlayerUUID === null || $this instanceof Throwable){
+			return null;
+		}
+		$player = $this->server->getPlayerByRawUUID($this->ownerPlayerUUID);
+		if($player !== null){
+			parent::setOwningEntity($player);
+		}
+		return $player;
+	}
+
+	public function getOwningEntity() : ?Entity{
+		// A chunk can load before its shooter logs back in.
+		return parent::getOwningEntity() ?? $this->resolvePlayerOwner();
+	}
+
+	protected function isProjectileOwner(Entity $entity) : bool{
+		return $entity->getId() === $this->getOwningEntityId() ||
+			($this->ownerPlayerUUID !== null && $entity instanceof Player && $entity->getUniqueId()->getBytes() === $this->ownerPlayerUUID);
+	}
+
+	protected function hasProjectileOwner() : bool{
+		return $this->getOwningEntityId() !== null || $this->ownerPlayerUUID !== null;
+	}
+
+	private function isRemoved() : bool{
+		return $this->closed || $this->isFlaggedForDespawn();
+	}
+
+	/**
+	 * @internal Used by items to launch a projectile before consuming resources.
+	 */
+	public function spawnWithLaunchEvent() : bool{
+		$event = new ProjectileLaunchEvent($this);
+		$event->call();
+		if($this->isRemoved()){
+			return false;
+		}
+		if($event->isCancelled()){
+			$this->flagForDespawn();
+			return false;
+		}
+		$this->spawnToAll();
+		return true;
 	}
 
 	public function attack(EntityDamageEvent $source) : void{
@@ -79,6 +141,11 @@ abstract class Projectile extends Entity{
 		$this->setMaxHealth(1);
 		$this->setHealth(1);
 		$this->damage = $nbt->getDouble(self::TAG_DAMAGE, $this->damage);
+		$ownerUUID = $nbt->getByteArray(self::TAG_OWNER_PLAYER_UUID, "");
+		if(strlen($ownerUUID) === 16){
+			$this->ownerPlayerUUID = $ownerUUID;
+			$this->resolvePlayerOwner();
+		}
 
 		if(($stuckOnBlockPosTag = $nbt->getListTag(self::TAG_STUCK_ON_BLOCK_POS, IntTag::class)) !== null){
 			if(count($stuckOnBlockPosTag) !== 3){
@@ -123,10 +190,17 @@ abstract class Projectile extends Entity{
 		return (int) ceil($this->damage);
 	}
 
+	protected function getInitialKnockbackForce() : float{
+		return Living::DEFAULT_KNOCKBACK_FORCE;
+	}
+
 	public function saveNBT() : CompoundTag{
 		$nbt = parent::saveNBT();
 
 		$nbt->setDouble(self::TAG_DAMAGE, $this->damage);
+		if($this->ownerPlayerUUID !== null){
+			$nbt->setByteArray(self::TAG_OWNER_PLAYER_UUID, $this->ownerPlayerUUID);
+		}
 
 		if($this->blockHit !== null){
 			$nbt->setTag(self::TAG_STUCK_ON_BLOCK_POS, new ListTag([
@@ -158,6 +232,11 @@ abstract class Projectile extends Entity{
 		return $this->blockHit === null && parent::hasMovementUpdate();
 	}
 
+	/** @return iterable<Entity> */
+	protected function getCollisionCandidates(AxisAlignedBB $area) : iterable{
+		return $this->getWorld()->getCollidingEntities($area, $this);
+	}
+
 	protected function move(float $dx, float $dy, float $dz) : void{
 		$this->blocksAround = null;
 
@@ -182,10 +261,12 @@ abstract class Projectile extends Entity{
 		}
 
 		$entityDistance = PHP_INT_MAX;
+		$canPierceEntities = $this->canContinueAfterEntityHit();
+		$hits = [];
 
 		$newDiff = $end->subtractVector($start);
-		foreach($world->getCollidingEntities($this->boundingBox->addCoord($newDiff->x, $newDiff->y, $newDiff->z)->expand(1, 1, 1), $this) as $entity){
-			if($entity->getId() === $this->getOwningEntityId() && $this->ticksLived < 5){
+		foreach($this->getCollisionCandidates($this->boundingBox->addCoord($newDiff->x, $newDiff->y, $newDiff->z)->expand(1, 1, 1)) as $entity){
+			if($this->ticksLived < 5 && $this->isProjectileOwner($entity)){
 				continue;
 			}
 
@@ -198,25 +279,33 @@ abstract class Projectile extends Entity{
 
 			$distance = $this->location->distanceSquared($entityHitResult->hitVector);
 
-			if($distance < $entityDistance){
+			if($canPierceEntities){
+				$hits[] = [$entity, $entityHitResult, $distance];
+			}elseif($distance < $entityDistance){
 				$entityDistance = $distance;
 				$hitResult = [$entity, $entityHitResult];
 				$end = $entityHitResult->hitVector;
 			}
 		}
 
+		if($canPierceEntities){
+			usort($hits, static fn(array $a, array $b) : int => $a[2] <=> $b[2]);
+		}
 		Timings::$projectileMoveRayTrace->stopTiming();
 
-		$this->location = Location::fromObject(
-			$end,
-			$this->location->world,
-			$this->location->yaw,
-			$this->location->pitch
-		);
-		$this->recalculateBoundingBox();
-
 		if($hitResult !== null){
-			[$objectHit, $rayTraceResult] = $hitResult;
+			$hits[] = [$hitResult[0], $hitResult[1], 0];
+		}
+
+		$stoppedAtHit = false;
+		foreach($hits as [$objectHit, $rayTraceResult]){
+			if($canPierceEntities && $objectHit instanceof Entity && ($objectHit->isClosed() || !$objectHit->isAlive())){
+				// An earlier hit during this movement may have removed another target.
+				continue;
+			}
+			$this->location = Location::fromObject($rayTraceResult->hitVector, $world, $this->location->yaw, $this->location->pitch);
+			$this->recalculateBoundingBox();
+
 			if($objectHit instanceof Entity){
 				$ev = new ProjectileHitEntityEvent($this, $rayTraceResult, $objectHit);
 				$specificHitFunc = fn() => $this->onHitEntity($objectHit, $rayTraceResult);
@@ -227,14 +316,34 @@ abstract class Projectile extends Entity{
 
 			$motionBeforeOnHit = clone $this->motion;
 			$ev->call();
-			$this->onHit($ev);
-			$specificHitFunc();
+			if(!$this->isRemoved()){
+				$this->onHit($ev);
+			}
+			if(!$this->isRemoved()){
+				$specificHitFunc();
+			}
+			if($this->closed){
+				Timings::$projectileMove->stopTiming();
+				return;
+			}
 
+			$keptMotion = $motionBeforeOnHit->equals($this->motion);
+			if($objectHit instanceof Entity && !$this->isRemoved() && $keptMotion && $this->canContinueAfterEntityHit() &&
+				$this->getWorld() === $world && $this->location->equals($rayTraceResult->hitVector)
+			){
+				continue;
+			}
+
+			$stoppedAtHit = true;
 			$this->isCollided = $this->onGround = true;
-			if($motionBeforeOnHit->equals($this->motion)){
+			if($keptMotion){
 				$this->motion = Vector3::zero();
 			}
-		}else{
+			break;
+		}
+		if(!$stoppedAtHit){
+			$this->location = Location::fromObject($end, $world, $this->location->yaw, $this->location->pitch);
+			$this->recalculateBoundingBox();
 			$this->isCollided = $this->onGround = false;
 			$this->blockHit = null;
 
@@ -250,6 +359,13 @@ abstract class Projectile extends Entity{
 		$this->checkBlockIntersections();
 
 		Timings::$projectileMove->stopTiming();
+	}
+
+	/**
+	 * Whether this projectile can keep flying after hitting an entity. Checked before tracing and after each hit.
+	 */
+	protected function canContinueAfterEntityHit() : bool{
+		return false;
 	}
 
 	/**
@@ -277,7 +393,7 @@ abstract class Projectile extends Entity{
 	protected function onHitEntity(Entity $entityHit, RayTraceResult $hitResult) : void{
 		$damage = $this->getResultDamage();
 
-		if($damage >= 0){
+		if($damage >= 0 && !$entityHit->isClosed() && $entityHit->isAlive()){
 			$owner = $this->getOwningEntity();
 			if($owner === null){
 				$ev = new EntityDamageByEntityEvent($this, $entityHit, EntityDamageEvent::CAUSE_PROJECTILE, $damage);
@@ -285,20 +401,46 @@ abstract class Projectile extends Entity{
 				$ev = new EntityDamageByChildEntityEvent($owner, $this, $entityHit, EntityDamageEvent::CAUSE_PROJECTILE, $damage);
 			}
 
+			$weaponEnchantmentDamage = $this->getWeaponEnchantmentDamage($entityHit);
+			if($weaponEnchantmentDamage !== 0.0){
+				$ev->setModifier($weaponEnchantmentDamage, EntityDamageEvent::MODIFIER_WEAPON_ENCHANTMENTS);
+			}
+			$ev->setKnockBack($this->getInitialKnockbackForce());
+			if($this->isPlayerDamageBlocked($entityHit, $owner)){
+				$ev->cancel();
+			}
 			$entityHit->attack($ev);
 
-			if($this->isOnFire()){
-				$ev = new EntityCombustByEntityEvent($this, $entityHit, 5);
-				$ev->call();
-				if(!$ev->isCancelled()){
-					$entityHit->setOnFire($ev->getDuration());
+			if(!$ev->isCancelled() && !$ev->isBlockedByShield() && $this->isOnFire() && !$this->isRemoved() && !$entityHit->isClosed()){
+				$combust = new EntityCombustByEntityEvent($this, $entityHit, 5);
+				$combust->call();
+				if(!$combust->isCancelled() && !$this->isRemoved() && !$entityHit->isClosed()){
+					$entityHit->setOnFire($combust->getDuration());
 				}
+			}
+			if(!$ev->isCancelled() && !$ev->isBlockedByShield() && !$this->isRemoved() && !$entityHit->isClosed()){
+				$this->onDamageEntity($entityHit);
 			}
 		}
 
-		if($this->despawnsOnEntityHit()){
+		if(!$this->isRemoved() && $this->despawnsOnEntityHit()){
 			$this->flagForDespawn();
 		}
+	}
+
+	protected function isPlayerDamageBlocked(Entity $target, ?Entity $owner) : bool{
+		$shooterUUID = $owner instanceof Player ? $owner->getUniqueId()->getBytes() : $this->ownerPlayerUUID;
+		return $target instanceof Player &&
+			$shooterUUID !== null &&
+			$shooterUUID !== $target->getUniqueId()->getBytes() &&
+			!$this->server->getConfigGroup()->getConfigBool(ServerProperties::PVP);
+	}
+
+	protected function getWeaponEnchantmentDamage(Entity $target) : float{
+		return 0.0;
+	}
+
+	protected function onDamageEntity(Entity $target) : void{
 	}
 
 	/**
@@ -307,6 +449,7 @@ abstract class Projectile extends Entity{
 	protected function onHitBlock(Block $blockHit, RayTraceResult $hitResult) : void{
 		$this->blockHit = $blockHit->getPosition()->asVector3();
 		$blockHit->onProjectileHit($this, $hitResult);
+		SculkVibration::emit($hitResult->getHitVector(), 2, $this);
 	}
 
 	/**

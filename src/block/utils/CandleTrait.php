@@ -49,7 +49,7 @@ trait CandleTrait{
 	 */
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
 		if($item->getTypeId() === ItemTypeIds::FIRE_CHARGE || $item->getTypeId() === ItemTypeIds::FLINT_AND_STEEL || $item->hasEnchantment(VanillaEnchantments::FIRE_ASPECT())){
-			if($this->lit){
+			if($this->lit || $this->getWater() !== null){
 				return true;
 			}
 			if($item instanceof Durable){
@@ -80,7 +80,7 @@ trait CandleTrait{
 
 	/** @see Block::onProjectileHit() */
 	public function onProjectileHit(Projectile $projectile, RayTraceResult $hitResult) : void{
-		if(!$this->lit && $projectile->isOnFire()){
+		if(!$this->lit && $projectile->isOnFire() && $this->getWater() === null){
 			$this->position->getWorld()->setBlock($this->position, $this->setLit(true));
 		}
 	}

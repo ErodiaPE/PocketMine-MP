@@ -382,9 +382,9 @@ class Human extends Living implements ProjectileSource, InventoryHolder{
 		if($type !== EntityDamageEvent::CAUSE_SUICIDE && $type !== EntityDamageEvent::CAUSE_VOID
 			&& ($this->inventory->getItemInHand() instanceof Totem || $this->offHandInventory->getItem(0) instanceof Totem)){
 
-			$compensation = $this->getHealth() - $source->getFinalDamage() - 1;
-			if($compensation <= -1){
-				$source->setModifier($compensation, EntityDamageEvent::MODIFIER_TOTEM);
+			$damage = $source->getFinalDamage();
+			if($damage >= $this->getHealth()){
+				$source->setModifierFromDamageChange($damage, $this->getHealth() - 1, EntityDamageEvent::MODIFIER_TOTEM);
 			}
 		}
 	}
@@ -393,10 +393,14 @@ class Human extends Living implements ProjectileSource, InventoryHolder{
 		parent::applyPostDamageEffects($source);
 		$totemModifier = $source->getModifier(EntityDamageEvent::MODIFIER_TOTEM);
 		if($totemModifier < 0){ //Totem prevented death
+			// Damage cannot heal a player who already has less than one health point.
+			if($this->getHealth() < 1){
+				$this->setHealth(1);
+			}
 			$this->effectManager->clear();
 
-			$this->effectManager->add(new EffectInstance(VanillaEffects::REGENERATION(), 40 * 20, 1));
-			$this->effectManager->add(new EffectInstance(VanillaEffects::FIRE_RESISTANCE(), 40 * 20, 1));
+			$this->effectManager->add(new EffectInstance(VanillaEffects::REGENERATION(), 45 * 20, 1));
+			$this->effectManager->add(new EffectInstance(VanillaEffects::FIRE_RESISTANCE(), 40 * 20));
 			$this->effectManager->add(new EffectInstance(VanillaEffects::ABSORPTION(), 5 * 20, 1));
 
 			$this->broadcastAnimation(new TotemUseAnimation($this));

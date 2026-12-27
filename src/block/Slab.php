@@ -44,6 +44,10 @@ class Slab extends Transparent{
 		$w->enum($this->slabType);
 	}
 
+	public function canBeWaterlogged() : bool{
+		return $this->slabType !== SlabType::DOUBLE;
+	}
+
 	public function isTransparent() : bool{
 		return $this->slabType !== SlabType::DOUBLE;
 	}
@@ -63,12 +67,18 @@ class Slab extends Transparent{
 		return $this;
 	}
 
+	/** @phpstan-assert-if-true Slab $other */
+	private function canCombineWith(Block $other) : bool{
+		return $other instanceof Slab && $other->slabType !== SlabType::DOUBLE && $other->hasSameTypeId($this) &&
+			$this->asItem()->equals($other->asItem());
+	}
+
 	public function canBePlacedAt(Block $blockReplace, Vector3 $clickVector, int $face, bool $isClickedBlock) : bool{
 		if(parent::canBePlacedAt($blockReplace, $clickVector, $face, $isClickedBlock)){
 			return true;
 		}
 
-		if($blockReplace instanceof Slab && $blockReplace->slabType !== SlabType::DOUBLE && $blockReplace->hasSameTypeId($this)){
+		if($this->canCombineWith($blockReplace)){
 			if($blockReplace->slabType === SlabType::TOP){ //Trying to combine with top slab
 				return $clickVector->y <= 0.5 || (!$isClickedBlock && $face === Facing::UP);
 			}else{
@@ -80,7 +90,7 @@ class Slab extends Transparent{
 	}
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
-		if($blockReplace instanceof Slab && $blockReplace->slabType !== SlabType::DOUBLE && $blockReplace->hasSameTypeId($this) && (
+		if($this->canCombineWith($blockReplace) && (
 			($blockReplace->slabType === SlabType::TOP && ($clickVector->y <= 0.5 || $face === Facing::UP)) ||
 			($blockReplace->slabType === SlabType::BOTTOM && ($clickVector->y >= 0.5 || $face === Facing::DOWN))
 		)){
@@ -111,5 +121,9 @@ class Slab extends Transparent{
 
 	public function getDropsForCompatibleTool(Item $item) : array{
 		return [$this->asItem()->setCount($this->slabType === SlabType::DOUBLE ? 2 : 1)];
+	}
+
+	public function blocksWaterFlow(int $face) : bool{
+		return $this->getSupportType($face) === SupportType::FULL;
 	}
 }

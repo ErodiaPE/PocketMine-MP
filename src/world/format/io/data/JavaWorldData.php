@@ -64,21 +64,23 @@ class JavaWorldData extends BaseNbtWorldData{
 	public static function generate(string $path, string $name, WorldCreationOptions $options, int $version = 19133) : void{
 		//TODO, add extra details
 
+		$spawn = $options->getSpawnPosition();
 		$worldData = CompoundTag::create()
 			->setByte(self::TAG_HARDCORE, 0)
 			->setByte(self::TAG_DIFFICULTY, $options->getDifficulty())
 			->setByte(self::TAG_INITIALIZED, 1)
 			->setInt(self::TAG_GAME_TYPE, 0)
 			->setInt(self::TAG_GENERATOR_VERSION, 1) //2 in MCPE
-			->setInt(self::TAG_SPAWN_X, $options->getSpawnPosition()->getFloorX())
-			->setInt(self::TAG_SPAWN_Y, $options->getSpawnPosition()->getFloorY())
-			->setInt(self::TAG_SPAWN_Z, $options->getSpawnPosition()->getFloorZ())
+			->setInt(self::TAG_SPAWN_X, $spawn->getFloorX())
+			->setInt(self::TAG_SPAWN_Y, $spawn->getFloorY())
+			->setInt(self::TAG_SPAWN_Z, $spawn->getFloorZ())
 			->setInt(self::TAG_FORMAT_VERSION, $version)
 			->setInt(self::TAG_DAY_TIME, 0)
 			->setLong(self::TAG_LAST_PLAYED, (int) (microtime(true) * 1000))
 			->setLong(self::TAG_RANDOM_SEED, $options->getSeed())
 			->setLong(self::TAG_SIZE_ON_DISK, 0)
 			->setLong(self::TAG_TIME, 0)
+			->setInt(self::TAG_DIMENSION, $options->getDimension()->value)
 			->setString(self::TAG_GENERATOR_NAME, GeneratorManager::getInstance()->getGeneratorName($options->getGeneratorClass()))
 			->setString(self::TAG_GENERATOR_OPTIONS, $options->getGeneratorOptions())
 			->setString(self::TAG_LEVEL_NAME, $name)

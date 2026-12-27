@@ -30,8 +30,8 @@ use pocketmine\lang\KnownTranslationFactory;
 use pocketmine\math\Vector3;
 use pocketmine\permission\DefaultPermissionNames;
 use pocketmine\player\Player;
+use pocketmine\utils\AssumptionFailedError;
 use pocketmine\utils\TextFormat;
-use pocketmine\world\World;
 use function count;
 
 class SetWorldSpawnCommand extends VanillaCommand{
@@ -62,11 +62,12 @@ class SetWorldSpawnCommand extends VanillaCommand{
 				$world = $base->getWorld();
 			}else{
 				$base = new Vector3(0.0, 0.0, 0.0);
-				$world = $sender->getServer()->getWorldManager()->getDefaultWorld();
+				$world = $sender->getServer()->getWorldManager()->getDefaultWorld() ??
+					throw new AssumptionFailedError("Default world should always be loaded");
 			}
 			$pos = (new Vector3(
 				$this->getRelativeDouble($base->x, $sender, $args[0]),
-				$this->getRelativeDouble($base->y, $sender, $args[1], World::Y_MIN, World::Y_MAX),
+				$this->getRelativeDouble($base->y, $sender, $args[1], $world->getMinY(), $world->getMaxY() - 1),
 				$this->getRelativeDouble($base->z, $sender, $args[2]),
 			))->floor();
 		}else{

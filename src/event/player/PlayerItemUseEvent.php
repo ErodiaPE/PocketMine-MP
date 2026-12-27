@@ -25,6 +25,7 @@ namespace pocketmine\event\player;
 
 use pocketmine\event\Cancellable;
 use pocketmine\event\CancellableTrait;
+use pocketmine\inventory\Hand;
 use pocketmine\item\Item;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
@@ -38,7 +39,8 @@ class PlayerItemUseEvent extends PlayerEvent implements Cancellable{
 	public function __construct(
 		Player $player,
 		private Item $item,
-		private Vector3 $directionVector
+		private Vector3 $directionVector,
+		private Hand $hand = Hand::MAINHAND
 	){
 		$this->player = $player;
 	}
@@ -55,5 +57,9 @@ class PlayerItemUseEvent extends PlayerEvent implements Cancellable{
 	 */
 	public function getDirectionVector() : Vector3{
 		return $this->directionVector;
+	}
+
+	public function getHand() : Hand{
+		return $this->hand;
 	}
 }

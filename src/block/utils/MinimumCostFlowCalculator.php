@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\block\utils;
 
 use pocketmine\block\Block;
+use pocketmine\block\Liquid;
 use pocketmine\math\Facing;
 use pocketmine\world\World;
 use function array_fill_keys;
@@ -79,7 +80,7 @@ final class MinimumCostFlowCalculator{
 					if(!isset($this->flowCostVisited[$hash])){
 						if(!$this->world->isInWorld($x, $blockY, $z) || !$this->canFlowInto($this->world->getBlockAt($x, $blockY, $z))){
 							$this->flowCostVisited[$hash] = self::BLOCKED;
-						}elseif($this->world->getBlockAt($x, $blockY - 1, $z)->canBeFlowedInto()){
+						}elseif($this->canFlowDownInto($this->world->getBlockAt($x, $blockY - 1, $z))){
 							$this->flowCostVisited[$hash] = self::CAN_FLOW_DOWN;
 						}else{
 							$this->flowCostVisited[$hash] = self::CAN_FLOW;
@@ -104,18 +105,22 @@ final class MinimumCostFlowCalculator{
 	/**
 	 * @return int[]
 	 */
-	public function getOptimalFlowDirections(int $originX, int $originY, int $originZ) : array{
+	public function getOptimalFlowDirections(int $originX, int $originY, int $originZ, ?Block $host = null) : array{
 		$flowCost = array_fill_keys(Facing::HORIZONTAL, 1000);
 		$maxCost = intdiv(4, $this->flowDecayPerBlock);
 		foreach(Facing::HORIZONTAL as $j){
 			[$dx, $dy, $dz] = Facing::OFFSET[$j];
+			if($host?->blocksWaterFlow($j) === true){
+				unset($flowCost[$j]);
+				continue;
+			}
 			$x = $originX + $dx;
 			$y = $originY + $dy;
 			$z = $originZ + $dz;
 
 			if(!$this->world->isInWorld($x, $y, $z) || !$this->canFlowInto($this->world->getBlockAt($x, $y, $z))){
 				$this->flowCostVisited[World::blockHash($x, $y, $z)] = self::BLOCKED;
-			}elseif($this->world->getBlockAt($x, $y - 1, $z)->canBeFlowedInto()){
+			}elseif($this->canFlowDownInto($this->world->getBlockAt($x, $y - 1, $z))){
 				$this->flowCostVisited[World::blockHash($x, $y, $z)] = self::CAN_FLOW_DOWN;
 				$flowCost[$j] = $maxCost = 0;
 			}elseif($maxCost > 0){
@@ -127,6 +132,9 @@ final class MinimumCostFlowCalculator{
 
 		$this->flowCostVisited = [];
 
+		if($flowCost === []){
+			return [];
+		}
 		$minCost = min($flowCost);
 
 		$isOptimalFlowDirection = [];
@@ -138,6 +146,11 @@ final class MinimumCostFlowCalculator{
 		}
 
 		return $isOptimalFlowDirection;
+	}
+
+	private function canFlowDownInto(Block $block) : bool{
+		// A source below is a drop for pathfinding even though it cannot be overwritten.
+		return $block instanceof Liquid || $this->canFlowInto($block);
 	}
 
 	private function canFlowInto(Block $block) : bool{

@@ -28,10 +28,7 @@ use pocketmine\block\utils\MultiAnySupportTrait;
 use pocketmine\block\utils\SupportType;
 use pocketmine\item\Item;
 
-/**
- * State only: sculk spreading is not implemented.
- */
-final class SculkVein extends Transparent implements MultiAnyFacing{
+final class SculkVein extends Transparent implements MultiAnyFacing, Waterloggable{
 	use MultiAnySupportTrait;
 
 	public function isSolid() : bool{
@@ -46,6 +43,14 @@ final class SculkVein extends Transparent implements MultiAnyFacing{
 		return true;
 	}
 
+	public function getDropsForCompatibleTool(Item $item) : array{
+		return [];
+	}
+
+	public function isAffectedBySilkTouch() : bool{
+		return true;
+	}
+
 	/**
 	 * @return int[]
 	 */
@@ -55,13 +60,5 @@ final class SculkVein extends Transparent implements MultiAnyFacing{
 
 	protected function recalculateCollisionBoxes() : array{
 		return [];
-	}
-
-	public function getDropsForCompatibleTool(Item $item) : array{
-		return [];
-	}
-
-	public function isAffectedBySilkTouch() : bool{
-		return true;
 	}
 }

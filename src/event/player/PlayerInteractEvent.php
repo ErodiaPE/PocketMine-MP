@@ -26,6 +26,7 @@ namespace pocketmine\event\player;
 use pocketmine\block\Block;
 use pocketmine\event\Cancellable;
 use pocketmine\event\CancellableTrait;
+use pocketmine\inventory\Hand;
 use pocketmine\item\Item;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
@@ -51,7 +52,8 @@ class PlayerInteractEvent extends PlayerEvent implements Cancellable{
 		protected Block $blockTouched,
 		?Vector3 $touchVector,
 		protected int $blockFace,
-		protected int $action = PlayerInteractEvent::RIGHT_CLICK_BLOCK
+		protected int $action = PlayerInteractEvent::RIGHT_CLICK_BLOCK,
+		private Hand $hand = Hand::MAINHAND
 	){
 		$this->player = $player;
 		$this->touchVector = $touchVector ?? Vector3::zero();
@@ -59,6 +61,10 @@ class PlayerInteractEvent extends PlayerEvent implements Cancellable{
 
 	public function getAction() : int{
 		return $this->action;
+	}
+
+	public function getHand() : Hand{
+		return $this->hand;
 	}
 
 	public function getItem() : Item{

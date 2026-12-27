@@ -33,18 +33,22 @@ use pocketmine\player\Player;
 class CopperDoor extends Door implements CopperMaterial{
 	use CopperTrait{
 		onInteract as onInteractCopper;
+		ticksRandomly as private ticksCopperRandomly;
+	}
+
+	public function ticksRandomly() : bool{
+		return !$this->top && $this->ticksCopperRandomly();
+	}
+
+	protected function syncCopperPair() : void{
+		$other = $this->getSide($this->top ? Facing::DOWN : Facing::UP);
+		if($other instanceof CopperDoor && $other->top !== $this->top){
+			$this->position->getWorld()->setBlock($other->position, $other->setOxidation($this->oxidation)->setWaxed($this->waxed));
+		}
 	}
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
 		if ($player !== null && $player->isSneaking() && $this->onInteractCopper($item, $face, $clickVector, $player, $returnedItems)) {
-			//copy copper properties to other half
-			$other = $this->getSide($this->top ? Facing::DOWN : Facing::UP);
-			$world = $this->position->getWorld();
-			if ($other instanceof CopperDoor) {
-				$other->setOxidation($this->oxidation);
-				$other->setWaxed($this->waxed);
-				$world->setBlock($other->position, $other);
-			}
 			return true;
 		}
 

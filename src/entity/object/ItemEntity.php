@@ -32,6 +32,7 @@ use pocketmine\event\entity\ItemDespawnEvent;
 use pocketmine\event\entity\ItemMergeEvent;
 use pocketmine\event\entity\ItemSpawnEvent;
 use pocketmine\item\Item;
+use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\EntityEventBroadcaster;
@@ -41,7 +42,11 @@ use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\network\mcpe\protocol\types\inventory\ItemStackWrapper;
 use pocketmine\player\Player;
 use pocketmine\timings\Timings;
+use function asort;
+use function count;
 use function max;
+use function shuffle;
+use const SORT_NUMERIC;
 
 class ItemEntity extends Entity{
 
@@ -63,12 +68,14 @@ class ItemEntity extends Entity{
 	protected string $owner = "";
 	protected string $thrower = "";
 	protected int $pickupDelay = 0;
+	private int $lastMovementTick = -1;
+	private bool $pickupInProgress = false;
 	protected int $despawnDelay = self::DEFAULT_DESPAWN_DELAY;
 	protected Item $item;
 
 	private ?Vector3 $lastMergeCheckBlock = null;
 
-	public function __construct(Location $location, Item $item, ?CompoundTag $nbt = null){
+	public function __construct(Location $location, Item $item, ?CompoundTag $nbt = null, private bool $fromFishing = false){
 		if($item->isNull()){
 			throw new \InvalidArgumentException("Item entity must have a non-air item with a count of at least 1");
 		}
@@ -193,7 +200,8 @@ class ItemEntity extends Entity{
 	}
 
 	private function isMergeCandidate() : bool{
-		return $this->pickupDelay !== self::NEVER_DESPAWN && $this->item->getCount() < $this->item->getMaxStackSize();
+		return !$this->pickupInProgress && !$this->isClosed() && !$this->isFlaggedForDespawn() && $this->isAlive() &&
+			$this->pickupDelay !== self::NEVER_DESPAWN && $this->item->getCount() < $this->item->getMaxStackSize();
 	}
 
 	/**
@@ -218,12 +226,12 @@ class ItemEntity extends Entity{
 		$ev = new ItemMergeEvent($this, $consumer);
 		$ev->call();
 
-		if($ev->isCancelled()){
+		if($ev->isCancelled() || !$this->isMergeable($consumer)){
 			return false;
 		}
 
-		$consumer->setStackSize($consumer->item->getCount() + $this->item->getCount());
 		$this->flagForDespawn();
+		$consumer->setStackSize($consumer->item->getCount() + $this->item->getCount());
 		$consumer->pickupDelay = max($consumer->pickupDelay, $this->pickupDelay);
 		$consumer->despawnDelay = max($consumer->despawnDelay, $this->despawnDelay);
 
@@ -240,7 +248,7 @@ class ItemEntity extends Entity{
 	}
 
 	public function canSaveWithChunk() : bool{
-		return !$this->item->isNull() && parent::canSaveWithChunk();
+		return !$this->isFlaggedForDespawn() && !$this->item->isNull() && parent::canSaveWithChunk();
 	}
 
 	public function saveNBT() : CompoundTag{
@@ -326,7 +334,7 @@ class ItemEntity extends Entity{
 			$this->location->asVector3(),
 			$this->getMotion(),
 			$this->getAllNetworkData(),
-			false //TODO: I have no idea what this is needed for, but right now we don't support fishing anyway
+			$this->fromFishing
 		));
 	}
 
@@ -342,11 +350,100 @@ class ItemEntity extends Entity{
 		return $vector3->add(0, 0.125, 0);
 	}
 
+	protected function move(float $dx, float $dy, float $dz) : void{
+		parent::move($dx, $dy, $dz);
+		$this->lastMovementTick = $this->lastUpdate;
+	}
+
+	/**
+	 * Reserve this stack across synchronous pickup events and inventory notifications.
+	 * @internal
+	 */
+	final public function beginPickup() : bool{
+		if($this->pickupInProgress || $this->isClosed() || $this->isFlaggedForDespawn() || !$this->isAlive()){
+			return false;
+		}
+		$this->pickupInProgress = true;
+		return true;
+	}
+
+	/** @internal */
+	final public function endPickup() : void{
+		$this->pickupInProgress = false;
+	}
+
 	public function onCollideWithPlayer(Player $player) : void{
-		if($this->getPickupDelay() !== 0){
+		// The delay can expire between two players' updates during the same tick.
+		$delay = $this->getPickupDelay();
+		if($delay === 0 || ($delay > 0 && $delay <= $player->lastUpdate - $this->lastUpdate)){
+			$this->getWorld()->queueItemPickup($this, $player);
+		}
+	}
+
+	/**
+	 * @internal
+	 * @param array<int, Player> $players
+	 */
+	public function pickUpByNearestPlayer(array $players, ?int $currentTick = null) : void{
+		if($this->isClosed() || $this->isFlaggedForDespawn() || !$this->isAlive() || $this->getPickupDelay() !== 0){
 			return;
 		}
 
+		$world = $this->getWorld();
+		$range = $this->boundingBox->expandedCopy(1, 0.5, 1);
+		if($currentTick === $this->lastMovementTick && count($players) < count($world->getPlayers())){
+			//The drop may have moved into reach after a closer player already checked collisions.
+			foreach($world->getNearbyEntities($range, $this) as $entity){
+				if($entity instanceof Player){
+					$players[$entity->getId()] = $entity;
+				}
+			}
+		}
+
+		if(count($players) > 1){
+			//asort() is stable. Randomize the input so exact ties don't favour the first player to join.
+			shuffle($players);
+			$distances = [];
+			foreach($players as $key => $player){
+				if(!$player->isClosed() && $player->getWorld() === $world){
+					$distances[$key] = $this->location->distanceSquared($player->location);
+				}
+			}
+			asort($distances, SORT_NUMERIC);
+			$ordered = [];
+			foreach($distances as $key => $_){
+				$ordered[] = $players[$key];
+			}
+			$players = $ordered;
+		}
+
+		foreach($players as $player){
+			if(!$this->canBePickedUpBy($player, $range)){
+				continue;
+			}
+			if(!$this->beginPickup()){
+				return;
+			}
+			try{
+				$this->tryPickup($player);
+			}finally{
+				$this->endPickup();
+			}
+			if($this->isClosed() || $this->isFlaggedForDespawn() || !$this->isAlive() || $this->getPickupDelay() !== 0 || $this->getWorld() !== $world){
+				return;
+			}
+			//A plugin may have moved the drop while cancelling a pickup.
+			$range = $this->boundingBox->expandedCopy(1, 0.5, 1);
+		}
+	}
+
+	private function canBePickedUpBy(Player $player, AxisAlignedBB $range) : bool{
+		return !$player->isClosed() && $player->spawned && $player->isConnected() && $player->isAlive() &&
+			!$player->isFlaggedForDespawn() && !$player->isSpectator() && $player->getWorld() === $this->getWorld() &&
+			$range->intersectsWith($player->getBoundingBox());
+	}
+
+	private function tryPickup(Player $player) : void{
 		$item = $this->getItem();
 		$playerInventory = match(true){
 			$player->getOffHandInventory()->getItem(0)->canStackWith($item) && $player->getOffHandInventory()->getAddableItemQuantity($item) > 0 => $player->getOffHandInventory(),
@@ -354,13 +451,20 @@ class ItemEntity extends Entity{
 			default => null
 		};
 
+		$full = $playerInventory === null && $player->hasFiniteResources();
+		$hasHandlers = EntityItemPickupEvent::hasHandlers();
+		if($full && !$hasHandlers){
+			return;
+		}
+
 		$ev = new EntityItemPickupEvent($player, $this, $item, $playerInventory);
-		if($player->hasFiniteResources() && $playerInventory === null){
+		if($full){
 			$ev->cancel();
 		}
 
 		$ev->call();
-		if($ev->isCancelled()){
+		if($ev->isCancelled() || $this->isClosed() || $this->isFlaggedForDespawn() || !$this->isAlive() || $this->getPickupDelay() !== 0 ||
+			($hasHandlers && !$this->canBePickedUpBy($player, $this->boundingBox->expandedCopy(1, 0.5, 1)))){
 			return;
 		}
 
@@ -369,12 +473,12 @@ class ItemEntity extends Entity{
 			fn(EntityEventBroadcaster $broadcaster, array $recipients) => $broadcaster->onPickUpItem($recipients, $player, $this)
 		);
 
+		$this->flagForDespawn();
 		$inventory = $ev->getInventory();
 		if($inventory !== null){
 			foreach($inventory->addItem($ev->getItem()) as $remains){
 				$this->getWorld()->dropItem($this->location, $remains, new Vector3(0, 0, 0));
 			}
 		}
-		$this->flagForDespawn();
 	}
 }
