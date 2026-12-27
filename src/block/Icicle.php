@@ -23,9 +23,18 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
+use pocketmine\block\utils\SpikeGrowthTrait;
 use pocketmine\data\runtime\RuntimeDataDescriber;
+use pocketmine\math\Facing;
+use pocketmine\world\Dimension;
 
 class Icicle extends PointedDripstone{
+	use SpikeGrowthTrait;
+
+	private const MAX_GROWING_LENGTH = 5;
+	private const GROWTH_SUPPORT = BlockTypeIds::PACKED_ICE;
+	private const GROWS_STALAGMITES = false;
+
 	/** Saved and sent to clients; no server behaviour is attached to it. */
 	private bool $attached = false;
 
@@ -42,7 +51,12 @@ class Icicle extends PointedDripstone{
 		return $this;
 	}
 
-	protected function canGrow() : bool{
-		return false; //TODO: growth rules unknown
+	protected function canGrowAt(Block $target) : bool{
+		$pos = $target->getPosition();
+		$world = $pos->getWorld();
+		return $world->getDimension() !== Dimension::NETHER &&
+			$world->getBlockLightAt($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ()) < 5 &&
+			$target->getSide(Facing::DOWN)->getTypeId() !== BlockTypeIds::MAGMA &&
+			$target->getSide(Facing::DOWN, 2)->getTypeId() !== BlockTypeIds::MAGMA;
 	}
 }

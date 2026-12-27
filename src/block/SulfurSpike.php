@@ -23,9 +23,12 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
-class SulfurSpike extends PointedDripstone{
+use pocketmine\block\utils\SpikeGrowthTrait;
 
-	protected function canGrow() : bool{
-		return false; //TODO: growth rules unknown
-	}
+class SulfurSpike extends PointedDripstone{
+	use SpikeGrowthTrait;
+
+	private const MAX_GROWING_LENGTH = 3;
+	private const GROWTH_SUPPORT = BlockTypeIds::SULFUR;
+	private const GROWS_STALAGMITES = true;
 }
