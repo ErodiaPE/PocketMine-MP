@@ -808,6 +808,18 @@ class InGamePacketHandler extends PacketHandler{
 		return false;
 	}
 
+	public function handlePositionTrackingDBClientRequest(\pocketmine\network\mcpe\protocol\PositionTrackingDBClientRequestPacket $packet) : bool{
+		if($packet->getAction() !== $packet::ACTION_QUERY){
+			return false;
+		}
+		$handle = $packet->getTrackingId();
+		if(\pocketmine\world\LodestoneTracking::hasCompass($this->player, $handle)){
+			$world = $this->player->getWorld();
+			$this->session->sendDataPacket(\pocketmine\world\LodestoneTracking::forServer($world->getServer())->query($world, $handle));
+		}
+		return true;
+	}
+
 	public function handleInteract(InteractPacket $packet) : bool{
 		$vehicle = $this->player->getVehicle();
 		if($packet->action === InteractPacket::ACTION_LEAVE_VEHICLE){

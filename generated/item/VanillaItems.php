@@ -363,7 +363,7 @@ final class VanillaItems{
 	private static Harness $_mLIME_HARNESS;
 	private static SplashPotion $_mLINGERING_POTION;
 	private static VanillaSpawnEgg $_mLLAMA_SPAWN_EGG;
-	private static Item $_mLODESTONE_COMPASS;
+	private static LodestoneCompass $_mLODESTONE_COMPASS;
 	private static Mace $_mMACE;
 	private static Bundle $_mMAGENTA_BUNDLE;
 	private static Item $_mMAGENTA_CUSHION;
@@ -975,7 +975,7 @@ final class VanillaItems{
 			"lime_harness" => fn(Harness $v) => self::$_mLIME_HARNESS = $v,
 			"lingering_potion" => fn(SplashPotion $v) => self::$_mLINGERING_POTION = $v,
 			"llama_spawn_egg" => fn(VanillaSpawnEgg $v) => self::$_mLLAMA_SPAWN_EGG = $v,
-			"lodestone_compass" => fn(Item $v) => self::$_mLODESTONE_COMPASS = $v,
+			"lodestone_compass" => fn(LodestoneCompass $v) => self::$_mLODESTONE_COMPASS = $v,
 			"mace" => fn(Mace $v) => self::$_mMACE = $v,
 			"magenta_bundle" => fn(Bundle $v) => self::$_mMAGENTA_BUNDLE = $v,
 			"magenta_cushion" => fn(Item $v) => self::$_mMAGENTA_CUSHION = $v,
@@ -2884,7 +2884,7 @@ final class VanillaItems{
 		return clone self::$_mLLAMA_SPAWN_EGG;
 	}
 
-	public static function LODESTONE_COMPASS() : Item{
+	public static function LODESTONE_COMPASS() : LodestoneCompass{
 		if(!isset(self::$_mLODESTONE_COMPASS)){ self::init(); }
 		return clone self::$_mLODESTONE_COMPASS;
 	}
