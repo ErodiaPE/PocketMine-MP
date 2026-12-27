@@ -41,8 +41,8 @@ use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataFlags;
 use pocketmine\player\Player;
 use pocketmine\world\sound\ArrowHitSound;
 use function ceil;
+use function max;
 use function mt_rand;
-use function sqrt;
 
 class Arrow extends Projectile{
 
@@ -55,6 +55,7 @@ class Arrow extends Projectile{
 	private const TAG_PICKUP = "pickup"; //TAG_Byte
 	public const TAG_CRIT = "crit"; //TAG_Byte
 	private const TAG_LIFE = "life"; //TAG_Short
+	private const TAG_PUNCH = "PunchKnockback"; //TAG_Double
 
 	protected float $damage = 2.0;
 	protected int $pickupMode = self::PICKUP_ANY;
@@ -79,6 +80,7 @@ class Arrow extends Projectile{
 		$this->pickupMode = $nbt->getByte(self::TAG_PICKUP, self::PICKUP_ANY);
 		$this->critical = $nbt->getByte(self::TAG_CRIT, 0) === 1;
 		$this->collideTicks = $nbt->getShort(self::TAG_LIFE, $this->collideTicks);
+		$this->punchKnockback = $nbt->getDouble(self::TAG_PUNCH, 0.0);
 	}
 
 	public function saveNBT() : CompoundTag{
@@ -86,6 +88,9 @@ class Arrow extends Projectile{
 		$nbt->setByte(self::TAG_PICKUP, $this->pickupMode);
 		$nbt->setByte(self::TAG_CRIT, $this->critical ? 1 : 0);
 		$nbt->setShort(self::TAG_LIFE, $this->collideTicks);
+		if($this->punchKnockback !== 0.0){
+			$nbt->setDouble(self::TAG_PUNCH, $this->punchKnockback);
+		}
 		return $nbt;
 	}
 
@@ -99,8 +104,12 @@ class Arrow extends Projectile{
 	}
 
 	public function getResultDamage() : int{
-		$base = (int) ceil($this->motion->length() * parent::getResultDamage());
-		if($this->isCritical()){
+		$damage = $this->getBaseDamage();
+		if($damage < 0){
+			return -1;
+		}
+		$base = (int) ceil($this->motion->length() * $damage);
+		if($base > 0 && $this->isCritical()){
 			return ($base + mt_rand(0, (int) ($base / 2) + 1));
 		}else{
 			return $base;
@@ -136,24 +145,24 @@ class Arrow extends Projectile{
 	}
 
 	protected function onHit(ProjectileHitEvent $event) : void{
-		$this->setCritical(false);
 		$this->broadcastSound(new ArrowHitSound());
 	}
 
 	protected function onHitBlock(Block $blockHit, RayTraceResult $hitResult) : void{
+		$this->setCritical(false);
 		parent::onHitBlock($blockHit, $hitResult);
 		$this->broadcastAnimation(new ArrowShakeAnimation($this, 7));
 	}
 
-	protected function applyHitEffects(Entity $entityHit) : void{
-		parent::applyHitEffects($entityHit);
-		if($this->punchKnockback > 0){
-			$horizontalSpeed = sqrt($this->motion->x ** 2 + $this->motion->z ** 2);
-			if($horizontalSpeed > 0){
-				$multiplier = $this->punchKnockback * 0.6 / $horizontalSpeed;
-				$entityHit->setMotion($entityHit->getMotion()->add($this->motion->x * $multiplier, 0.1, $this->motion->z * $multiplier));
-			}
+	protected function onHitEntity(Entity $entityHit, RayTraceResult $hitResult) : void{
+		parent::onHitEntity($entityHit, $hitResult);
+		if(!$this->closed){
+			$this->setCritical(false);
 		}
+	}
+
+	protected function getInitialKnockbackForce() : float{
+		return parent::getInitialKnockbackForce() + max(0.0, $this->punchKnockback) * 0.6;
 	}
 
 	public function getPickupMode() : int{

@@ -29,6 +29,7 @@ use pocketmine\block\tile\Container;
 use pocketmine\block\tile\Sign;
 use pocketmine\block\tile\Tile;
 use pocketmine\block\utils\SignText;
+use pocketmine\entity\projectile\Arrow;
 use pocketmine\inventory\SimpleInventory;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\Vector3;
@@ -72,6 +73,19 @@ final class UnchangedTileSaveTest extends TestCase{
 
 	private function addTile(Tile $tile) : void{
 		$this->chunk->addTile($tile);
+	}
+
+	public function testPendingDespawnIsNotSavedWithChunk() : void{
+		$builder = $this->getMockBuilder(Arrow::class)->disableOriginalConstructor()->onlyMethods(["onDispose", "saveNBT", "isFlaggedForDespawn"]);
+		$active = $builder->getMock();
+		$active->expects(self::once())->method("saveNBT")->willReturn($tag = new CompoundTag());
+		$cancelled = $builder->getMock();
+		$cancelled->method("isFlaggedForDespawn")->willReturn(true);
+		$cancelled->expects(self::never())->method("saveNBT");
+		(new \ReflectionProperty(World::class, "entitiesByChunk"))->setValue($this->world, [World::chunkHash(0, 0) => [$active, $cancelled]]);
+
+		self::assertTrue($this->save());
+		self::assertSame([$tag], $this->written[0]->getEntityNBT());
 	}
 
 	public function testOnlyChangedTilesAreWritten() : void{

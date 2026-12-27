@@ -27,7 +27,6 @@ use pocketmine\entity\Location;
 use pocketmine\entity\projectile\Arrow as ArrowEntity;
 use pocketmine\entity\projectile\Projectile;
 use pocketmine\event\entity\EntityShootBowEvent;
-use pocketmine\event\entity\ProjectileLaunchEvent;
 use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\player\Player;
 use pocketmine\world\sound\BowShootSound;
@@ -93,6 +92,9 @@ class Bow extends Tool implements Releasable{
 
 		$entity = $ev->getProjectile(); //This might have been changed by plugins
 
+		if($entity->isClosed() || $entity->isFlaggedForDespawn()){
+			return ItemUseResult::FAIL;
+		}
 		if($ev->isCancelled()){
 			$entity->flagForDespawn();
 			return ItemUseResult::FAIL;
@@ -101,14 +103,10 @@ class Bow extends Tool implements Releasable{
 		$entity->setMotion($entity->getMotion()->multiply($ev->getForce()));
 
 		if($entity instanceof Projectile){
-			$projectileEv = new ProjectileLaunchEvent($entity);
-			$projectileEv->call();
-			if($projectileEv->isCancelled()){
-				$ev->getProjectile()->flagForDespawn();
+			if(!$entity->spawnWithLaunchEvent()){
 				return ItemUseResult::FAIL;
 			}
 
-			$ev->getProjectile()->spawnToAll();
 			$location->getWorld()->addSound($location, new BowShootSound());
 		}else{
 			$entity->spawnToAll();

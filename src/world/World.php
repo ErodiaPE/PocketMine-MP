@@ -1644,12 +1644,14 @@ class World implements ChunkManager{
 		// Finish selecting entities before invoking any plugin serialization hooks.
 		$entityNBT = [];
 		foreach($entities as $entity){
-			$entityNBT[] = $entity->saveNBT();
+			if(!$entity->isClosed() && !$entity->isFlaggedForDespawn()){
+				$entityNBT[] = $entity->saveNBT();
+			}
 		}
 		$tiles = array_values($chunk->getTiles());
 		$tileStates = null;
 		//shortcut: chunks with entities are always written, track entity changes too if those autosaves become a problem
-		if(count($entities) === 0){
+		if(count($entityNBT) === 0){
 			$tileStates = array_map(fn(Tile $tile) => $tile->getSaveState(), $tiles);
 			$savedTileStates = $this->savedTileStates[World::chunkHash($x, $z)] ?? null;
 			if(count($tiles) > 0 && !$chunk->isTerrainDirty() && $savedTileStates !== null && self::tileStatesEqual($savedTileStates, $tileStates)){

@@ -25,7 +25,6 @@ namespace pocketmine\item;
 
 use pocketmine\entity\Location;
 use pocketmine\entity\projectile\Throwable;
-use pocketmine\event\entity\ProjectileLaunchEvent;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\sound\ThrowSound;
@@ -42,14 +41,9 @@ abstract class ProjectileItem extends Item{
 		$projectile = $this->createEntity(Location::fromObject($player->getEyePos(), $player->getWorld(), $location->yaw, $location->pitch), $player);
 		$projectile->setMotion($directionVector->multiply($this->getThrowForce()));
 
-		$projectileEv = new ProjectileLaunchEvent($projectile);
-		$projectileEv->call();
-		if($projectileEv->isCancelled()){
-			$projectile->flagForDespawn();
+		if(!$projectile->spawnWithLaunchEvent()){
 			return ItemUseResult::FAIL;
 		}
-
-		$projectile->spawnToAll();
 
 		$location->getWorld()->addSound($location, new ThrowSound());
 
