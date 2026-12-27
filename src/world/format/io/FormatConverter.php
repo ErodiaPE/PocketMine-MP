@@ -109,6 +109,7 @@ class FormatConverter{
 			//did previously; besides, WorldManager checks for unknown generators before this is reached anyway.
 			->setGeneratorClass(GeneratorManager::getInstance()->getGenerator($data->getGenerator())?->getGeneratorClass() ?? Normal::class)
 			->setGeneratorOptions($data->getGeneratorOptions())
+			->setDimension($data instanceof DimensionedWorldData ? $data->getDimension() : null)
 			->setSeed($data->getSeed())
 			->setSpawnPosition($data->getSpawn())
 			->setDifficulty($data->getDifficulty())

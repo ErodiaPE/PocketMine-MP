@@ -132,7 +132,12 @@ class Chunk{
 	 * @return int|null the Y coordinate, or null if there are no blocks in the column
 	 */
 	public function getHighestBlockAt(int $x, int $z) : ?int{
-		for($y = self::MAX_SUBCHUNK_INDEX; $y >= self::MIN_SUBCHUNK_INDEX; --$y){
+		return $this->getHighestBlockAtInRange($x, $z, self::MIN_SUBCHUNK_INDEX, self::MAX_SUBCHUNK_INDEX);
+	}
+
+	/** @internal Both subchunk indexes are inclusive. */
+	public function getHighestBlockAtInRange(int $x, int $z, int $minSubChunk, int $maxSubChunk) : ?int{
+		for($y = $maxSubChunk; $y >= $minSubChunk; --$y){
 			$height = $this->getSubChunk($y)->getHighestBlockAt($x, $z);
 			if($height !== null){
 				return $height | ($y << SubChunk::COORD_BIT_SIZE);

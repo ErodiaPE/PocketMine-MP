@@ -823,6 +823,8 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 
 				$this->usedChunks = [];
 				$this->loadQueue = [];
+				$this->nextChunkOrderRun = 0;
+				$this->networkPropertiesDirty = true;
 				$this->getNetworkSession()->onEnterWorld();
 			}
 
@@ -2777,10 +2779,11 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			$properties->setBlockPos(EntityMetadataProperties::PLAYER_BED_POSITION, BlockPosition::fromVector3($this->sleeping));
 		}
 
-		if($this->deathPosition !== null && $this->deathPosition->world === $this->location->world){
-			$properties->setBlockPos(EntityMetadataProperties::PLAYER_DEATH_POSITION, BlockPosition::fromVector3($this->deathPosition));
-			//TODO: this should be updated when dimensions are implemented
-			$properties->setInt(EntityMetadataProperties::PLAYER_DEATH_DIMENSION, DimensionIds::OVERWORLD);
+		$death = $this->getDeathPosition();
+		// A recovery compass cannot distinguish two different worlds with the same dimension ID.
+		if($death !== null && ($death->world === $this->location->world || $death->getWorld()->getDimension() !== $this->getWorld()->getDimension())){
+			$properties->setBlockPos(EntityMetadataProperties::PLAYER_DEATH_POSITION, BlockPosition::fromVector3($death));
+			$properties->setInt(EntityMetadataProperties::PLAYER_DEATH_DIMENSION, $death->getWorld()->getDimension()->value);
 			$properties->setByte(EntityMetadataProperties::PLAYER_HAS_DIED, 1);
 		}else{
 			$properties->setBlockPos(EntityMetadataProperties::PLAYER_DEATH_POSITION, new BlockPosition(0, 0, 0));
@@ -2828,7 +2831,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			$this->removeCurrentWindow();
 			$this->stopSleep();
 
-			$this->sendPosition($this->location, $this->location->yaw, $this->location->pitch, MovePlayerPacket::MODE_TELEPORT);
+			if(!$this->getNetworkSession()->isAwaitingDimensionChangeAck()){
+				$this->sendPosition($this->location, $this->location->yaw, $this->location->pitch, MovePlayerPacket::MODE_TELEPORT);
+			}
 			$this->broadcastMovement(true);
 
 			$this->spawnToAll();
