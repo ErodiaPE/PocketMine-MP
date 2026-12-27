@@ -260,6 +260,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	 */
 	protected array $loadQueue = [];
 	protected int $nextChunkOrderRun = 5;
+	private int $lastChunkOrderTick = -3;
 
 	/** @var true[] */
 	private array $tickingChunks = [];
@@ -878,7 +879,10 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 
 		$limit = $this->chunksPerTick;
 		if($limit > 0 && $this->burstChunksPerTick > $limit && $this->server->getTickUsage() < 60 && $this->server->getTickUsageAverage() < 60){
-			$limit = $this->burstChunksPerTick;
+			// Reserve the full burst for a large backlog. Bound short bursts at the view edge.
+			$limit = count($this->loadQueue) > 2 * $this->burstChunksPerTick ?
+				$this->burstChunksPerTick :
+				min($this->burstChunksPerTick, 2 * $limit);
 		}
 		$limit -= count($this->activeChunkGenerationRequests);
 		foreach($this->loadQueue as $index => $distance){
@@ -1102,6 +1106,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	public function doChunkRequests() : void{
 		if($this->nextChunkOrderRun !== PHP_INT_MAX && $this->nextChunkOrderRun-- <= 0){
 			$this->nextChunkOrderRun = PHP_INT_MAX;
+			$this->lastChunkOrderTick = $this->server->getTick();
 			$this->orderChunks();
 		}
 
@@ -1522,9 +1527,15 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 					$this->hungerManager->exhaust(0.0, PlayerExhaustEvent::CAUSE_WALKING);
 				}
 
-				if($this->nextChunkOrderRun > 20){
-					$this->nextChunkOrderRun = 20;
+				$delay = 20;
+				if($this->isFlying() && (
+					($from->getFloorX() >> Chunk::COORD_BIT_SIZE) !== ($to->getFloorX() >> Chunk::COORD_BIT_SIZE) ||
+					($from->getFloorZ() >> Chunk::COORD_BIT_SIZE) !== ($to->getFloorZ() >> Chunk::COORD_BIT_SIZE)
+				)){
+					// Refresh on entry, but coalesce rapid crossings of the same boundary.
+					$delay = max(0, 3 - ($this->server->getTick() - $this->lastChunkOrderTick));
 				}
+				$this->nextChunkOrderRun = min($this->nextChunkOrderRun, $delay);
 			}
 		}
 
