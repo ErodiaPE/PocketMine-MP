@@ -67,6 +67,9 @@ class Trident extends Projectile{
 		}
 		$this->item = clone $item;
 		parent::__construct($location, $shootingEntity, $nbt);
+		if($shootingEntity instanceof Player){
+			$this->spawnedInCreative = $shootingEntity->isCreative();
+		}
 	}
 
 	protected function getInitialSizeInfo() : EntitySizeInfo{ return new EntitySizeInfo(0.35, 0.25); }
@@ -88,13 +91,6 @@ class Trident extends Projectile{
 		return $nbt;
 	}
 
-	protected function onFirstUpdate(int $currentTick) : void{
-		$owner = $this->getOwningEntity();
-		$this->spawnedInCreative = $owner instanceof Player && $owner->isCreative();
-
-		parent::onFirstUpdate($currentTick);
-	}
-
 	protected function entityBaseTick(int $tickDiff = 1) : bool{
 		if($this->closed){
 			return false;
@@ -110,6 +106,9 @@ class Trident extends Projectile{
 
 	protected function onHitEntity(Entity $entityHit, RayTraceResult $hitResult) : void{
 		parent::onHitEntity($entityHit, $hitResult);
+		if($this->closed || $this->isFlaggedForDespawn()){
+			return;
+		}
 
 		$this->canCollide = false;
 		$this->broadcastSound(new TridentHitEntitySound());
@@ -137,7 +136,7 @@ class Trident extends Projectile{
 	}
 
 	public function canCollideWith(Entity $entity) : bool{
-		return $this->canCollide && $entity->getId() !== $this->ownerId && parent::canCollideWith($entity);
+		return $this->canCollide && !$this->isProjectileOwner($entity) && parent::canCollideWith($entity);
 	}
 
 	public function onCollideWithPlayer(Player $player) : void{
