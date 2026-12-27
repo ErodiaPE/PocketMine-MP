@@ -245,7 +245,7 @@ abstract class Entity{
 	abstract protected function getInitialDragMultiplier() : float;
 
 	/**
-	 * Returns the downwards acceleration of the entity when falling, in blocks/tickÂ².
+	 * Returns the downwards acceleration of the entity when falling, in blocks/tick².
 	 *
 	 * @return float minimum 0
 	 */
