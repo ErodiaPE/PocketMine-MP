@@ -57,6 +57,8 @@ final class VanillaItemsInputs extends RegistrySource{
 
 	public function cloneResults() : bool{ return true; }
 
+	public function sortResults() : bool{ return true; }
+
 	private static function makeIID(string $name) : IID{
 		//this sketchy hack allows us to avoid manually writing the constants inline
 		//since type IDs are generated from this class anyway, I'm OK with this hack
@@ -356,15 +358,15 @@ final class VanillaItemsInputs extends RegistrySource{
 
 	private function registerVariantItems() : void{
 		self::register("balloon", fn(IID $id) => new DyedItem($id, "Balloon"));
-		self::register("glow_stick", fn(IID $id) => new DyedItem($id, "Glow Stick"));
-		self::register("sparkler", fn(IID $id) => new DyedItem($id, "Sparkler"));
-		self::register("empty_map", fn(IID $id) => new EmptyMap($id, "Empty Map"));
-		self::register("ominous_bottle", fn(IID $id) => new OminousBottle($id, "Ominous Bottle"));
 		self::register("blue_egg", fn(IID $id) => new Egg($id, "Blue Egg"));
 		self::register("brown_egg", fn(IID $id) => new Egg($id, "Brown Egg"));
 		self::register("chest_minecart", fn(IID $id) => new Minecart($id, "Minecart with Chest"));
 		self::register("command_block_minecart", fn(IID $id) => new Minecart($id, "Minecart with Command Block"));
+		self::register("empty_map", fn(IID $id) => new EmptyMap($id, "Empty Map"));
+		self::register("glow_stick", fn(IID $id) => new DyedItem($id, "Glow Stick"));
 		self::register("hopper_minecart", fn(IID $id) => new Minecart($id, "Minecart with Hopper"));
+		self::register("ominous_bottle", fn(IID $id) => new OminousBottle($id, "Ominous Bottle"));
+		self::register("sparkler", fn(IID $id) => new DyedItem($id, "Sparkler"));
 		self::register("tnt_minecart", fn(IID $id) => new Minecart($id, "Minecart with TNT"));
 	}
 

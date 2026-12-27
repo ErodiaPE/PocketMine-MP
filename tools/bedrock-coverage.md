@@ -4,6 +4,11 @@ This audit uses the Bedrock 26.70 data bundled with `axolotl-pm/bedrock-data` 6.
 (`f02aa5bd4d07417e04e51f51ab0f21a7b6785263`). The baseline is ErodiaPE/PocketMine-MP
 `81af752f42288b8641475da0acc7c77883f42915`. The same audit ran against both source trees.
 
+[Browse the alphabetical block list](bedrock-blocks.md) for all 233 new names and the
+four previously incomplete names. Each entry links to the implementation and describes
+what it does in game. The [generated block registry](../generated/block/VanillaBlocks.php)
+lists every public factory, including existing blocks.
+
 ## How to reproduce
 
 Install the dependencies from the lock file and run these commands from the repository root.
@@ -52,6 +57,12 @@ palette because one factory can represent many variants. No existing Erodia bloc
 type ID changed. Numeric IDs differ between the forks, so plugins should use named
 factories and constants. Erodia represents poplar hanging signs with three placement types
 and a single item, just like its other hanging signs.
+
+`VanillaBlocks::getAll()` and `VanillaItems::getAll()` now return entries sorted by
+uppercase factory name. This changes iteration order for plugins. Use factory names
+or type IDs instead of positional indices. The sort runs once after delayed factories
+have initialized. The creative inventory follows the original Bedrock group order.
+
 
 * [Creative inventory change](https://github.com/Iridia-Bedrock/axolotl-pm/commit/270721cf0c7e6bcc2b4cc15650388ee9379db8f2).
   Group layout is shared. Translated packets are cached by language and forced-language

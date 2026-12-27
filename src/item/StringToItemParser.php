@@ -65,28 +65,28 @@ final class StringToItemParser extends StringToTParser{
 
 	/** Names used by the Bedrock inventory which differ from the traditional command aliases. */
 	private static function registerBedrockAliases(self $result) : void{
-		$result->registerAlias("flowering_azalea_leaves", "azalea_leaves_flowered");
-		$result->registerAlias("chiseled_quartz", "chiseled_quartz_block");
 		$result->registerAlias("blue_torch", "colored_torch_blue");
-		$result->registerAlias("green_torch", "colored_torch_green");
-		$result->registerAlias("purple_torch", "colored_torch_purple");
-		$result->registerAlias("red_torch", "colored_torch_red");
+		$result->registerAlias("chain", "iron_chain");
+		$result->registerAlias("chiseled_quartz", "chiseled_quartz_block");
+		$result->registerAlias("clownfish", "tropical_fish");
 		$result->registerAlias("deepslate_lapis_lazuli_ore", "deepslate_lapis_ore");
+		$result->registerAlias("flowering_azalea_leaves", "azalea_leaves_flowered");
 		$result->registerAlias("glistering_melon", "glistering_melon_slice");
 		$result->registerAlias("grass", "grass_block");
+		$result->registerAlias("green_torch", "colored_torch_green");
 		$result->registerAlias("infested_chiseled_stone_brick", "infested_chiseled_stone_bricks");
 		$result->registerAlias("infested_cracked_stone_brick", "infested_cracked_stone_bricks");
 		$result->registerAlias("infested_mossy_stone_brick", "infested_mossy_stone_bricks");
 		$result->registerAlias("infested_stone_brick", "infested_stone_bricks");
-		$result->registerAlias("chain", "iron_chain");
-		$result->registerAlias("stone_slab", "normal_stone_slab");
-		$result->registerAlias("prismarine_bricks_slab", "prismarine_brick_slab");
-		$result->registerAlias("tall_grass", "short_grass");
 		$result->registerAlias("light_gray_glazed_terracotta", "silver_glazed_terracotta");
-		$result->registerAlias("small_dripleaf", "small_dripleaf_block");
-		$result->registerAlias("totem", "totem_of_undying");
-		$result->registerAlias("clownfish", "tropical_fish");
+		$result->registerAlias("prismarine_bricks_slab", "prismarine_brick_slab");
+		$result->registerAlias("purple_torch", "colored_torch_purple");
+		$result->registerAlias("red_torch", "colored_torch_red");
 		$result->registerAlias("scute", "turtle_scute");
+		$result->registerAlias("small_dripleaf", "small_dripleaf_block");
+		$result->registerAlias("stone_slab", "normal_stone_slab");
+		$result->registerAlias("tall_grass", "short_grass");
+		$result->registerAlias("totem", "totem_of_undying");
 
 		foreach(RecordType::cases() as $record){
 			$suffix = strtolower(substr($record->name, 5)); //DISK_
@@ -308,6 +308,8 @@ final class StringToItemParser extends StringToTParser{
 		$result->registerBlock("chain", fn() => Blocks::CHAIN());
 		$result->registerBlock("chain_command_block", fn() => Blocks::CHAIN_COMMAND_BLOCK());
 		$result->registerBlock("chalkboard", fn() => Blocks::CHALKBOARD());
+		$result->registerBlock("chemical_heat", fn() => Blocks::CHEMICAL_HEAT());
+		$result->registerBlock("chemistry_table", fn() => Blocks::COMPOUND_CREATOR());
 		$result->registerBlock("cherry_button", fn() => Blocks::CHERRY_BUTTON());
 		$result->registerBlock("cherry_door", fn() => Blocks::CHERRY_DOOR());
 		$result->registerBlock("cherry_fence", fn() => Blocks::CHERRY_FENCE());
@@ -323,8 +325,6 @@ final class StringToItemParser extends StringToTParser{
 		$result->registerBlock("cherry_stairs", fn() => Blocks::CHERRY_STAIRS());
 		$result->registerBlock("cherry_trapdoor", fn() => Blocks::CHERRY_TRAPDOOR());
 		$result->registerBlock("cherry_wood", fn() => Blocks::CHERRY_WOOD());
-		$result->registerBlock("chemical_heat", fn() => Blocks::CHEMICAL_HEAT());
-		$result->registerBlock("chemistry_table", fn() => Blocks::COMPOUND_CREATOR());
 		$result->registerBlock("chest", fn() => Blocks::CHEST());
 		$result->registerBlock("chipped_anvil", fn() => Blocks::ANVIL()->setDamage(1));
 		$result->registerBlock("chiseled_bookshelf", fn() => Blocks::CHISELED_BOOKSHELF());
@@ -462,14 +462,10 @@ final class StringToItemParser extends StringToTParser{
 		$result->registerBlock("deadbush", fn() => Blocks::DEAD_BUSH());
 		$result->registerBlock("decorated_pot", fn() => Blocks::DECORATED_POT());
 		$result->registerBlock("deepslate", fn() => Blocks::DEEPSLATE());
-		$result->registerBlock("deepslate_bricks", fn() => Blocks::DEEPSLATE_BRICKS());
 		$result->registerBlock("deepslate_brick_slab", fn() => Blocks::DEEPSLATE_BRICK_SLAB());
 		$result->registerBlock("deepslate_brick_stairs", fn() => Blocks::DEEPSLATE_BRICK_STAIRS());
 		$result->registerBlock("deepslate_brick_wall", fn() => Blocks::DEEPSLATE_BRICK_WALL());
-		$result->registerBlock("deepslate_tiles", fn() => Blocks::DEEPSLATE_TILES());
-		$result->registerBlock("deepslate_tile_slab", fn() => Blocks::DEEPSLATE_TILE_SLAB());
-		$result->registerBlock("deepslate_tile_stairs", fn() => Blocks::DEEPSLATE_TILE_STAIRS());
-		$result->registerBlock("deepslate_tile_wall", fn() => Blocks::DEEPSLATE_TILE_WALL());
+		$result->registerBlock("deepslate_bricks", fn() => Blocks::DEEPSLATE_BRICKS());
 		$result->registerBlock("deepslate_coal_ore", fn() => Blocks::DEEPSLATE_COAL_ORE());
 		$result->registerBlock("deepslate_copper_ore", fn() => Blocks::DEEPSLATE_COPPER_ORE());
 		$result->registerBlock("deepslate_diamond_ore", fn() => Blocks::DEEPSLATE_DIAMOND_ORE());
@@ -478,6 +474,10 @@ final class StringToItemParser extends StringToTParser{
 		$result->registerBlock("deepslate_iron_ore", fn() => Blocks::DEEPSLATE_IRON_ORE());
 		$result->registerBlock("deepslate_lapis_lazuli_ore", fn() => Blocks::DEEPSLATE_LAPIS_LAZULI_ORE());
 		$result->registerBlock("deepslate_redstone_ore", fn() => Blocks::DEEPSLATE_REDSTONE_ORE());
+		$result->registerBlock("deepslate_tile_slab", fn() => Blocks::DEEPSLATE_TILE_SLAB());
+		$result->registerBlock("deepslate_tile_stairs", fn() => Blocks::DEEPSLATE_TILE_STAIRS());
+		$result->registerBlock("deepslate_tile_wall", fn() => Blocks::DEEPSLATE_TILE_WALL());
+		$result->registerBlock("deepslate_tiles", fn() => Blocks::DEEPSLATE_TILES());
 		$result->registerBlock("deny", fn() => Blocks::DENY());
 		$result->registerBlock("detector_rail", fn() => Blocks::DETECTOR_RAIL());
 		$result->registerBlock("diamond_block", fn() => Blocks::DIAMOND());
@@ -797,13 +797,13 @@ final class StringToItemParser extends StringToTParser{
 		$result->registerBlock("glazed_terracotta", fn() => Blocks::GLAZED_TERRACOTTA());
 		$result->registerBlock("glow_frame", fn() => Blocks::GLOWING_ITEM_FRAME());
 		$result->registerBlock("glow_item_frame", fn() => Blocks::GLOWING_ITEM_FRAME());
+		$result->registerBlock("glow_lichen", fn() => Blocks::GLOW_LICHEN());
 		$result->registerBlock("glowing_item_frame", fn() => Blocks::GLOWING_ITEM_FRAME());
 		$result->registerBlock("glowing_obsidian", fn() => Blocks::GLOWING_OBSIDIAN());
 		$result->registerBlock("glowing_redstone_ore", fn() => Blocks::REDSTONE_ORE()->setLit(true));
 		$result->registerBlock("glowingobsidian", fn() => Blocks::GLOWING_OBSIDIAN());
 		$result->registerBlock("glowstone", fn() => Blocks::GLOWSTONE());
 		$result->registerBlock("glowstone_block", fn() => Blocks::GLOWSTONE());
-		$result->registerBlock("glow_lichen", fn() => Blocks::GLOW_LICHEN());
 		$result->registerBlock("gold", fn() => Blocks::GOLD());
 		$result->registerBlock("gold_block", fn() => Blocks::GOLD());
 		$result->registerBlock("gold_ore", fn() => Blocks::GOLD_ORE());
@@ -962,10 +962,10 @@ final class StringToItemParser extends StringToTParser{
 		$result->registerBlock("mossy_stone_brick_wall", fn() => Blocks::MOSSY_STONE_BRICK_WALL());
 		$result->registerBlock("mossy_stone_bricks", fn() => Blocks::MOSSY_STONE_BRICKS());
 		$result->registerBlock("mud", fn() => Blocks::MUD());
-		$result->registerBlock("mud_bricks", fn() => Blocks::MUD_BRICKS());
 		$result->registerBlock("mud_brick_slab", fn() => Blocks::MUD_BRICK_SLAB());
 		$result->registerBlock("mud_brick_stairs", fn() => Blocks::MUD_BRICK_STAIRS());
 		$result->registerBlock("mud_brick_wall", fn() => Blocks::MUD_BRICK_WALL());
+		$result->registerBlock("mud_bricks", fn() => Blocks::MUD_BRICKS());
 		$result->registerBlock("muddy_mangrove_roots", fn() => Blocks::MUDDY_MANGROVE_ROOTS());
 		$result->registerBlock("mushroom_stem", fn() => Blocks::MUSHROOM_STEM());
 		$result->registerBlock("mycelium", fn() => Blocks::MYCELIUM());
@@ -1043,9 +1043,9 @@ final class StringToItemParser extends StringToTParser{
 		$result->registerBlock("pale_oak_wood", fn() => Blocks::PALE_OAK_WOOD()->setStripped(false));
 		$result->registerBlock("peony", fn() => Blocks::PEONY());
 		$result->registerBlock("petrified_oak_slab", fn() => Blocks::FAKE_WOODEN_SLAB());
+		$result->registerBlock("piglin_head", fn() => Blocks::MOB_HEAD()->setMobHeadType(MobHeadType::PIGLIN));
 		$result->registerBlock("pink_petals", fn() => Blocks::PINK_PETALS());
 		$result->registerBlock("pink_tulip", fn() => Blocks::PINK_TULIP());
-		$result->registerBlock("piglin_head", fn() => Blocks::MOB_HEAD()->setMobHeadType(MobHeadType::PIGLIN));
 		$result->registerBlock("piston", fn() => Blocks::PISTON());
 		$result->registerBlock("pitcher_plant", fn() => Blocks::PITCHER_PLANT());
 		$result->registerBlock("plank", fn() => Blocks::OAK_PLANKS());
@@ -1249,7 +1249,6 @@ final class StringToItemParser extends StringToTParser{
 		$result->registerBlock("soul_soil", fn() => Blocks::SOUL_SOIL());
 		$result->registerBlock("soul_torch", fn() => Blocks::SOUL_TORCH());
 		$result->registerBlock("sponge", fn() => Blocks::SPONGE());
-		$result->registerBlock("wet_sponge", fn() => Blocks::SPONGE()->setWet(true));
 		$result->registerBlock("spore_blossom", fn() => Blocks::SPORE_BLOSSOM());
 		$result->registerBlock("spruce_button", fn() => Blocks::SPRUCE_BUTTON());
 		$result->registerBlock("spruce_door", fn() => Blocks::SPRUCE_DOOR());
@@ -1362,10 +1361,10 @@ final class StringToItemParser extends StringToTParser{
 		$result->registerBlock("trunk", fn() => Blocks::OAK_PLANKS());
 		$result->registerBlock("trunk2", fn() => Blocks::ACACIA_LOG()->setStripped(false));
 		$result->registerBlock("tuff", fn() => Blocks::TUFF());
-		$result->registerBlock("tuff_bricks", fn() => Blocks::TUFF_BRICKS());
 		$result->registerBlock("tuff_brick_slab", fn() => Blocks::TUFF_BRICK_SLAB());
 		$result->registerBlock("tuff_brick_stairs", fn() => Blocks::TUFF_BRICK_STAIRS());
 		$result->registerBlock("tuff_brick_wall", fn() => Blocks::TUFF_BRICK_WALL());
+		$result->registerBlock("tuff_bricks", fn() => Blocks::TUFF_BRICKS());
 		$result->registerBlock("tuff_slab", fn() => Blocks::TUFF_SLAB());
 		$result->registerBlock("tuff_stairs", fn() => Blocks::TUFF_STAIRS());
 		$result->registerBlock("tuff_wall", fn() => Blocks::TUFF_WALL());
@@ -1410,6 +1409,7 @@ final class StringToItemParser extends StringToTParser{
 		$result->registerBlock("weeping_vines", fn() => Blocks::WEEPING_VINES());
 		$result->registerBlock("weighted_pressure_plate_heavy", fn() => Blocks::WEIGHTED_PRESSURE_PLATE_HEAVY());
 		$result->registerBlock("weighted_pressure_plate_light", fn() => Blocks::WEIGHTED_PRESSURE_PLATE_LIGHT());
+		$result->registerBlock("wet_sponge", fn() => Blocks::SPONGE()->setWet(true));
 		$result->registerBlock("wheat_block", fn() => Blocks::WHEAT());
 		$result->registerBlock("white_tulip", fn() => Blocks::WHITE_TULIP());
 		$result->registerBlock("wildflowers", fn() => Blocks::WILDFLOWERS());
@@ -1685,8 +1685,8 @@ final class StringToItemParser extends StringToTParser{
 		$result->register("elixir", fn() => Items::MEDICINE()->setType(MedicineType::ELIXIR));
 		$result->register("elytra", fn() => Items::ELYTRA());
 		$result->register("emerald", fn() => Items::EMERALD());
-		$result->register("empty_map", fn() => Items::EMPTY_MAP());
 		$result->register("empty_locator_map", fn() => Items::EMPTY_MAP()->setLocator(true));
+		$result->register("empty_map", fn() => Items::EMPTY_MAP());
 		$result->register("enchanted_book", fn() => Items::ENCHANTED_BOOK());
 		$result->register("enchanted_golden_apple", fn() => Items::ENCHANTED_GOLDEN_APPLE());
 		$result->register("enchanting_bottle", fn() => Items::EXPERIENCE_BOTTLE());
@@ -1705,10 +1705,10 @@ final class StringToItemParser extends StringToTParser{
 		$result->register("fermented_spider_eye", fn() => Items::FERMENTED_SPIDER_EYE());
 		$result->register("field_masoned_banner_pattern", fn() => Items::FIELD_MASONED_BANNER_PATTERN());
 		$result->register("filled_map", fn() => Items::FILLED_MAP());
+		$result->register("fire_charge", fn() => Items::FIRE_CHARGE());
 		$result->register("firework_rocket", fn() => Items::FIREWORK_ROCKET());
 		$result->register("firework_star", fn() => Items::FIREWORK_STAR());
 		$result->register("fireworks", fn() => Items::FIREWORK_ROCKET());
-		$result->register("fire_charge", fn() => Items::FIRE_CHARGE());
 		$result->register("fish", fn() => Items::RAW_FISH());
 		$result->register("fishing_rod", fn() => Items::FISHING_ROD());
 		$result->register("flint", fn() => Items::FLINT());
@@ -1776,10 +1776,10 @@ final class StringToItemParser extends StringToTParser{
 		$result->register("heartbreak_pottery_sherd", fn() => Items::HEARTBREAK_POTTERY_SHERD());
 		$result->register("hoglin_spawn_egg", fn() => Items::HOGLIN_SPAWN_EGG());
 		$result->register("honey_bottle", fn() => Items::HONEY_BOTTLE());
+		$result->register("honeycomb", fn() => Items::HONEYCOMB());
 		$result->register("hopper_minecart", fn() => Items::HOPPER_MINECART());
 		$result->register("horse_spawn_egg", fn() => Items::HORSE_SPAWN_EGG());
 		$result->register("host_armor_trim_smithing_template", fn() => Items::HOST_ARMOR_TRIM_SMITHING_TEMPLATE());
-		$result->register("honeycomb", fn() => Items::HONEYCOMB());
 		$result->register("howl_pottery_sherd", fn() => Items::HOWL_POTTERY_SHERD());
 		$result->register("husk_spawn_egg", fn() => Items::HUSK_SPAWN_EGG());
 		$result->register("ice_ball", fn() => Items::ICE_BALL());
@@ -1874,8 +1874,8 @@ final class StringToItemParser extends StringToTParser{
 		$result->register("netherite_shovel", fn() => Items::NETHERITE_SHOVEL());
 		$result->register("netherite_spear", fn() => Items::NETHERITE_SPEAR());
 		$result->register("netherite_sword", fn() => Items::NETHERITE_SWORD());
-		$result->register("netherstar", fn() => Items::NETHER_STAR());
 		$result->register("netherite_upgrade_smithing_template", fn() => Items::NETHERITE_UPGRADE_SMITHING_TEMPLATE());
+		$result->register("netherstar", fn() => Items::NETHER_STAR());
 		$result->register("npc_spawn_egg", fn() => Items::NPC_SPAWN_EGG());
 		$result->register("oak_boat", fn() => Items::OAK_BOAT());
 		$result->register("oak_chest_boat", fn() => Items::OAK_CHEST_BOAT());
@@ -1940,9 +1940,9 @@ final class StringToItemParser extends StringToTParser{
 		$result->register("rapid_fertilizer", fn() => Items::RAPID_FERTILIZER());
 		$result->register("ravager_spawn_egg", fn() => Items::RAVAGER_SPAWN_EGG());
 		$result->register("raw_beef", fn() => Items::RAW_BEEF());
+		$result->register("raw_chicken", fn() => Items::RAW_CHICKEN());
 		$result->register("raw_cod", fn() => Items::RAW_FISH());
 		$result->register("raw_copper", fn() => Items::RAW_COPPER());
-		$result->register("raw_chicken", fn() => Items::RAW_CHICKEN());
 		$result->register("raw_fish", fn() => Items::RAW_FISH());
 		$result->register("raw_gold", fn() => Items::RAW_GOLD());
 		$result->register("raw_iron", fn() => Items::RAW_IRON());
@@ -1988,9 +1988,9 @@ final class StringToItemParser extends StringToTParser{
 		$result->register("salmon_spawn_egg", fn() => Items::SALMON_SPAWN_EGG());
 		$result->register("scrape_pottery_sherd", fn() => Items::SCRAPE_POTTERY_SHERD());
 		$result->register("scute", fn() => Items::SCUTE());
+		$result->register("seeds", fn() => Items::WHEAT_SEEDS());
 		$result->register("sentry_armor_trim_smithing_template", fn() => Items::SENTRY_ARMOR_TRIM_SMITHING_TEMPLATE());
 		$result->register("shaper_armor_trim_smithing_template", fn() => Items::SHAPER_ARMOR_TRIM_SMITHING_TEMPLATE());
-		$result->register("seeds", fn() => Items::WHEAT_SEEDS());
 		$result->register("sheaf_pottery_sherd", fn() => Items::SHEAF_POTTERY_SHERD());
 		$result->register("shears", fn() => Items::SHEARS());
 		$result->register("sheep_spawn_egg", fn() => Items::SHEEP_SPAWN_EGG());
@@ -2006,10 +2006,10 @@ final class StringToItemParser extends StringToTParser{
 		$result->register("skull_pottery_sherd", fn() => Items::SKULL_POTTERY_SHERD());
 		$result->register("slime_ball", fn() => Items::SLIMEBALL());
 		$result->register("slime_spawn_egg", fn() => Items::SLIME_SPAWN_EGG());
+		$result->register("slimeball", fn() => Items::SLIMEBALL());
 		$result->register("sniffer_spawn_egg", fn() => Items::SNIFFER_SPAWN_EGG());
 		$result->register("snort_pottery_sherd", fn() => Items::SNORT_POTTERY_SHERD());
 		$result->register("snout_armor_trim_smithing_template", fn() => Items::SNOUT_ARMOR_TRIM_SMITHING_TEMPLATE());
-		$result->register("slimeball", fn() => Items::SLIMEBALL());
 		$result->register("snow_golem_spawn_egg", fn() => Items::SNOW_GOLEM_SPAWN_EGG());
 		$result->register("snowball", fn() => Items::SNOWBALL());
 		$result->register("sparkler", fn() => Items::SPARKLER());
@@ -2042,10 +2042,10 @@ final class StringToItemParser extends StringToTParser{
 		$result->register("sweet_berries", fn() => Items::SWEET_BERRIES());
 		$result->register("tadpole_bucket", fn() => Items::TADPOLE_BUCKET());
 		$result->register("tadpole_spawn_egg", fn() => Items::TADPOLE_SPAWN_EGG());
+		$result->register("tide_armor_trim_smithing_template", fn() => Items::TIDE_ARMOR_TRIM_SMITHING_TEMPLATE());
 		$result->register("tnt_minecart", fn() => Items::TNT_MINECART());
 		$result->register("tonic", fn() => Items::MEDICINE()->setType(MedicineType::TONIC));
 		$result->register("torchflower_seeds", fn() => Items::TORCHFLOWER_SEEDS());
-		$result->register("tide_armor_trim_smithing_template", fn() => Items::TIDE_ARMOR_TRIM_SMITHING_TEMPLATE());
 		$result->register("totem", fn() => Items::TOTEM());
 		$result->register("trader_llama_spawn_egg", fn() => Items::TRADER_LLAMA_SPAWN_EGG());
 		$result->register("trial_key", fn() => Items::TRIAL_KEY());
@@ -2053,9 +2053,9 @@ final class StringToItemParser extends StringToTParser{
 		$result->register("tropical_fish_bucket", fn() => Items::TROPICAL_FISH_BUCKET());
 		$result->register("tropical_fish_spawn_egg", fn() => Items::TROPICAL_FISH_SPAWN_EGG());
 		$result->register("turtle_helmet", fn() => Items::TURTLE_HELMET());
+		$result->register("turtle_shell_piece", fn() => Items::SCUTE());
 		$result->register("turtle_spawn_egg", fn() => Items::TURTLE_SPAWN_EGG());
 		$result->register("vex_armor_trim_smithing_template", fn() => Items::VEX_ARMOR_TRIM_SMITHING_TEMPLATE());
-		$result->register("turtle_shell_piece", fn() => Items::SCUTE());
 		$result->register("vex_spawn_egg", fn() => Items::VEX_SPAWN_EGG());
 		$result->register("villager_spawn_egg", fn() => Items::VILLAGER_SPAWN_EGG());
 		$result->register("vindicator_spawn_egg", fn() => Items::VINDICATOR_SPAWN_EGG());

@@ -24,11 +24,13 @@ declare(strict_types=1);
 namespace pocketmine\data\bedrock;
 
 use PHPUnit\Framework\TestCase;
+use pocketmine\block\VanillaBlocks;
 use pocketmine\crafting\CraftingManagerFromDataHelper;
 use pocketmine\data\bedrock\item\BlockItemIdMap;
 use pocketmine\data\bedrock\item\SavedItemData;
 use pocketmine\inventory\json\CreativeGroupData;
 use pocketmine\item\StringToItemParser;
+use pocketmine\item\VanillaItems;
 use pocketmine\network\mcpe\convert\BlockStateDictionary;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\utils\Filesystem;
@@ -37,9 +39,20 @@ use pocketmine\world\format\io\GlobalItemDataHandlers;
 use Symfony\Component\Filesystem\Path;
 use function array_keys;
 use function json_decode;
+use function sort;
 use const JSON_THROW_ON_ERROR;
+use const SORT_STRING;
 
 final class BedrockCoverageTest extends TestCase{
+	public function testPublicRegistriesAreOrderedByFactoryName() : void{
+		foreach([VanillaBlocks::getAll(), VanillaItems::getAll()] as $registry){
+			$names = array_keys($registry);
+			$sorted = $names;
+			sort($sorted, SORT_STRING);
+			self::assertSame($sorted, $names);
+		}
+	}
+
 	public function testEveryCanonicalStateCanBeReadAndWrittenToThePalette() : void{
 		$reader = GlobalBlockStateHandlers::getDeserializer();
 		$writer = GlobalBlockStateHandlers::getSerializer();

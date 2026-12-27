@@ -27,6 +27,7 @@ use pocketmine\utils\Utils;
 use function array_keys;
 use function count;
 use function implode;
+use function ksort;
 use function mb_strtoupper;
 
 /**
@@ -2037,6 +2038,7 @@ final class VanillaBlocks{
 		if(count($assigners) > 0){
 			throw new \LogicException("Missing values for registry members (code probably needs regenerating): " . implode(", ", array_keys($assigners)));
 		}
+		ksort(self::$members, \SORT_STRING);
 	}
 
 	/**

@@ -213,54 +213,67 @@ final class VanillaBlockMappings{
 
 	private static function registerSimpleIdOnlyMappings(BlockSerializerDeserializerRegistrar $reg) : void{
 		$reg->mapSimple(Blocks::AIR(), Ids::AIR);
+		$reg->mapSimple(Blocks::ALLIUM(), Ids::ALLIUM);
+		$reg->mapSimple(Blocks::ALLOW(), Ids::ALLOW);
 		$reg->mapSimple(Blocks::AMETHYST(), Ids::AMETHYST_BLOCK);
 		$reg->mapSimple(Blocks::ANCIENT_DEBRIS(), Ids::ANCIENT_DEBRIS);
 		$reg->mapSimple(Blocks::ANDESITE(), Ids::ANDESITE);
 		$reg->mapSimple(Blocks::AZALEA(), Ids::AZALEA);
+		$reg->mapSimple(Blocks::AZURE_BLUET(), Ids::AZURE_BLUET);
 		$reg->mapSimple(Blocks::BARRIER(), Ids::BARRIER);
 		$reg->mapSimple(Blocks::BEACON(), Ids::BEACON);
 		$reg->mapSimple(Blocks::BLACKSTONE(), Ids::BLACKSTONE);
 		$reg->mapSimple(Blocks::BLUE_ICE(), Ids::BLUE_ICE);
+		$reg->mapSimple(Blocks::BLUE_ORCHID(), Ids::BLUE_ORCHID);
 		$reg->mapSimple(Blocks::BOOKSHELF(), Ids::BOOKSHELF);
 		$reg->mapSimple(Blocks::BRICKS(), Ids::BRICK_BLOCK);
 		$reg->mapSimple(Blocks::BROWN_MUSHROOM(), Ids::BROWN_MUSHROOM);
 		$reg->mapSimple(Blocks::BUDDING_AMETHYST(), Ids::BUDDING_AMETHYST);
-		$reg->mapSimple(Blocks::POLISHED_CALCITE(), Ids::POLISHED_CALCITE);
-		$reg->mapSimple(Blocks::POLISHED_CALCITE_BRICKS(), Ids::POLISHED_CALCITE_BRICKS);
-		$reg->mapSimple(Blocks::PACKED_ICE_BRICKS(), Ids::PACKED_ICE_BRICKS);
-		$reg->mapSimple(Blocks::SNOW_BRICKS(), Ids::SNOW_BRICKS);
-		$reg->mapSimple(Blocks::CHISELED_PACKED_ICE(), Ids::CHISELED_PACKED_ICE);
-		$reg->mapSimple(Blocks::CHISELED_SOULSHALE(), Ids::CHISELED_SOULSHALE);
+		$reg->mapSimple(Blocks::BUSH(), Ids::BUSH);
+		$reg->mapSimple(Blocks::CACTUS_FLOWER(), Ids::CACTUS_FLOWER);
 		$reg->mapSimple(Blocks::CALCITE(), Ids::CALCITE);
+		$reg->mapSimple(Blocks::CAMERA(), Ids::CAMERA);
 		$reg->mapSimple(Blocks::CARTOGRAPHY_TABLE(), Ids::CARTOGRAPHY_TABLE);
 		$reg->mapSimple(Blocks::CHEMICAL_HEAT(), Ids::CHEMICAL_HEAT);
+		$reg->mapSimple(Blocks::CHISELED_CINNABAR(), Ids::CHISELED_CINNABAR);
 		$reg->mapSimple(Blocks::CHISELED_DEEPSLATE(), Ids::CHISELED_DEEPSLATE);
 		$reg->mapSimple(Blocks::CHISELED_NETHER_BRICKS(), Ids::CHISELED_NETHER_BRICKS);
+		$reg->mapSimple(Blocks::CHISELED_PACKED_ICE(), Ids::CHISELED_PACKED_ICE);
 		$reg->mapSimple(Blocks::CHISELED_POLISHED_BLACKSTONE(), Ids::CHISELED_POLISHED_BLACKSTONE);
 		$reg->mapSimple(Blocks::CHISELED_RED_SANDSTONE(), Ids::CHISELED_RED_SANDSTONE);
 		$reg->mapSimple(Blocks::CHISELED_RESIN_BRICKS(), Ids::CHISELED_RESIN_BRICKS);
 		$reg->mapSimple(Blocks::CHISELED_SANDSTONE(), Ids::CHISELED_SANDSTONE);
+		$reg->mapSimple(Blocks::CHISELED_SOULSHALE(), Ids::CHISELED_SOULSHALE);
 		$reg->mapSimple(Blocks::CHISELED_STONE_BRICKS(), Ids::CHISELED_STONE_BRICKS);
+		$reg->mapSimple(Blocks::CHISELED_SULFUR(), Ids::CHISELED_SULFUR);
 		$reg->mapSimple(Blocks::CHISELED_TUFF(), Ids::CHISELED_TUFF);
 		$reg->mapSimple(Blocks::CHISELED_TUFF_BRICKS(), Ids::CHISELED_TUFF_BRICKS);
+		$reg->mapSimple(Blocks::CINNABAR(), Ids::CINNABAR);
+		$reg->mapSimple(Blocks::CINNABAR_BRICKS(), Ids::CINNABAR_BRICKS);
 		$reg->mapSimple(Blocks::CLAY(), Ids::CLAY);
+		$reg->mapSimple(Blocks::CLIENT_REQUEST_PLACEHOLDER_BLOCK(), Ids::CLIENT_REQUEST_PLACEHOLDER_BLOCK);
+		$reg->mapSimple(Blocks::CLOSED_EYEBLOSSOM(), Ids::CLOSED_EYEBLOSSOM);
 		$reg->mapSimple(Blocks::COAL(), Ids::COAL_BLOCK);
 		$reg->mapSimple(Blocks::COAL_ORE(), Ids::COAL_ORE);
 		$reg->mapSimple(Blocks::COBBLED_DEEPSLATE(), Ids::COBBLED_DEEPSLATE);
 		$reg->mapSimple(Blocks::COBBLESTONE(), Ids::COBBLESTONE);
 		$reg->mapSimple(Blocks::COBWEB(), Ids::WEB);
+		$reg->mapSimple(Blocks::CONDUIT(), Ids::CONDUIT);
 		$reg->mapSimple(Blocks::COPPER_ORE(), Ids::COPPER_ORE);
+		$reg->mapSimple(Blocks::CORNFLOWER(), Ids::CORNFLOWER);
 		$reg->mapSimple(Blocks::CRACKED_DEEPSLATE_BRICKS(), Ids::CRACKED_DEEPSLATE_BRICKS);
 		$reg->mapSimple(Blocks::CRACKED_DEEPSLATE_TILES(), Ids::CRACKED_DEEPSLATE_TILES);
 		$reg->mapSimple(Blocks::CRACKED_NETHER_BRICKS(), Ids::CRACKED_NETHER_BRICKS);
 		$reg->mapSimple(Blocks::CRACKED_POLISHED_BLACKSTONE_BRICKS(), Ids::CRACKED_POLISHED_BLACKSTONE_BRICKS);
 		$reg->mapSimple(Blocks::CRACKED_STONE_BRICKS(), Ids::CRACKED_STONE_BRICKS);
 		$reg->mapSimple(Blocks::CRAFTING_TABLE(), Ids::CRAFTING_TABLE);
+		$reg->mapSimple(Blocks::CRIMSON_FUNGUS(), Ids::CRIMSON_FUNGUS);
+		$reg->mapSimple(Blocks::CRIMSON_NYLIUM(), Ids::CRIMSON_NYLIUM);
 		$reg->mapSimple(Blocks::CRIMSON_ROOTS(), Ids::CRIMSON_ROOTS);
 		$reg->mapSimple(Blocks::CRYING_OBSIDIAN(), Ids::CRYING_OBSIDIAN);
-		$reg->mapSimple(Blocks::DANDELION(), Ids::DANDELION);
 		$reg->mapSimple(Blocks::CUT_RED_SANDSTONE(), Ids::CUT_RED_SANDSTONE);
 		$reg->mapSimple(Blocks::CUT_SANDSTONE(), Ids::CUT_SANDSTONE);
+		$reg->mapSimple(Blocks::DANDELION(), Ids::DANDELION);
 		$reg->mapSimple(Blocks::DARK_PRISMARINE(), Ids::DARK_PRISMARINE);
 		$reg->mapSimple(Blocks::DEAD_BUSH(), Ids::DEADBUSH);
 		$reg->mapSimple(Blocks::DEEPSLATE_BRICKS(), Ids::DEEPSLATE_BRICKS);
@@ -272,11 +285,13 @@ final class VanillaBlockMappings{
 		$reg->mapSimple(Blocks::DEEPSLATE_IRON_ORE(), Ids::DEEPSLATE_IRON_ORE);
 		$reg->mapSimple(Blocks::DEEPSLATE_LAPIS_LAZULI_ORE(), Ids::DEEPSLATE_LAPIS_ORE);
 		$reg->mapSimple(Blocks::DEEPSLATE_TILES(), Ids::DEEPSLATE_TILES);
+		$reg->mapSimple(Blocks::DENY(), Ids::DENY);
 		$reg->mapSimple(Blocks::DIAMOND(), Ids::DIAMOND_BLOCK);
 		$reg->mapSimple(Blocks::DIAMOND_ORE(), Ids::DIAMOND_ORE);
 		$reg->mapSimple(Blocks::DIORITE(), Ids::DIORITE);
 		$reg->mapSimple(Blocks::DRAGON_EGG(), Ids::DRAGON_EGG);
 		$reg->mapSimple(Blocks::DRIED_KELP(), Ids::DRIED_KELP_BLOCK);
+		$reg->mapSimple(Blocks::DRIPSTONE_BLOCK(), Ids::DRIPSTONE_BLOCK);
 		$reg->mapSimple(Blocks::ELEMENT_ACTINIUM(), Ids::ELEMENT_89);
 		$reg->mapSimple(Blocks::ELEMENT_ALUMINUM(), Ids::ELEMENT_13);
 		$reg->mapSimple(Blocks::ELEMENT_AMERICIUM(), Ids::ELEMENT_95);
@@ -399,17 +414,22 @@ final class VanillaBlockMappings{
 		$reg->mapSimple(Blocks::EMERALD(), Ids::EMERALD_BLOCK);
 		$reg->mapSimple(Blocks::EMERALD_ORE(), Ids::EMERALD_ORE);
 		$reg->mapSimple(Blocks::ENCHANTING_TABLE(), Ids::ENCHANTING_TABLE);
+		$reg->mapSimple(Blocks::END_GATEWAY(), Ids::END_GATEWAY);
+		$reg->mapSimple(Blocks::END_PORTAL(), Ids::END_PORTAL);
 		$reg->mapSimple(Blocks::END_STONE(), Ids::END_STONE);
 		$reg->mapSimple(Blocks::END_STONE_BRICKS(), Ids::END_BRICKS);
 		$reg->mapSimple(Blocks::FERN(), Ids::FERN);
+		$reg->mapSimple(Blocks::FIREFLY_BUSH(), Ids::FIREFLY_BUSH);
 		$reg->mapSimple(Blocks::FLETCHING_TABLE(), Ids::FLETCHING_TABLE);
 		$reg->mapSimple(Blocks::FLOWERING_AZALEA(), Ids::FLOWERING_AZALEA);
+		$reg->mapSimple(Blocks::FROG_SPAWN(), Ids::FROG_SPAWN);
 		$reg->mapSimple(Blocks::GILDED_BLACKSTONE(), Ids::GILDED_BLACKSTONE);
 		$reg->mapSimple(Blocks::GLASS(), Ids::GLASS);
 		$reg->mapHorizontalConnections(Blocks::GLASS_PANE(), Ids::GLASS_PANE);
 		$reg->mapSimple(Blocks::GLOWING_OBSIDIAN(), Ids::GLOWINGOBSIDIAN);
 		$reg->mapSimple(Blocks::GLOWSTONE(), Ids::GLOWSTONE);
 		$reg->mapSimple(Blocks::GOLD(), Ids::GOLD_BLOCK);
+		$reg->mapSimple(Blocks::GOLDEN_DANDELION(), Ids::GOLDEN_DANDELION);
 		$reg->mapSimple(Blocks::GOLD_ORE(), Ids::GOLD_ORE);
 		$reg->mapSimple(Blocks::GRANITE(), Ids::GRANITE);
 		$reg->mapSimple(Blocks::GRASS(), Ids::GRASS_BLOCK);
@@ -421,6 +441,7 @@ final class VanillaBlockMappings{
 		$reg->mapHorizontalConnections(Blocks::HARDENED_GLASS_PANE(), Ids::HARD_GLASS_PANE);
 		$reg->mapSimple(Blocks::HEAVY_CORE(), Ids::HEAVY_CORE);
 		$reg->mapSimple(Blocks::HONEYCOMB(), Ids::HONEYCOMB_BLOCK);
+		$reg->mapSimple(Blocks::HONEY_BLOCK(), Ids::HONEY_BLOCK);
 		$reg->mapSimple(Blocks::ICE(), Ids::ICE);
 		$reg->mapSimple(Blocks::INFESTED_CHISELED_STONE_BRICK(), Ids::INFESTED_CHISELED_STONE_BRICKS);
 		$reg->mapSimple(Blocks::INFESTED_COBBLESTONE(), Ids::INFESTED_COBBLESTONE);
@@ -438,13 +459,18 @@ final class VanillaBlockMappings{
 		$reg->mapSimple(Blocks::LAPIS_LAZULI(), Ids::LAPIS_BLOCK);
 		$reg->mapSimple(Blocks::LAPIS_LAZULI_ORE(), Ids::LAPIS_ORE);
 		$reg->mapSimple(Blocks::LEGACY_STONECUTTER(), Ids::STONECUTTER);
+		$reg->mapSimple(Blocks::LILY_OF_THE_VALLEY(), Ids::LILY_OF_THE_VALLEY);
 		$reg->mapSimple(Blocks::LILY_PAD(), Ids::WATERLILY);
+		$reg->mapSimple(Blocks::LODESTONE(), Ids::LODESTONE);
 		$reg->mapSimple(Blocks::MAGMA(), Ids::MAGMA);
 		$reg->mapSimple(Blocks::MANGROVE_ROOTS(), Ids::MANGROVE_ROOTS);
 		$reg->mapSimple(Blocks::MELON(), Ids::MELON_BLOCK);
 		$reg->mapSimple(Blocks::MONSTER_SPAWNER(), Ids::MOB_SPAWNER);
 		$reg->mapSimple(Blocks::MOSSY_COBBLESTONE(), Ids::MOSSY_COBBLESTONE);
 		$reg->mapSimple(Blocks::MOSSY_STONE_BRICKS(), Ids::MOSSY_STONE_BRICKS);
+		$reg->mapSimple(Blocks::MOSS_BLOCK(), Ids::MOSS_BLOCK);
+		$reg->mapSimple(Blocks::MOSS_CARPET(), Ids::MOSS_CARPET);
+		$reg->mapSimple(Blocks::MOVING_BLOCK(), Ids::MOVING_BLOCK);
 		$reg->mapSimple(Blocks::MUD(), Ids::MUD);
 		$reg->mapSimple(Blocks::MUD_BRICKS(), Ids::MUD_BRICKS);
 		$reg->mapSimple(Blocks::MYCELIUM(), Ids::MYCELIUM);
@@ -455,19 +481,32 @@ final class VanillaBlockMappings{
 		$reg->mapSimple(Blocks::NETHER_GOLD_ORE(), Ids::NETHER_GOLD_ORE);
 		$reg->mapSimple(Blocks::NETHER_QUARTZ_ORE(), Ids::QUARTZ_ORE);
 		$reg->mapSimple(Blocks::NETHER_REACTOR_CORE(), Ids::NETHERREACTOR);
+		$reg->mapSimple(Blocks::NETHER_SPROUTS(), Ids::NETHER_SPROUTS);
 		$reg->mapSimple(Blocks::NETHER_WART_BLOCK(), Ids::NETHER_WART_BLOCK);
 		$reg->mapSimple(Blocks::NOTE_BLOCK(), Ids::NOTEBLOCK);
 		$reg->mapSimple(Blocks::OBSIDIAN(), Ids::OBSIDIAN);
+		$reg->mapSimple(Blocks::OPEN_EYEBLOSSOM(), Ids::OPEN_EYEBLOSSOM);
+		$reg->mapSimple(Blocks::ORANGE_TULIP(), Ids::ORANGE_TULIP);
+		$reg->mapSimple(Blocks::OXEYE_DAISY(), Ids::OXEYE_DAISY);
 		$reg->mapSimple(Blocks::PACKED_ICE(), Ids::PACKED_ICE);
+		$reg->mapSimple(Blocks::PACKED_ICE_BRICKS(), Ids::PACKED_ICE_BRICKS);
 		$reg->mapSimple(Blocks::PACKED_MUD(), Ids::PACKED_MUD);
+		$reg->mapSimple(Blocks::PALE_MOSS_BLOCK(), Ids::PALE_MOSS_BLOCK);
+		$reg->mapSimple(Blocks::PINK_TULIP(), Ids::PINK_TULIP);
 		$reg->mapSimple(Blocks::PODZOL(), Ids::PODZOL);
 		$reg->mapSimple(Blocks::POLISHED_ANDESITE(), Ids::POLISHED_ANDESITE);
 		$reg->mapSimple(Blocks::POLISHED_BLACKSTONE(), Ids::POLISHED_BLACKSTONE);
 		$reg->mapSimple(Blocks::POLISHED_BLACKSTONE_BRICKS(), Ids::POLISHED_BLACKSTONE_BRICKS);
+		$reg->mapSimple(Blocks::POLISHED_CALCITE(), Ids::POLISHED_CALCITE);
+		$reg->mapSimple(Blocks::POLISHED_CALCITE_BRICKS(), Ids::POLISHED_CALCITE_BRICKS);
+		$reg->mapSimple(Blocks::POLISHED_CINNABAR(), Ids::POLISHED_CINNABAR);
 		$reg->mapSimple(Blocks::POLISHED_DEEPSLATE(), Ids::POLISHED_DEEPSLATE);
 		$reg->mapSimple(Blocks::POLISHED_DIORITE(), Ids::POLISHED_DIORITE);
 		$reg->mapSimple(Blocks::POLISHED_GRANITE(), Ids::POLISHED_GRANITE);
+		$reg->mapSimple(Blocks::POLISHED_SULFUR(), Ids::POLISHED_SULFUR);
 		$reg->mapSimple(Blocks::POLISHED_TUFF(), Ids::POLISHED_TUFF);
+		$reg->mapSimple(Blocks::POPPY(), Ids::POPPY);
+		$reg->mapSimple(Blocks::POWDER_SNOW(), Ids::POWDER_SNOW);
 		$reg->mapSimple(Blocks::PRISMARINE(), Ids::PRISMARINE);
 		$reg->mapSimple(Blocks::PRISMARINE_BRICKS(), Ids::PRISMARINE_BRICKS);
 		$reg->mapSimple(Blocks::QUARTZ_BRICKS(), Ids::QUARTZ_BRICKS);
@@ -479,6 +518,8 @@ final class VanillaBlockMappings{
 		$reg->mapSimple(Blocks::RED_NETHER_BRICKS(), Ids::RED_NETHER_BRICK);
 		$reg->mapSimple(Blocks::RED_SAND(), Ids::RED_SAND);
 		$reg->mapSimple(Blocks::RED_SANDSTONE(), Ids::RED_SANDSTONE);
+		$reg->mapSimple(Blocks::RED_SHRUB(), Ids::RED_SHRUB);
+		$reg->mapSimple(Blocks::RED_TULIP(), Ids::RED_TULIP);
 		$reg->mapSimple(Blocks::REINFORCED_DEEPSLATE(), Ids::REINFORCED_DEEPSLATE);
 		$reg->mapSimple(Blocks::RESERVED6(), Ids::RESERVED6);
 		$reg->mapSimple(Blocks::RESIN(), Ids::RESIN_BLOCK);
@@ -487,6 +528,7 @@ final class VanillaBlockMappings{
 		$reg->mapSimple(Blocks::SANDSTONE(), Ids::SANDSTONE);
 		$reg->mapSimple(Blocks::SCULK(), Ids::SCULK);
 		$reg->mapSimple(Blocks::SEA_LANTERN(), Ids::SEA_LANTERN);
+		$reg->mapSimple(Blocks::SHORT_DRY_GRASS(), Ids::SHORT_DRY_GRASS);
 		$reg->mapSimple(Blocks::SHROOMLIGHT(), Ids::SHROOMLIGHT);
 		$reg->mapSimple(Blocks::SHULKER_BOX(), Ids::UNDYED_SHULKER_BOX);
 		$reg->mapSimple(Blocks::SLIME(), Ids::SLIME);
@@ -496,48 +538,29 @@ final class VanillaBlockMappings{
 		$reg->mapSimple(Blocks::SMOOTH_SANDSTONE(), Ids::SMOOTH_SANDSTONE);
 		$reg->mapSimple(Blocks::SMOOTH_STONE(), Ids::SMOOTH_STONE);
 		$reg->mapSimple(Blocks::SNOW(), Ids::SNOW);
+		$reg->mapSimple(Blocks::SNOW_BRICKS(), Ids::SNOW_BRICKS);
 		$reg->mapSimple(Blocks::SOUL_SAND(), Ids::SOUL_SAND);
 		$reg->mapSimple(Blocks::SOUL_SOIL(), Ids::SOUL_SOIL);
 		$reg->mapSimple(Blocks::SPORE_BLOSSOM(), Ids::SPORE_BLOSSOM);
 		$reg->mapSimple(Blocks::STONE(), Ids::STONE);
 		$reg->mapSimple(Blocks::STONE_BRICKS(), Ids::STONE_BRICKS);
 		$reg->mapSimple(Blocks::STRUCTURE_VOID(), Ids::STRUCTURE_VOID);
+		$reg->mapSimple(Blocks::SULFUR(), Ids::SULFUR);
+		$reg->mapSimple(Blocks::SULFUR_BRICKS(), Ids::SULFUR_BRICKS);
+		$reg->mapSimple(Blocks::TALL_DRY_GRASS(), Ids::TALL_DRY_GRASS);
 		$reg->mapSimple(Blocks::TALL_GRASS(), Ids::SHORT_GRASS);  //no, this is not a typo - tall_grass is now the double block, just to be confusing :(
+		$reg->mapSimple(Blocks::TARGET(), Ids::TARGET);
 		$reg->mapSimple(Blocks::TINTED_GLASS(), Ids::TINTED_GLASS);
 		$reg->mapSimple(Blocks::TORCHFLOWER(), Ids::TORCHFLOWER);
 		$reg->mapSimple(Blocks::TUFF(), Ids::TUFF);
 		$reg->mapSimple(Blocks::TUFF_BRICKS(), Ids::TUFF_BRICKS);
-		$reg->mapSimple(Blocks::WARPED_WART_BLOCK(), Ids::WARPED_WART_BLOCK);
-		$reg->mapSimple(Blocks::WARPED_ROOTS(), Ids::WARPED_ROOTS);
-		$reg->mapSimple(Blocks::WITHER_ROSE(), Ids::WITHER_ROSE);
-
-		$reg->mapSimple(Blocks::ALLIUM(), Ids::ALLIUM);
-		$reg->mapSimple(Blocks::CORNFLOWER(), Ids::CORNFLOWER);
-		$reg->mapSimple(Blocks::AZURE_BLUET(), Ids::AZURE_BLUET);
-		$reg->mapSimple(Blocks::LILY_OF_THE_VALLEY(), Ids::LILY_OF_THE_VALLEY);
-		$reg->mapSimple(Blocks::BLUE_ORCHID(), Ids::BLUE_ORCHID);
-		$reg->mapSimple(Blocks::OXEYE_DAISY(), Ids::OXEYE_DAISY);
-		$reg->mapSimple(Blocks::POPPY(), Ids::POPPY);
-		$reg->mapSimple(Blocks::ORANGE_TULIP(), Ids::ORANGE_TULIP);
-		$reg->mapSimple(Blocks::PINK_TULIP(), Ids::PINK_TULIP);
-		$reg->mapSimple(Blocks::RED_TULIP(), Ids::RED_TULIP);
-		$reg->mapSimple(Blocks::WHITE_TULIP(), Ids::WHITE_TULIP);
-
-		$reg->mapSimple(Blocks::CACTUS_FLOWER(), Ids::CACTUS_FLOWER);
-		$reg->mapSimple(Blocks::CRIMSON_FUNGUS(), Ids::CRIMSON_FUNGUS);
+		$reg->mapSimple(Blocks::UNKNOWN(), Ids::UNKNOWN);
 		$reg->mapSimple(Blocks::WARPED_FUNGUS(), Ids::WARPED_FUNGUS);
-		$reg->mapSimple(Blocks::NETHER_SPROUTS(), Ids::NETHER_SPROUTS);
-		$reg->mapSimple(Blocks::CRIMSON_NYLIUM(), Ids::CRIMSON_NYLIUM);
 		$reg->mapSimple(Blocks::WARPED_NYLIUM(), Ids::WARPED_NYLIUM);
-
-		$reg->mapSimple(Blocks::SULFUR(), Ids::SULFUR);
-		$reg->mapSimple(Blocks::POLISHED_SULFUR(), Ids::POLISHED_SULFUR);
-		$reg->mapSimple(Blocks::SULFUR_BRICKS(), Ids::SULFUR_BRICKS);
-		$reg->mapSimple(Blocks::CHISELED_SULFUR(), Ids::CHISELED_SULFUR);
-		$reg->mapSimple(Blocks::CINNABAR(), Ids::CINNABAR);
-		$reg->mapSimple(Blocks::POLISHED_CINNABAR(), Ids::POLISHED_CINNABAR);
-		$reg->mapSimple(Blocks::CINNABAR_BRICKS(), Ids::CINNABAR_BRICKS);
-		$reg->mapSimple(Blocks::CHISELED_CINNABAR(), Ids::CHISELED_CINNABAR);
+		$reg->mapSimple(Blocks::WARPED_ROOTS(), Ids::WARPED_ROOTS);
+		$reg->mapSimple(Blocks::WARPED_WART_BLOCK(), Ids::WARPED_WART_BLOCK);
+		$reg->mapSimple(Blocks::WHITE_TULIP(), Ids::WHITE_TULIP);
+		$reg->mapSimple(Blocks::WITHER_ROSE(), Ids::WITHER_ROSE);
 	}
 
 	private static function registerColoredMappings(BlockSerializerDeserializerRegistrar $reg, CommonProperties $commonProperties) : void{
@@ -981,6 +1004,7 @@ final class VanillaBlockMappings{
 		$reg->mapSlab(Blocks::ANDESITE_SLAB(), "andesite");
 		$reg->mapSlab(Blocks::BLACKSTONE_SLAB(), "blackstone");
 		$reg->mapSlab(Blocks::BRICK_SLAB(), "brick");
+		$reg->mapSlab(Blocks::CALCITE_SLAB(), "calcite");
 		$reg->mapSlab(Blocks::CINNABAR_BRICK_SLAB(), "cinnabar_brick");
 		$reg->mapSlab(Blocks::CINNABAR_SLAB(), "cinnabar");
 		$reg->mapSlab(Blocks::COBBLED_DEEPSLATE_SLAB(), "cobbled_deepslate");
@@ -998,9 +1022,12 @@ final class VanillaBlockMappings{
 		$reg->mapSlab(Blocks::MOSSY_STONE_BRICK_SLAB(), "mossy_stone_brick");
 		$reg->mapSlab(Blocks::MUD_BRICK_SLAB(), "mud_brick");
 		$reg->mapSlab(Blocks::NETHER_BRICK_SLAB(), "nether_brick");
+		$reg->mapSlab(Blocks::PACKED_ICE_BRICK_SLAB(), "packed_ice_brick");
 		$reg->mapSlab(Blocks::POLISHED_ANDESITE_SLAB(), "polished_andesite");
 		$reg->mapSlab(Blocks::POLISHED_BLACKSTONE_BRICK_SLAB(), "polished_blackstone_brick");
 		$reg->mapSlab(Blocks::POLISHED_BLACKSTONE_SLAB(), "polished_blackstone");
+		$reg->mapSlab(Blocks::POLISHED_CALCITE_BRICK_SLAB(), "polished_calcite_brick");
+		$reg->mapSlab(Blocks::POLISHED_CALCITE_SLAB(), "polished_calcite");
 		$reg->mapSlab(Blocks::POLISHED_CINNABAR_SLAB(), "polished_cinnabar");
 		$reg->mapSlab(Blocks::POLISHED_DEEPSLATE_SLAB(), "polished_deepslate");
 		$reg->mapSlab(Blocks::POLISHED_DIORITE_SLAB(), "polished_diorite");
@@ -1019,14 +1046,10 @@ final class VanillaBlockMappings{
 		$reg->mapSlab(Blocks::SMOOTH_RED_SANDSTONE_SLAB(), "smooth_red_sandstone");
 		$reg->mapSlab(Blocks::SMOOTH_SANDSTONE_SLAB(), "smooth_sandstone");
 		$reg->mapSlab(Blocks::SMOOTH_STONE_SLAB(), "smooth_stone");
+		$reg->mapSlab(Blocks::SNOW_BRICK_SLAB(), "snow_brick");
 		$reg->mapSlab(Blocks::STONE_BRICK_SLAB(), "stone_brick");
 		$reg->mapSlab(Blocks::STONE_SLAB(), "normal_stone");
 		$reg->mapSlab(Blocks::SULFUR_BRICK_SLAB(), "sulfur_brick");
-		$reg->mapSlab(Blocks::CALCITE_SLAB(), "calcite");
-		$reg->mapSlab(Blocks::POLISHED_CALCITE_SLAB(), "polished_calcite");
-		$reg->mapSlab(Blocks::POLISHED_CALCITE_BRICK_SLAB(), "polished_calcite_brick");
-		$reg->mapSlab(Blocks::PACKED_ICE_BRICK_SLAB(), "packed_ice_brick");
-		$reg->mapSlab(Blocks::SNOW_BRICK_SLAB(), "snow_brick");
 		$reg->mapSlab(Blocks::SULFUR_SLAB(), "sulfur");
 		$reg->mapSlab(Blocks::TUFF_BRICK_SLAB(), "tuff_brick");
 		$reg->mapSlab(Blocks::TUFF_SLAB(), "tuff");
@@ -1036,6 +1059,7 @@ final class VanillaBlockMappings{
 		$reg->mapStairs(Blocks::ANDESITE_STAIRS(), Ids::ANDESITE_STAIRS);
 		$reg->mapStairs(Blocks::BLACKSTONE_STAIRS(), Ids::BLACKSTONE_STAIRS);
 		$reg->mapStairs(Blocks::BRICK_STAIRS(), Ids::BRICK_STAIRS);
+		$reg->mapStairs(Blocks::CALCITE_STAIRS(), Ids::CALCITE_STAIRS);
 		$reg->mapStairs(Blocks::CINNABAR_BRICK_STAIRS(), Ids::CINNABAR_BRICK_STAIRS);
 		$reg->mapStairs(Blocks::CINNABAR_STAIRS(), Ids::CINNABAR_STAIRS);
 		$reg->mapStairs(Blocks::COBBLED_DEEPSLATE_STAIRS(), Ids::COBBLED_DEEPSLATE_STAIRS);
@@ -1050,9 +1074,12 @@ final class VanillaBlockMappings{
 		$reg->mapStairs(Blocks::MOSSY_STONE_BRICK_STAIRS(), Ids::MOSSY_STONE_BRICK_STAIRS);
 		$reg->mapStairs(Blocks::MUD_BRICK_STAIRS(), Ids::MUD_BRICK_STAIRS);
 		$reg->mapStairs(Blocks::NETHER_BRICK_STAIRS(), Ids::NETHER_BRICK_STAIRS);
+		$reg->mapStairs(Blocks::PACKED_ICE_BRICK_STAIRS(), Ids::PACKED_ICE_BRICK_STAIRS);
 		$reg->mapStairs(Blocks::POLISHED_ANDESITE_STAIRS(), Ids::POLISHED_ANDESITE_STAIRS);
 		$reg->mapStairs(Blocks::POLISHED_BLACKSTONE_BRICK_STAIRS(), Ids::POLISHED_BLACKSTONE_BRICK_STAIRS);
 		$reg->mapStairs(Blocks::POLISHED_BLACKSTONE_STAIRS(), Ids::POLISHED_BLACKSTONE_STAIRS);
+		$reg->mapStairs(Blocks::POLISHED_CALCITE_BRICK_STAIRS(), Ids::POLISHED_CALCITE_BRICK_STAIRS);
+		$reg->mapStairs(Blocks::POLISHED_CALCITE_STAIRS(), Ids::POLISHED_CALCITE_STAIRS);
 		$reg->mapStairs(Blocks::POLISHED_CINNABAR_STAIRS(), Ids::POLISHED_CINNABAR_STAIRS);
 		$reg->mapStairs(Blocks::POLISHED_DEEPSLATE_STAIRS(), Ids::POLISHED_DEEPSLATE_STAIRS);
 		$reg->mapStairs(Blocks::POLISHED_DIORITE_STAIRS(), Ids::POLISHED_DIORITE_STAIRS);
@@ -1070,14 +1097,10 @@ final class VanillaBlockMappings{
 		$reg->mapStairs(Blocks::SMOOTH_QUARTZ_STAIRS(), Ids::SMOOTH_QUARTZ_STAIRS);
 		$reg->mapStairs(Blocks::SMOOTH_RED_SANDSTONE_STAIRS(), Ids::SMOOTH_RED_SANDSTONE_STAIRS);
 		$reg->mapStairs(Blocks::SMOOTH_SANDSTONE_STAIRS(), Ids::SMOOTH_SANDSTONE_STAIRS);
+		$reg->mapStairs(Blocks::SNOW_BRICK_STAIRS(), Ids::SNOW_BRICK_STAIRS);
 		$reg->mapStairs(Blocks::STONE_BRICK_STAIRS(), Ids::STONE_BRICK_STAIRS);
 		$reg->mapStairs(Blocks::STONE_STAIRS(), Ids::NORMAL_STONE_STAIRS);
 		$reg->mapStairs(Blocks::SULFUR_BRICK_STAIRS(), Ids::SULFUR_BRICK_STAIRS);
-		$reg->mapStairs(Blocks::CALCITE_STAIRS(), Ids::CALCITE_STAIRS);
-		$reg->mapStairs(Blocks::POLISHED_CALCITE_STAIRS(), Ids::POLISHED_CALCITE_STAIRS);
-		$reg->mapStairs(Blocks::POLISHED_CALCITE_BRICK_STAIRS(), Ids::POLISHED_CALCITE_BRICK_STAIRS);
-		$reg->mapStairs(Blocks::PACKED_ICE_BRICK_STAIRS(), Ids::PACKED_ICE_BRICK_STAIRS);
-		$reg->mapStairs(Blocks::SNOW_BRICK_STAIRS(), Ids::SNOW_BRICK_STAIRS);
 		$reg->mapStairs(Blocks::SULFUR_STAIRS(), Ids::SULFUR_STAIRS);
 		$reg->mapStairs(Blocks::TUFF_BRICK_STAIRS(), Ids::TUFF_BRICK_STAIRS);
 		$reg->mapStairs(Blocks::TUFF_STAIRS(), Ids::TUFF_STAIRS);
@@ -1088,6 +1111,7 @@ final class VanillaBlockMappings{
 			Ids::ANDESITE_WALL => Blocks::ANDESITE_WALL(),
 			Ids::BLACKSTONE_WALL => Blocks::BLACKSTONE_WALL(),
 			Ids::BRICK_WALL => Blocks::BRICK_WALL(),
+			Ids::CALCITE_WALL => Blocks::CALCITE_WALL(),
 			Ids::CINNABAR_BRICK_WALL => Blocks::CINNABAR_BRICK_WALL(),
 			Ids::CINNABAR_WALL => Blocks::CINNABAR_WALL(),
 			Ids::COBBLED_DEEPSLATE_WALL => Blocks::COBBLED_DEEPSLATE_WALL(),
@@ -1101,8 +1125,11 @@ final class VanillaBlockMappings{
 			Ids::MOSSY_STONE_BRICK_WALL => Blocks::MOSSY_STONE_BRICK_WALL(),
 			Ids::MUD_BRICK_WALL => Blocks::MUD_BRICK_WALL(),
 			Ids::NETHER_BRICK_WALL => Blocks::NETHER_BRICK_WALL(),
+			Ids::PACKED_ICE_BRICK_WALL => Blocks::PACKED_ICE_BRICK_WALL(),
 			Ids::POLISHED_BLACKSTONE_BRICK_WALL => Blocks::POLISHED_BLACKSTONE_BRICK_WALL(),
 			Ids::POLISHED_BLACKSTONE_WALL => Blocks::POLISHED_BLACKSTONE_WALL(),
+			Ids::POLISHED_CALCITE_BRICK_WALL => Blocks::POLISHED_CALCITE_BRICK_WALL(),
+			Ids::POLISHED_CALCITE_WALL => Blocks::POLISHED_CALCITE_WALL(),
 			Ids::POLISHED_CINNABAR_WALL => Blocks::POLISHED_CINNABAR_WALL(),
 			Ids::POLISHED_DEEPSLATE_WALL => Blocks::POLISHED_DEEPSLATE_WALL(),
 			Ids::POLISHED_SULFUR_WALL => Blocks::POLISHED_SULFUR_WALL(),
@@ -1112,13 +1139,9 @@ final class VanillaBlockMappings{
 			Ids::RED_SANDSTONE_WALL => Blocks::RED_SANDSTONE_WALL(),
 			Ids::RESIN_BRICK_WALL => Blocks::RESIN_BRICK_WALL(),
 			Ids::SANDSTONE_WALL => Blocks::SANDSTONE_WALL(),
+			Ids::SNOW_BRICK_WALL => Blocks::SNOW_BRICK_WALL(),
 			Ids::STONE_BRICK_WALL => Blocks::STONE_BRICK_WALL(),
 			Ids::SULFUR_BRICK_WALL => Blocks::SULFUR_BRICK_WALL(),
-			Ids::CALCITE_WALL => Blocks::CALCITE_WALL(),
-			Ids::POLISHED_CALCITE_WALL => Blocks::POLISHED_CALCITE_WALL(),
-			Ids::POLISHED_CALCITE_BRICK_WALL => Blocks::POLISHED_CALCITE_BRICK_WALL(),
-			Ids::PACKED_ICE_BRICK_WALL => Blocks::PACKED_ICE_BRICK_WALL(),
-			Ids::SNOW_BRICK_WALL => Blocks::SNOW_BRICK_WALL(),
 			Ids::SULFUR_WALL => Blocks::SULFUR_WALL(),
 			Ids::TUFF_BRICK_WALL => Blocks::TUFF_BRICK_WALL(),
 			Ids::TUFF_WALL => Blocks::TUFF_WALL()
@@ -1920,29 +1943,19 @@ final class VanillaBlockMappings{
 	}
 
 	private static function registerVegetationMappings(BlockSerializerDeserializerRegistrar $reg, CommonProperties $commonProperties) : void{
-		$reg->mapSimple(Blocks::BUSH(), Ids::BUSH);
-		$reg->mapSimple(Blocks::FIREFLY_BUSH(), Ids::FIREFLY_BUSH);
-		$reg->mapSimple(Blocks::GOLDEN_DANDELION(), Ids::GOLDEN_DANDELION);
-		$reg->mapSimple(Blocks::RED_SHRUB(), Ids::RED_SHRUB);
-		$reg->mapSimple(Blocks::SHORT_DRY_GRASS(), Ids::SHORT_DRY_GRASS);
-		$reg->mapSimple(Blocks::TALL_DRY_GRASS(), Ids::TALL_DRY_GRASS);
-		$reg->mapSimple(Blocks::CLOSED_EYEBLOSSOM(), Ids::CLOSED_EYEBLOSSOM);
-		$reg->mapSimple(Blocks::OPEN_EYEBLOSSOM(), Ids::OPEN_EYEBLOSSOM);
-		$reg->mapSimple(Blocks::MOSS_BLOCK(), Ids::MOSS_BLOCK);
-		$reg->mapSimple(Blocks::MOSS_CARPET(), Ids::MOSS_CARPET);
-		$reg->mapSimple(Blocks::PALE_MOSS_BLOCK(), Ids::PALE_MOSS_BLOCK);
-
 		//only 0-3 are used, but GROWTH can go up to 7
 		$segments = [
 			new IntProperty(StateNames::GROWTH, 0, 7, fn(SegmentedPlant $b) => $b->getCount(), fn(SegmentedPlant $b, int $v) => $b->setCount(min($v, SegmentedPlant::MAX_COUNT)), offset: 1),
 			$commonProperties->horizontalFacingCardinal
 		];
-		$reg->mapModel(Model::create(Blocks::PINK_PETALS(), Ids::PINK_PETALS)->properties($segments));
 		$reg->mapModel(Model::create(Blocks::LEAF_LITTER(), Ids::LEAF_LITTER)->properties($segments));
+		$reg->mapModel(Model::create(Blocks::PINK_PETALS(), Ids::PINK_PETALS)->properties($segments));
 		$reg->mapModel(Model::create(Blocks::WILDFLOWERS(), Ids::WILDFLOWERS)->properties($segments));
+
 		$reg->mapModel(Model::create(Blocks::PALE_HANGING_MOSS(), Ids::PALE_HANGING_MOSS)->properties([
 			new BoolProperty(StateNames::TIP, fn(PaleHangingMoss $b) => $b->isTip(), fn(PaleHangingMoss $b, bool $v) => $b->setTip($v))
 		]));
+
 		$paleMossCarpetProperties = [
 			new BoolProperty(StateNames::UPPER_BLOCK_BIT, fn(PaleMossCarpet $b) => $b->isTop(), fn(PaleMossCarpet $b, bool $v) => $b->setTop($v))
 		];
@@ -1960,6 +1973,7 @@ final class VanillaBlockMappings{
 			);
 		}
 		$reg->mapModel(Model::create(Blocks::PALE_MOSS_CARPET(), Ids::PALE_MOSS_CARPET)->properties($paleMossCarpetProperties));
+
 		$reg->mapModel(Model::create(Blocks::SHELF_MUSHROOM(), Ids::SHELF_MUSHROOM)->properties([
 			new IntProperty(StateNames::GROWTH, 0, 1, fn(ShelfMushroom $b) => $b->getAge(), fn(ShelfMushroom $b, int $v) => $b->setAge($v)),
 			$commonProperties->horizontalFacingCardinal
@@ -1967,7 +1981,6 @@ final class VanillaBlockMappings{
 	}
 
 	private static function registerAquaticMappings(BlockSerializerDeserializerRegistrar $reg, CommonProperties $commonProperties) : void{
-		$reg->mapSimple(Blocks::FROG_SPAWN(), Ids::FROG_SPAWN);
 		$reg->mapModel(Model::create(Blocks::BUBBLE_COLUMN(), Ids::BUBBLE_COLUMN)->properties([
 			new BoolProperty(StateNames::DRAG_DOWN, fn(BubbleColumn $b) => $b->isDragDown(), fn(BubbleColumn $b, bool $v) => $b->setDragDown($v))
 		]));
@@ -2002,9 +2015,10 @@ final class VanillaBlockMappings{
 	}
 
 	private static function registerPhysicalMappings(BlockSerializerDeserializerRegistrar $reg, CommonProperties $commonProperties) : void{
-		$reg->mapSimple(Blocks::DRIPSTONE_BLOCK(), Ids::DRIPSTONE_BLOCK);
-		$reg->mapSimple(Blocks::HONEY_BLOCK(), Ids::HONEY_BLOCK);
-		$reg->mapSimple(Blocks::POWDER_SNOW(), Ids::POWDER_SNOW);
+		$reg->mapModel(Model::create(Blocks::BRITTLE_ICE(), Ids::BRITTLE_ICE)->properties([
+			new IntProperty(StateNames::AGE, 0, BrittleIce::MAX_AGE, fn(BrittleIce $b) => $b->getAge(), fn(BrittleIce $b, int $v) => $b->setAge($v))
+		]));
+		$reg->mapModel(Model::create(Blocks::ICE_CRYSTAL(), Ids::ICE_CRYSTAL)->properties([$commonProperties->blockFace]));
 
 		$spikeProperties = [
 			new ValueFromStringProperty(StateNames::DRIPSTONE_THICKNESS, EnumFromRawStateMap::string(DripstoneThickness::class, fn(DripstoneThickness $case) => match($case){
@@ -2016,12 +2030,11 @@ final class VanillaBlockMappings{
 			}), fn(PointedDripstone $b) => $b->getThickness(), fn(PointedDripstone $b, DripstoneThickness $v) => $b->setThickness($v)),
 			new BoolProperty(StateNames::HANGING, fn(PointedDripstone $b) => $b->isHanging(), fn(PointedDripstone $b, bool $v) => $b->setHanging($v))
 		];
-		$reg->mapModel(Model::create(Blocks::POINTED_DRIPSTONE(), Ids::POINTED_DRIPSTONE)->properties($spikeProperties));
-		$reg->mapModel(Model::create(Blocks::SULFUR_SPIKE(), Ids::SULFUR_SPIKE)->properties($spikeProperties));
 		$reg->mapModel(Model::create(Blocks::ICICLE(), Ids::ICICLE)->properties([
 			...$spikeProperties,
 			new BoolProperty(StateNames::ATTACHED_BIT, fn(Icicle $b) => $b->isAttached(), fn(Icicle $b, bool $v) => $b->setAttached($v))
 		]));
+		$reg->mapModel(Model::create(Blocks::POINTED_DRIPSTONE(), Ids::POINTED_DRIPSTONE)->properties($spikeProperties));
 
 		$reg->mapModel(Model::create(Blocks::SCAFFOLDING(), Ids::SCAFFOLDING)->properties([
 			new IntProperty(StateNames::STABILITY, 0, 7, fn(Scaffolding $b) => $b->getStability(), fn(Scaffolding $b, int $v) => $b->setStability($v)),
@@ -2029,36 +2042,30 @@ final class VanillaBlockMappings{
 			new BoolProperty(StateNames::STABILITY_CHECK, fn(Scaffolding $b) => $b->hasStabilityCheck(), fn(Scaffolding $b, bool $v) => $b->setStabilityCheck($v))
 		]));
 
+		$reg->mapModel(Model::create(Blocks::SULFUR_SPIKE(), Ids::SULFUR_SPIKE)->properties($spikeProperties));
+
 		foreach([
-			[Blocks::SUSPICIOUS_SAND(), Ids::SUSPICIOUS_SAND],
-			[Blocks::SUSPICIOUS_GRAVEL(), Ids::SUSPICIOUS_GRAVEL]
+			[Blocks::SUSPICIOUS_GRAVEL(), Ids::SUSPICIOUS_GRAVEL],
+			[Blocks::SUSPICIOUS_SAND(), Ids::SUSPICIOUS_SAND]
 		] as [$block, $id]){
 			$reg->mapModel(Model::create($block, $id)->properties([
 				new IntProperty(StateNames::BRUSHED_PROGRESS, 0, 3, fn(SuspiciousSand $b) => $b->getBrushedProgress(), fn(SuspiciousSand $b, int $v) => $b->setBrushedProgress($v)),
 				new BoolProperty(StateNames::HANGING, fn(SuspiciousSand $b) => $b->isHanging(), fn(SuspiciousSand $b, bool $v) => $b->setHanging($v))
 			]));
 		}
-
-		$reg->mapModel(Model::create(Blocks::BRITTLE_ICE(), Ids::BRITTLE_ICE)->properties([
-			new IntProperty(StateNames::AGE, 0, BrittleIce::MAX_AGE, fn(BrittleIce $b) => $b->getAge(), fn(BrittleIce $b, int $v) => $b->setAge($v))
-		]));
-		$reg->mapModel(Model::create(Blocks::ICE_CRYSTAL(), Ids::ICE_CRYSTAL)->properties([$commonProperties->blockFace]));
 	}
 
 	private static function registerUtilityMappings(BlockSerializerDeserializerRegistrar $reg, CommonProperties $commonProperties) : void{
-		$reg->mapSimple(Blocks::CONDUIT(), Ids::CONDUIT);
-		$reg->mapSimple(Blocks::LODESTONE(), Ids::LODESTONE);
-		$reg->mapSimple(Blocks::TARGET(), Ids::TARGET);
-
 		foreach([
-			[Blocks::BEE_NEST(), Ids::BEE_NEST],
 			[Blocks::BEEHIVE(), Ids::BEEHIVE],
+			[Blocks::BEE_NEST(), Ids::BEE_NEST],
 		] as [$block, $id]){
 			$reg->mapModel(Model::create($block, $id)->properties([
 				$commonProperties->horizontalFacingSWNE,
 				new IntProperty(StateNames::HONEY_LEVEL, 0, Beehive::MAX_HONEY_LEVEL, fn(Beehive $b) => $b->getHoneyLevel(), fn(Beehive $b, int $v) => $b->setHoneyLevel($v))
 			]));
 		}
+
 		$reg->mapModel(Model::create(Blocks::COMPOSTER(), Ids::COMPOSTER)->properties([
 			new IntProperty(StateNames::COMPOSTER_FILL_LEVEL, 0, Composter::READY_LEVEL, fn(Composter $b) => $b->getFillLevel(), fn(Composter $b, int $v) => $b->setFillLevel($v))
 		]));
@@ -2085,21 +2092,20 @@ final class VanillaBlockMappings{
 	}
 
 	private static function registerSculkAndTrialMappings(BlockSerializerDeserializerRegistrar $reg, CommonProperties $commonProperties) : void{
-		$reg->mapModel(Model::create(Blocks::SCULK_VEIN(), Ids::SCULK_VEIN)->properties([$commonProperties->multiFacingFlags]));
-		$reg->mapModel(Model::create(Blocks::SCULK_CATALYST(), Ids::SCULK_CATALYST)->properties([
-			new BoolProperty(StateNames::BLOOM, fn(SculkCatalyst $b) => $b->isBloom(), fn(SculkCatalyst $b, bool $v) => $b->setBloom($v)),
-		]));
-		$reg->mapModel(Model::create(Blocks::SCULK_SHRIEKER(), Ids::SCULK_SHRIEKER)->properties([
-			new BoolProperty(StateNames::ACTIVE, fn(SculkShrieker $b) => $b->isActive(), fn(SculkShrieker $b, bool $v) => $b->setActive($v)),
-			new BoolProperty(StateNames::CAN_SUMMON, fn(SculkShrieker $b) => $b->canSummon(), fn(SculkShrieker $b, bool $v) => $b->setCanSummon($v)),
-		]));
-
 		$sculkSensorPhase = new IntProperty(StateNames::SCULK_SENSOR_PHASE, 0, 2, fn(SculkSensor $b) => $b->getPhase()->value, fn(SculkSensor $b, int $v) => $b->setPhase(SculkSensorPhase::from($v)));
-		$reg->mapModel(Model::create(Blocks::SCULK_SENSOR(), Ids::SCULK_SENSOR)->properties([$sculkSensorPhase]));
 		$reg->mapModel(Model::create(Blocks::CALIBRATED_SCULK_SENSOR(), Ids::CALIBRATED_SCULK_SENSOR)->properties([
 			$commonProperties->horizontalFacingCardinal,
 			$sculkSensorPhase,
 		]));
+		$reg->mapModel(Model::create(Blocks::SCULK_CATALYST(), Ids::SCULK_CATALYST)->properties([
+			new BoolProperty(StateNames::BLOOM, fn(SculkCatalyst $b) => $b->isBloom(), fn(SculkCatalyst $b, bool $v) => $b->setBloom($v)),
+		]));
+		$reg->mapModel(Model::create(Blocks::SCULK_SENSOR(), Ids::SCULK_SENSOR)->properties([$sculkSensorPhase]));
+		$reg->mapModel(Model::create(Blocks::SCULK_SHRIEKER(), Ids::SCULK_SHRIEKER)->properties([
+			new BoolProperty(StateNames::ACTIVE, fn(SculkShrieker $b) => $b->isActive(), fn(SculkShrieker $b, bool $v) => $b->setActive($v)),
+			new BoolProperty(StateNames::CAN_SUMMON, fn(SculkShrieker $b) => $b->canSummon(), fn(SculkShrieker $b, bool $v) => $b->setCanSummon($v)),
+		]));
+		$reg->mapModel(Model::create(Blocks::SCULK_VEIN(), Ids::SCULK_VEIN)->properties([$commonProperties->multiFacingFlags]));
 
 		$reg->mapModel(Model::create(Blocks::TRIAL_SPAWNER(), Ids::TRIAL_SPAWNER)->properties([
 			new IntProperty(StateNames::TRIAL_SPAWNER_STATE, 0, 5, fn(TrialSpawner $b) => $b->getState()->value, fn(TrialSpawner $b, int $v) => $b->setState(TrialSpawnerState::from($v))),
@@ -2118,15 +2124,15 @@ final class VanillaBlockMappings{
 	}
 
 	private static function registerMechanismMappings(BlockSerializerDeserializerRegistrar $reg, CommonProperties $commonProperties) : void{
-		$triggered = new BoolProperty(StateNames::TRIGGERED_BIT, fn(Dispenser $b) => $b->isTriggered(), fn(Dispenser $b, bool $v) => $b->setTriggered($v));
-		$reg->mapModel(Model::create(Blocks::DISPENSER(), Ids::DISPENSER)->properties([$commonProperties->anyFacingClassic, $triggered]));
-		$reg->mapModel(Model::create(Blocks::DROPPER(), Ids::DROPPER)->properties([$commonProperties->anyFacingClassic, $triggered]));
-
 		$reg->mapModel(Model::create(Blocks::CRAFTER(), Ids::CRAFTER)->properties([
 			new ValueFromStringProperty(StateNames::ORIENTATION, EnumFromRawStateMap::string(CrafterOrientation::class, fn(CrafterOrientation $case) => strtolower($case->name)), fn(Crafter $b) => $b->getOrientation(), fn(Crafter $b, CrafterOrientation $v) => $b->setOrientation($v)),
 			new BoolProperty(StateNames::CRAFTING, fn(Crafter $b) => $b->isCrafting(), fn(Crafter $b, bool $v) => $b->setCrafting($v)),
 			new BoolProperty(StateNames::TRIGGERED_BIT, fn(Crafter $b) => $b->isTriggered(), fn(Crafter $b, bool $v) => $b->setTriggered($v)),
 		]));
+
+		$triggered = new BoolProperty(StateNames::TRIGGERED_BIT, fn(Dispenser $b) => $b->isTriggered(), fn(Dispenser $b, bool $v) => $b->setTriggered($v));
+		$reg->mapModel(Model::create(Blocks::DISPENSER(), Ids::DISPENSER)->properties([$commonProperties->anyFacingClassic, $triggered]));
+		$reg->mapModel(Model::create(Blocks::DROPPER(), Ids::DROPPER)->properties([$commonProperties->anyFacingClassic, $triggered]));
 
 		$reg->mapModel(Model::create(Blocks::OBSERVER(), Ids::OBSERVER)->properties([
 			new ValueFromStringProperty(StateNames::MC_FACING_DIRECTION, ValueMappings::getInstance()->blockFace, fn(Observer $b) => $b->getFacing(), fn(Observer $b, int $v) => $b->setFacing($v)),
@@ -2148,36 +2154,28 @@ final class VanillaBlockMappings{
 			fn(AnyFacing $b, int $v) => $b->setFacing($v)
 		);
 		$reg->mapModel(Model::create(Blocks::PISTON(), Ids::PISTON)->properties([$pistonFacing]));
-		$reg->mapModel(Model::create(Blocks::STICKY_PISTON(), Ids::STICKY_PISTON)->properties([$pistonFacing]));
 		$reg->mapModel(Model::create(Blocks::PISTON_ARM_COLLISION(), Ids::PISTON_ARM_COLLISION)->properties([$pistonFacing]));
+		$reg->mapModel(Model::create(Blocks::STICKY_PISTON(), Ids::STICKY_PISTON)->properties([$pistonFacing]));
 		$reg->mapModel(Model::create(Blocks::STICKY_PISTON_ARM_COLLISION(), Ids::STICKY_PISTON_ARM_COLLISION)->properties([$pistonFacing]));
-
-		$reg->mapSimple(Blocks::MOVING_BLOCK(), Ids::MOVING_BLOCK);
 	}
 
 	private static function registerTechnicalMappings(BlockSerializerDeserializerRegistrar $reg, CommonProperties $commonProperties) : void{
-		$reg->mapSimple(Blocks::ALLOW(), Ids::ALLOW);
-		$reg->mapSimple(Blocks::DENY(), Ids::DENY);
-		$reg->mapSimple(Blocks::CAMERA(), Ids::CAMERA);
-		$reg->mapSimple(Blocks::END_GATEWAY(), Ids::END_GATEWAY);
-		$reg->mapSimple(Blocks::END_PORTAL(), Ids::END_PORTAL);
-		$reg->mapSimple(Blocks::CLIENT_REQUEST_PLACEHOLDER_BLOCK(), Ids::CLIENT_REQUEST_PLACEHOLDER_BLOCK);
-		$reg->mapSimple(Blocks::UNKNOWN(), Ids::UNKNOWN);
 		$reg->mapModel(Model::create(Blocks::BORDER_BLOCK(), Ids::BORDER_BLOCK)->properties($commonProperties->wallProperties));
 		$reg->mapModel(Model::create(Blocks::CHALKBOARD(), Ids::CHALKBOARD)->properties([
 			new IntProperty(StateNames::DIRECTION, 0, 15, fn(Chalkboard $b) => $b->getRotation(), fn(Chalkboard $b, int $v) => $b->setRotation($v))
 		]));
+
 		$commandProperties = [
 			$commonProperties->anyFacingClassic,
 			new BoolProperty(StateNames::CONDITIONAL_BIT, fn(CommandBlock $b) => $b->isConditional(), fn(CommandBlock $b, bool $v) => $b->setConditional($v))
 		];
-		$reg->mapModel(Model::create(Blocks::COMMAND_BLOCK(), Ids::COMMAND_BLOCK)->properties($commandProperties));
 		$reg->mapModel(Model::create(Blocks::CHAIN_COMMAND_BLOCK(), Ids::CHAIN_COMMAND_BLOCK)->properties($commandProperties));
-		$reg->mapModel(Model::create(Blocks::REPEATING_COMMAND_BLOCK(), Ids::REPEATING_COMMAND_BLOCK)->properties($commandProperties));
+		$reg->mapModel(Model::create(Blocks::COMMAND_BLOCK(), Ids::COMMAND_BLOCK)->properties($commandProperties));
 		$reg->mapModel(Model::create(Blocks::JIGSAW(), Ids::JIGSAW)->properties([
 			$commonProperties->anyFacingClassic,
 			new IntProperty(StateNames::ROTATION, 0, 3, fn(Jigsaw $b) => $b->getRotation(), fn(Jigsaw $b, int $v) => $b->setRotation($v))
 		]));
+		$reg->mapModel(Model::create(Blocks::REPEATING_COMMAND_BLOCK(), Ids::REPEATING_COMMAND_BLOCK)->properties($commandProperties));
 		$reg->mapModel(Model::create(Blocks::STRUCTURE_BLOCK(), Ids::STRUCTURE_BLOCK)->properties([
 			new ValueFromStringProperty(StateNames::STRUCTURE_BLOCK_TYPE, EnumFromRawStateMap::string(StructureBlockType::class, fn(StructureBlockType $case) => strtolower($case->name)), fn(StructureBlock $b) => $b->getMode(), fn(StructureBlock $b, StructureBlockType $v) => $b->setMode($v))
 		]));
