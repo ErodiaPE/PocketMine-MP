@@ -103,6 +103,7 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 	private const BLOCK_STATE_READ_MAX_PER_PREFIX = 32;
 	private const BLOCK_STATE_WRITE_MAX_BYTES = 4096;
 	private const BLOCK_STATE_WRITE_MAX_ENTRIES = 4096;
+	private const EMPTY_TAG_CACHE_LIMIT = 16384;
 
 	/**
 	 * Internal state IDs of recently read blockstates, along with their complete NBT.
@@ -887,6 +888,17 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 		);
 	}
 
+	/** @internal Only for clean chunks with no tiles or entities. */
+	public function canSkipEmptyChunkSave(int $chunkX, int $chunkZ, bool $populated) : bool{
+		$index = self::chunkIndex($chunkX, $chunkZ);
+		return !isset($this->pendingWrites[$index]) && ($this->savedEmptyTags[$index] ?? null) === $populated;
+	}
+
+	/** @internal Free admission slots as the active area moves. This must not forget outstanding writes. */
+	public function forgetEmptyChunkSave(int $chunkX, int $chunkZ) : void{
+		unset($this->savedEmptyTags[self::chunkIndex($chunkX, $chunkZ)]);
+	}
+
 	public function saveChunk(int $chunkX, int $chunkZ, ChunkData $chunkData, int $dirtyFlags) : void{
 		$index = LevelDB::chunkIndex($chunkX, $chunkZ);
 
@@ -955,11 +967,8 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 		}else{
 			$this->db->write($write);
 		}
-		if($this->savedEmptyTags !== null && $emptyTags){
-			// Bound memory even when exploring continuously without unloading the world.
-			if(count($this->savedEmptyTags) >= 16384){
-				$this->savedEmptyTags = [];
-			}
+		// Resetting the table here turns every entry into a miss on cyclic scans just above the limit.
+		if($this->savedEmptyTags !== null && $emptyTags && count($this->savedEmptyTags) < self::EMPTY_TAG_CACHE_LIMIT){
 			$this->savedEmptyTags[$index] = $chunkData->isPopulated();
 		}
 	}

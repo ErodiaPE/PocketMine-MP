@@ -51,6 +51,30 @@ final class EmptyCollisionTest extends TestCase{
 		self::assertNotEmpty($world->getBlockCollisionBoxes(new AxisAlignedBB(-0.6, 16, 4.4, -0.4, 16.2, 4.6)));
 	}
 
+	public function testEmptyHaloAcrossChunkAndSectionBoundaries() : void{
+		$world = (new \ReflectionClass(World::class))->newInstanceWithoutConstructor();
+		$chunk = new Chunk([], true);
+		$chunks = [
+			World::chunkHash(-2, -1) => $chunk,
+			World::chunkHash(-1, -1) => new Chunk([], true),
+			World::chunkHash(-2, 0) => new Chunk([], true)
+		];
+		foreach(["minY" => -64, "maxY" => 320, "blockStateRegistry" => RuntimeBlockStateRegistry::getInstance(), "chunks" => $chunks] as $name => $value){
+			(new \ReflectionProperty(World::class, $name))->setValue($world, $value);
+		}
+
+		$query = new AxisAlignedBB(-16.6, -16, -0.6, -16.4, -15.8, -0.4);
+		self::assertSame([], $world->getBlockCollisionBoxes($query));
+		self::assertSame([], (new \ReflectionProperty(World::class, "blockCollisionBoxCache"))->getValue($world));
+
+		// The fence is below the query in a different section, but its collision box extends above its block.
+		$chunk->setBlockStateId(15, -17, 15, VanillaBlocks::OAK_FENCE()->getStateId());
+		self::assertEquals(
+			[new AxisAlignedBB(-16.625, -17, -0.625, -16.375, -15.5, -0.375)],
+			$world->getBlockCollisionBoxes($query)
+		);
+	}
+
 	public function testCacheRefreshAndPartialEviction() : void{
 		$world = (new \ReflectionClass(World::class))->newInstanceWithoutConstructor();
 		foreach(["minY" => -64, "maxY" => 320, "blockStateRegistry" => RuntimeBlockStateRegistry::getInstance(), "chunks" => [0 => new Chunk([], true)]] as $name => $value){
@@ -67,5 +91,24 @@ final class EmptyCollisionTest extends TestCase{
 		$world->clearCache(true);
 		self::assertSame([], $cache->getValue($world));
 		self::assertSame(0, $size->getValue($world));
+	}
+
+	public function testEmptyBoundaryPreservesCachedFenceCollisionUntilInvalidated() : void{
+		$world = (new \ReflectionClass(World::class))->newInstanceWithoutConstructor();
+		$chunk = new Chunk([], true);
+		foreach(["minY" => -64, "maxY" => 320, "blockStateRegistry" => RuntimeBlockStateRegistry::getInstance(), "chunks" => [World::chunkHash(-1, 0) => $chunk]] as $name => $value){
+			(new \ReflectionProperty(World::class, $name))->setValue($world, $value);
+		}
+
+		$chunk->setBlockStateId(15, 15, 4, VanillaBlocks::OAK_FENCE()->getStateId());
+		$query = new AxisAlignedBB(-0.6, 16, 4.4, -0.4, 16.2, 4.6);
+		$boxes = $world->getBlockCollisionBoxes($query);
+		self::assertCount(1, $boxes);
+
+		// Direct chunk mutation does not invalidate the cache maintained by World.
+		$chunk->setSubChunk(0, null);
+		self::assertEquals($boxes, $world->getBlockCollisionBoxes($query));
+		$world->clearCache(true);
+		self::assertSame([], $world->getBlockCollisionBoxes($query));
 	}
 }
