@@ -720,11 +720,14 @@ class InventoryManager{
 	 * @phpstan-param list<EnchantingOption> $options
 	 */
 	public function syncEnchantingTableOptions(array $options) : void{
+		$this->enchantingTableOptions = [];
 		$protocolOptions = [];
 
 		foreach($options as $index => $option){
 			$optionId = $this->nextEnchantingTableOptionId++;
-			$this->enchantingTableOptions[$optionId] = $index;
+			if(count($option->getEnchantments()) > 0){
+				$this->enchantingTableOptions[$optionId] = $index;
+			}
 
 			$protocolEnchantments = array_map(
 				fn(EnchantmentInstance $e) => new Enchant(EnchantmentIdMap::getInstance()->toId($e->getType()), $e->getLevel()),

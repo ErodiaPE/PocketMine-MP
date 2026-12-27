@@ -55,7 +55,7 @@ final class AvailableEnchantmentRegistry{
 		$this->register(Enchantments::FEATHER_FALLING(), [Tags::BOOTS], []);
 		$this->register(Enchantments::BLAST_PROTECTION(), [Tags::ARMOR], []);
 		$this->register(Enchantments::PROJECTILE_PROTECTION(), [Tags::ARMOR], []);
-		$this->register(Enchantments::THORNS(), [Tags::CHESTPLATE], [Tags::HELMET, Tags::LEGGINGS, Tags::BOOTS]);
+		$this->register(Enchantments::THORNS(), [Tags::ARMOR], []);
 		$this->register(Enchantments::RESPIRATION(), [Tags::HELMET], []);
 		$this->register(Enchantments::AQUA_AFFINITY(), [Tags::HELMET], []);
 		$this->register(Enchantments::FROST_WALKER(), [/* no primary items */], [Tags::BOOTS]);

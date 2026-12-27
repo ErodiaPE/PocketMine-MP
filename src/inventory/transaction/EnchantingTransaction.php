@@ -73,6 +73,9 @@ class EnchantingTransaction extends InventoryTransaction{
 	}
 
 	public function validate() : void{
+		if(count($this->option->getEnchantments()) === 0){
+			throw new TransactionValidationException("Cannot select an empty enchanting option");
+		}
 		if(count($this->actions) < 1){
 			throw new TransactionValidationException("Transaction must have at least one action to be executable");
 		}

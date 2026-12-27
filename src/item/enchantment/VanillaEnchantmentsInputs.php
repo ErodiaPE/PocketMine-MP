@@ -65,8 +65,7 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 				EntityDamageEvent::CAUSE_LAVA
 				//TODO: check fireballs
 			],
-			fn(int $level) : int => 8 * ($level - 1) + 10,
-			12
+			fn(int $level) : int => 8 * ($level - 1) + 10
 		));
 		self::register("FEATHER_FALLING", new ProtectionEnchantment(
 			KnownTranslationFactory::enchantment_protect_fall(),
@@ -78,8 +77,7 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			[
 				EntityDamageEvent::CAUSE_FALL
 			],
-			fn(int $level) : int => 6 * ($level - 1) + 5,
-			10
+			fn(int $level) : int => 6 * ($level - 1) + 5
 		));
 		self::register("BLAST_PROTECTION", new ProtectionEnchantment(
 			KnownTranslationFactory::enchantment_protect_explosion(),
@@ -92,8 +90,7 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 				EntityDamageEvent::CAUSE_BLOCK_EXPLOSION,
 				EntityDamageEvent::CAUSE_ENTITY_EXPLOSION
 			],
-			fn(int $level) : int => 8 * ($level - 1) + 5,
-			12
+			fn(int $level) : int => 8 * ($level - 1) + 5
 		));
 		self::register("PROJECTILE_PROTECTION", new ProtectionEnchantment(
 			KnownTranslationFactory::enchantment_protect_projectile(),
@@ -105,8 +102,7 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			[
 				EntityDamageEvent::CAUSE_PROJECTILE
 			],
-			fn(int $level) : int => 6 * ($level - 1) + 3,
-			15
+			fn(int $level) : int => 6 * ($level - 1) + 3
 		));
 		self::register("THORNS", new Enchantment(
 			KnownTranslationFactory::enchantment_thorns(),
