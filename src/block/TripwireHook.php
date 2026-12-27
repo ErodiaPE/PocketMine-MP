@@ -37,6 +37,8 @@ use pocketmine\world\BlockTransaction;
 class TripwireHook extends Flowable implements HorizontalFacing, RedstoneSignalEmitter{
 	use HorizontalFacingTrait;
 
+	public const MAX_LINE_LENGTH = 41;
+
 	protected bool $connected = false;
 	protected bool $powered = false;
 
@@ -63,13 +65,56 @@ class TripwireHook extends Flowable implements HorizontalFacing, RedstoneSignalE
 	}
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
-		if(Facing::axis($face) !== Axis::Y){
-			//TODO: check face is valid
+		if(Facing::axis($face) !== Axis::Y && $blockReplace->getAdjacentSupportType(Facing::opposite($face))->hasCenterSupport()){
 			$this->facing = $face;
 			return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
 		}
 		return false;
 	}
 
-	//TODO
+	public function onPostPlace() : void{
+		$this->updateLine();
+	}
+
+	public function onNearbyBlockChange() : void{
+		$world = $this->position->getWorld();
+		$support = $this->position->getSide(Facing::opposite($this->facing));
+		if(!$world->isInLoadedTerrain($support)){
+			return;
+		}
+		if(!$this->getAdjacentSupportType(Facing::opposite($this->facing))->hasCenterSupport()){
+			$world->useBreakOn($this->position);
+			return;
+		}
+		$this->updateLine();
+	}
+
+	/** @internal */
+	public function updateLine() : void{
+		$wires = [];
+		$other = Tripwire::scanLine($this, $this->facing, $wires);
+		$connected = $other !== null && $wires !== [];
+		$powered = false;
+		if($connected){
+			foreach($wires as $wire){
+				if($wire->isTriggered()){
+					$powered = true;
+					break;
+				}
+			}
+		}
+		$this->applyLineState($connected, $powered);
+		if($connected){
+			$other->applyLineState(true, $powered);
+		}
+		foreach($wires as $wire){
+			$wire->updateConnection($connected);
+		}
+	}
+
+	private function applyLineState(bool $connected, bool $powered) : void{
+		if($this->connected !== $connected || $this->powered !== $powered){
+			$this->position->getWorld()->setBlock($this->position, (clone $this)->setConnected($connected)->setPowered($powered));
+		}
+	}
 }

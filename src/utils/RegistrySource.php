@@ -91,6 +91,9 @@ abstract class RegistrySource{
 	 */
 	public function cloneResults() : bool{ return false; }
 
+	/** Sort the public getAll() result by name after all dependencies have been initialized. */
+	public function sortResults() : bool{ return false; }
+
 	/**
 	 * Ensures that no other registry gets setup while this one is being set up, to prevent suspicious dependencies
 	 */

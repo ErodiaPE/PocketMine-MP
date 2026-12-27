@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
+use pocketmine\block\utils\RedstonePower;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\entity\Location;
 use pocketmine\entity\object\PrimedTNT;
@@ -123,6 +124,12 @@ class TNT extends Opaque{
 
 	public function onProjectileHit(Projectile $projectile, RayTraceResult $hitResult) : void{
 		if($projectile->isOnFire()){
+			$this->ignite();
+		}
+	}
+
+	public function onNearbyBlockChange() : void{
+		if(RedstonePower::getInput($this) > 0){
 			$this->ignite();
 		}
 	}

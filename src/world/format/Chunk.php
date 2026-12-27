@@ -27,6 +27,9 @@ declare(strict_types=1);
 namespace pocketmine\world\format;
 
 use pocketmine\block\Block;
+use pocketmine\block\tile\SculkCatalyst;
+use pocketmine\block\tile\SculkSensor;
+use pocketmine\block\tile\SculkShrieker;
 use pocketmine\block\tile\Tile;
 use pocketmine\data\bedrock\BiomeIds;
 use function array_map;
@@ -62,6 +65,9 @@ class Chunk{
 	 * @phpstan-var array<int, Tile>
 	 */
 	protected array $tiles = [];
+
+	/** @var array<int, SculkSensor|SculkShrieker|SculkCatalyst> */
+	private array $sculkTiles = [];
 
 	protected HeightArray $heightMap;
 
@@ -216,11 +222,15 @@ class Chunk{
 			throw new \InvalidArgumentException("Another tile is already at this location");
 		}
 		$this->tiles[$index] = $tile;
+		if($tile instanceof SculkSensor || $tile instanceof SculkShrieker || $tile instanceof SculkCatalyst){
+			$this->sculkTiles[$index] = $tile;
+		}
 	}
 
 	public function removeTile(Tile $tile) : void{
 		$pos = $tile->getPosition();
-		unset($this->tiles[Chunk::blockHash($pos->x, $pos->y, $pos->z)]);
+		$index = Chunk::blockHash($pos->x, $pos->y, $pos->z);
+		unset($this->tiles[$index], $this->sculkTiles[$index]);
 	}
 
 	/**
@@ -229,6 +239,15 @@ class Chunk{
 	 */
 	public function getTiles() : array{
 		return $this->tiles;
+	}
+
+	/**
+	 * Avoid scanning every stored inventory and sign on each footstep.
+	 * @internal
+	 * @return array<int, SculkSensor|SculkShrieker|SculkCatalyst>
+	 */
+	public function getSculkTiles() : array{
+		return $this->sculkTiles;
 	}
 
 	/**

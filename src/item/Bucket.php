@@ -25,11 +25,14 @@ namespace pocketmine\item;
 
 use pocketmine\block\Block;
 use pocketmine\block\BlockTypeIds;
+use pocketmine\block\BubbleColumn;
 use pocketmine\block\Liquid;
+use pocketmine\block\PowderSnow;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\event\player\PlayerBucketFillEvent;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
+use pocketmine\world\sound\CauldronEmptyPowderSnowSound;
 
 class Bucket extends Item{
 
@@ -39,11 +42,17 @@ class Bucket extends Item{
 
 	public function onInteractBlock(Player $player, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, array &$returnedItems) : ItemUseResult{
 		//TODO: move this to generic placement logic
-		if($blockClicked instanceof Liquid && $blockClicked->isSource()){
-			$stack = clone $this;
-			$stack->pop();
-
-			$resultItem = match($blockClicked->getTypeId()){
+		if($blockClicked instanceof PowderSnow){
+			$resultItem = VanillaItems::POWDER_SNOW_BUCKET();
+			//the cauldron powder snow sounds are the bucket ones
+			$sound = new CauldronEmptyPowderSnowSound();
+		}else{
+			//a bubble column is a water source
+			$liquid = $blockClicked instanceof BubbleColumn ? VanillaBlocks::WATER() : $blockClicked;
+			if(!($liquid instanceof Liquid) || !$liquid->isSource()){
+				return ItemUseResult::NONE;
+			}
+			$resultItem = match($liquid->getTypeId()){
 				BlockTypeIds::LAVA => VanillaItems::LAVA_BUCKET(),
 				BlockTypeIds::WATER => VanillaItems::WATER_BUCKET(),
 				default => null
@@ -51,21 +60,20 @@ class Bucket extends Item{
 			if($resultItem === null){
 				return ItemUseResult::FAIL;
 			}
+			$sound = $liquid->getBucketFillSound();
+		}
 
-			$ev = new PlayerBucketFillEvent($player, $blockReplace, $face, $this, $resultItem);
-			$ev->call();
-			if(!$ev->isCancelled()){
-				$player->getWorld()->setBlock($blockClicked->getPosition(), VanillaBlocks::AIR());
-				$player->getWorld()->addSound($blockClicked->getPosition()->add(0.5, 0.5, 0.5), $blockClicked->getBucketFillSound());
-
-				$this->pop();
-				$returnedItems[] = $ev->getItem();
-				return ItemUseResult::SUCCESS;
-			}
-
+		$ev = new PlayerBucketFillEvent($player, $blockReplace, $face, $this, $resultItem);
+		$ev->call();
+		if($ev->isCancelled()){
 			return ItemUseResult::FAIL;
 		}
 
-		return ItemUseResult::NONE;
+		$player->getWorld()->setBlock($blockClicked->getPosition(), VanillaBlocks::AIR());
+		$player->getWorld()->addSound($blockClicked->getPosition()->add(0.5, 0.5, 0.5), $sound);
+
+		$this->pop();
+		$returnedItems[] = $ev->getItem();
+		return ItemUseResult::SUCCESS;
 	}
 }

@@ -24,6 +24,8 @@ declare(strict_types=1);
 namespace pocketmine\block\utils;
 
 use pocketmine\utils\LegacyEnumShimTrait;
+use pocketmine\world\Position;
+use function abs;
 
 /**
  * TODO: These tags need to be removed once we get rid of LegacyEnumShimTrait (PM6)
@@ -48,5 +50,46 @@ enum CopperOxidation : int{
 
 	public function getNext() : ?self{
 		return self::tryFrom($this->value + 1);
+	}
+
+	/** Conditional probability after the initial random tick roll. */
+	public function getWeatheringChance(Position $position) : float{
+		if($this === self::OXIDIZED){
+			return 0.0;
+		}
+
+		$world = $position->getWorld();
+		$x = $position->getFloorX();
+		$y = $position->getFloorY();
+		$z = $position->getFloorZ();
+		$total = 0;
+		$older = 0;
+		//Only visit neighbours within Manhattan distance 4. Waxed blocks don't participate.
+		for($dx = -4; $dx <= 4; ++$dx){
+			$radius = 4 - abs($dx);
+			for($dz = -$radius; $dz <= $radius; ++$dz){
+				$height = $radius - abs($dz);
+				for($dy = -$height; $dy <= $height; ++$dy){
+					if($dx === 0 && $dy === 0 && $dz === 0){
+						continue;
+					}
+					$other = $world->getBlockAt($x + $dx, $y + $dy, $z + $dz, addToCache: false);
+					if(!$other instanceof CopperMaterial || $other->isWaxed()){
+						continue;
+					}
+					$level = $other->getOxidation()->value;
+					if($level < $this->value){
+						return 0.0;
+					}
+					if($level > $this->value){
+						++$older;
+					}
+					++$total;
+				}
+			}
+		}
+
+		$ratio = ($older + 1) / ($total + 1);
+		return $ratio * $ratio * ($this === self::NONE ? 0.75 : 1.0);
 	}
 }

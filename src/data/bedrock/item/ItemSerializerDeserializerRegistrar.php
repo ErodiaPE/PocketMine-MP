@@ -38,12 +38,16 @@ use pocketmine\data\bedrock\item\SavedItemData as Data;
 use pocketmine\data\bedrock\MedicineTypeIdMap;
 use pocketmine\data\bedrock\PotionTypeIdMap;
 use pocketmine\data\bedrock\SuspiciousStewTypeIdMap;
+use pocketmine\item\Arrow;
 use pocketmine\item\Banner;
 use pocketmine\item\Dye;
+use pocketmine\item\DyedItem;
+use pocketmine\item\EmptyMap;
 use pocketmine\item\FireworkStar;
 use pocketmine\item\GoatHorn;
 use pocketmine\item\Item;
 use pocketmine\item\Medicine;
+use pocketmine\item\OminousBottle;
 use pocketmine\item\Potion;
 use pocketmine\item\SplashPotion;
 use pocketmine\item\SuspiciousStew;
@@ -152,6 +156,8 @@ final class ItemSerializerDeserializerRegistrar{
 		$this->map1to1Block(Ids::HOPPER, Blocks::HOPPER());
 		$this->map1to1Block(Ids::IRON_DOOR, Blocks::IRON_DOOR());
 		$this->map1to1Block(Ids::JUNGLE_DOOR, Blocks::JUNGLE_DOOR());
+		$this->map1to1Block(Ids::KELP, Blocks::KELP());
+		$this->map1to1Block(Ids::STRAW_BED, Blocks::STRAW_BED());
 		$this->map1to1Block(Ids::MANGROVE_DOOR, Blocks::MANGROVE_DOOR());
 		$this->map1to1Block(Ids::NETHER_SPROUTS, Blocks::NETHER_SPROUTS());
 		$this->map1to1Block(Ids::NETHER_WART, Blocks::NETHER_WART());
@@ -443,6 +449,254 @@ final class ItemSerializerDeserializerRegistrar{
 		$this->map1to1Item(Ids::WRITABLE_BOOK, Items::WRITABLE_BOOK());
 		$this->map1to1Item(Ids::WRITTEN_BOOK, Items::WRITTEN_BOOK());
 		$this->map1to1Item(Ids::ZOMBIE_SPAWN_EGG, Items::ZOMBIE_SPAWN_EGG());
+
+		$this->map1to1Item(Ids::CHERRY_BOAT, Items::CHERRY_BOAT());
+		$this->map1to1Item(Ids::PALE_OAK_BOAT, Items::PALE_OAK_BOAT());
+		$this->map1to1Item(Ids::POPLAR_BOAT, Items::POPLAR_BOAT());
+		$this->map1to1Item(Ids::BAMBOO_RAFT, Items::BAMBOO_RAFT());
+		$this->map1to1Item(Ids::OAK_CHEST_BOAT, Items::OAK_CHEST_BOAT());
+		$this->map1to1Item(Ids::SPRUCE_CHEST_BOAT, Items::SPRUCE_CHEST_BOAT());
+		$this->map1to1Item(Ids::BIRCH_CHEST_BOAT, Items::BIRCH_CHEST_BOAT());
+		$this->map1to1Item(Ids::JUNGLE_CHEST_BOAT, Items::JUNGLE_CHEST_BOAT());
+		$this->map1to1Item(Ids::ACACIA_CHEST_BOAT, Items::ACACIA_CHEST_BOAT());
+		$this->map1to1Item(Ids::DARK_OAK_CHEST_BOAT, Items::DARK_OAK_CHEST_BOAT());
+		$this->map1to1Item(Ids::MANGROVE_CHEST_BOAT, Items::MANGROVE_CHEST_BOAT());
+		$this->map1to1Item(Ids::CHERRY_CHEST_BOAT, Items::CHERRY_CHEST_BOAT());
+		$this->map1to1Item(Ids::PALE_OAK_CHEST_BOAT, Items::PALE_OAK_CHEST_BOAT());
+		$this->map1to1Item(Ids::POPLAR_CHEST_BOAT, Items::POPLAR_CHEST_BOAT());
+		$this->map1to1Item(Ids::BAMBOO_CHEST_RAFT, Items::BAMBOO_CHEST_RAFT());
+		$this->map1to1Item(Ids::COPPER_SPEAR, Items::COPPER_SPEAR());
+		$this->map1to1Item(Ids::DIAMOND_SPEAR, Items::DIAMOND_SPEAR());
+		$this->map1to1Item(Ids::GOLDEN_SPEAR, Items::GOLDEN_SPEAR());
+		$this->map1to1Item(Ids::IRON_SPEAR, Items::IRON_SPEAR());
+		$this->map1to1Item(Ids::NETHERITE_SPEAR, Items::NETHERITE_SPEAR());
+		$this->map1to1Item(Ids::STONE_SPEAR, Items::STONE_SPEAR());
+		$this->map1to1Item(Ids::WOODEN_SPEAR, Items::WOODEN_SPEAR());
+		$this->map1to1Item(Ids::BOLT_ARMOR_TRIM_SMITHING_TEMPLATE, Items::BOLT_ARMOR_TRIM_SMITHING_TEMPLATE());
+		$this->map1to1Item(Ids::FLOW_ARMOR_TRIM_SMITHING_TEMPLATE, Items::FLOW_ARMOR_TRIM_SMITHING_TEMPLATE());
+		$this->map1to1Item(Ids::BLUE_EGG, Items::BLUE_EGG());
+		$this->map1to1Item(Ids::BROWN_EGG, Items::BROWN_EGG());
+		$this->map1to1Item(Ids::CHEST_MINECART, Items::CHEST_MINECART());
+		$this->map1to1Item(Ids::COMMAND_BLOCK_MINECART, Items::COMMAND_BLOCK_MINECART());
+		$this->map1to1Item(Ids::HOPPER_MINECART, Items::HOPPER_MINECART());
+		$this->map1to1Item(Ids::TNT_MINECART, Items::TNT_MINECART());
+		$this->map1to1Item(Ids::BRUSH, Items::BRUSH());
+		$this->map1to1Item(Ids::CARROT_ON_A_STICK, Items::CARROT_ON_A_STICK());
+		$this->map1to1Item(Ids::CROSSBOW, Items::CROSSBOW());
+		$this->map1to1Item(Ids::ELYTRA, Items::ELYTRA());
+		$this->map1to1Item(Ids::MACE, Items::MACE());
+		$this->map1to1Item(Ids::SHIELD, Items::SHIELD());
+		$this->map1to1Item(Ids::WARPED_FUNGUS_ON_A_STICK, Items::WARPED_FUNGUS_ON_A_STICK());
+		$this->map1to1Item(Ids::WOLF_ARMOR, Items::WOLF_ARMOR());
+		$this->map1to1Item(Ids::WHITE_BUNDLE, Items::WHITE_BUNDLE());
+		$this->map1to1Item(Ids::WHITE_CUSHION, Items::WHITE_CUSHION());
+		$this->map1to1Item(Ids::WHITE_HARNESS, Items::WHITE_HARNESS());
+		$this->map1to1Item(Ids::ORANGE_BUNDLE, Items::ORANGE_BUNDLE());
+		$this->map1to1Item(Ids::ORANGE_CUSHION, Items::ORANGE_CUSHION());
+		$this->map1to1Item(Ids::ORANGE_HARNESS, Items::ORANGE_HARNESS());
+		$this->map1to1Item(Ids::MAGENTA_BUNDLE, Items::MAGENTA_BUNDLE());
+		$this->map1to1Item(Ids::MAGENTA_CUSHION, Items::MAGENTA_CUSHION());
+		$this->map1to1Item(Ids::MAGENTA_HARNESS, Items::MAGENTA_HARNESS());
+		$this->map1to1Item(Ids::LIGHT_BLUE_BUNDLE, Items::LIGHT_BLUE_BUNDLE());
+		$this->map1to1Item(Ids::LIGHT_BLUE_CUSHION, Items::LIGHT_BLUE_CUSHION());
+		$this->map1to1Item(Ids::LIGHT_BLUE_HARNESS, Items::LIGHT_BLUE_HARNESS());
+		$this->map1to1Item(Ids::YELLOW_BUNDLE, Items::YELLOW_BUNDLE());
+		$this->map1to1Item(Ids::YELLOW_CUSHION, Items::YELLOW_CUSHION());
+		$this->map1to1Item(Ids::YELLOW_HARNESS, Items::YELLOW_HARNESS());
+		$this->map1to1Item(Ids::LIME_BUNDLE, Items::LIME_BUNDLE());
+		$this->map1to1Item(Ids::LIME_CUSHION, Items::LIME_CUSHION());
+		$this->map1to1Item(Ids::LIME_HARNESS, Items::LIME_HARNESS());
+		$this->map1to1Item(Ids::PINK_BUNDLE, Items::PINK_BUNDLE());
+		$this->map1to1Item(Ids::PINK_CUSHION, Items::PINK_CUSHION());
+		$this->map1to1Item(Ids::PINK_HARNESS, Items::PINK_HARNESS());
+		$this->map1to1Item(Ids::GRAY_BUNDLE, Items::GRAY_BUNDLE());
+		$this->map1to1Item(Ids::GRAY_CUSHION, Items::GRAY_CUSHION());
+		$this->map1to1Item(Ids::GRAY_HARNESS, Items::GRAY_HARNESS());
+		$this->map1to1Item(Ids::LIGHT_GRAY_BUNDLE, Items::LIGHT_GRAY_BUNDLE());
+		$this->map1to1Item(Ids::LIGHT_GRAY_CUSHION, Items::LIGHT_GRAY_CUSHION());
+		$this->map1to1Item(Ids::LIGHT_GRAY_HARNESS, Items::LIGHT_GRAY_HARNESS());
+		$this->map1to1Item(Ids::CYAN_BUNDLE, Items::CYAN_BUNDLE());
+		$this->map1to1Item(Ids::CYAN_CUSHION, Items::CYAN_CUSHION());
+		$this->map1to1Item(Ids::CYAN_HARNESS, Items::CYAN_HARNESS());
+		$this->map1to1Item(Ids::PURPLE_BUNDLE, Items::PURPLE_BUNDLE());
+		$this->map1to1Item(Ids::PURPLE_CUSHION, Items::PURPLE_CUSHION());
+		$this->map1to1Item(Ids::PURPLE_HARNESS, Items::PURPLE_HARNESS());
+		$this->map1to1Item(Ids::BLUE_BUNDLE, Items::BLUE_BUNDLE());
+		$this->map1to1Item(Ids::BLUE_CUSHION, Items::BLUE_CUSHION());
+		$this->map1to1Item(Ids::BLUE_HARNESS, Items::BLUE_HARNESS());
+		$this->map1to1Item(Ids::BROWN_BUNDLE, Items::BROWN_BUNDLE());
+		$this->map1to1Item(Ids::BROWN_CUSHION, Items::BROWN_CUSHION());
+		$this->map1to1Item(Ids::BROWN_HARNESS, Items::BROWN_HARNESS());
+		$this->map1to1Item(Ids::GREEN_BUNDLE, Items::GREEN_BUNDLE());
+		$this->map1to1Item(Ids::GREEN_CUSHION, Items::GREEN_CUSHION());
+		$this->map1to1Item(Ids::GREEN_HARNESS, Items::GREEN_HARNESS());
+		$this->map1to1Item(Ids::RED_BUNDLE, Items::RED_BUNDLE());
+		$this->map1to1Item(Ids::RED_CUSHION, Items::RED_CUSHION());
+		$this->map1to1Item(Ids::RED_HARNESS, Items::RED_HARNESS());
+		$this->map1to1Item(Ids::BLACK_BUNDLE, Items::BLACK_BUNDLE());
+		$this->map1to1Item(Ids::BLACK_CUSHION, Items::BLACK_CUSHION());
+		$this->map1to1Item(Ids::BLACK_HARNESS, Items::BLACK_HARNESS());
+		$this->map1to1Item(Ids::BUNDLE, Items::BUNDLE());
+		$this->map1to1Item(Ids::ARMADILLO_SCUTE, Items::ARMADILLO_SCUTE());
+		$this->map1to1Item(Ids::ARMOR_STAND, Items::ARMOR_STAND());
+		$this->map1to1Item(Ids::BOARD, Items::BOARD());
+		$this->map1to1Item(Ids::BREEZE_ROD, Items::BREEZE_ROD());
+		$this->map1to1Item(Ids::CAMERA, Items::CAMERA());
+		$this->map1to1Item(Ids::ENDER_EYE, Items::ENDER_EYE());
+		$this->map1to1Item(Ids::FILLED_MAP, Items::FILLED_MAP());
+		$this->map1to1Item(Ids::ICE_BALL, Items::ICE_BALL());
+		$this->map1to1Item(Ids::LEAD, Items::LEAD());
+		$this->map1to1Item(Ids::LODESTONE_COMPASS, Items::LODESTONE_COMPASS());
+		$this->map1to1Item(Ids::OMINOUS_TRIAL_KEY, Items::OMINOUS_TRIAL_KEY());
+		$this->map1to1Item(Ids::PHOTO_ITEM, Items::PHOTO_ITEM());
+		$this->map1to1Item(Ids::PORTFOLIO, Items::PORTFOLIO());
+		$this->map1to1Item(Ids::RAPID_FERTILIZER, Items::RAPID_FERTILIZER());
+		$this->map1to1Item(Ids::TRIAL_KEY, Items::TRIAL_KEY());
+		$this->map1to1Item(Ids::WIND_CHARGE, Items::WIND_CHARGE());
+		$this->map1to1Item(Ids::BORDURE_INDENTED_BANNER_PATTERN, Items::BORDURE_INDENTED_BANNER_PATTERN());
+		$this->map1to1Item(Ids::CREEPER_BANNER_PATTERN, Items::CREEPER_BANNER_PATTERN());
+		$this->map1to1Item(Ids::FIELD_MASONED_BANNER_PATTERN, Items::FIELD_MASONED_BANNER_PATTERN());
+		$this->map1to1Item(Ids::FLOW_BANNER_PATTERN, Items::FLOW_BANNER_PATTERN());
+		$this->map1to1Item(Ids::FLOWER_BANNER_PATTERN, Items::FLOWER_BANNER_PATTERN());
+		$this->map1to1Item(Ids::GLOBE_BANNER_PATTERN, Items::GLOBE_BANNER_PATTERN());
+		$this->map1to1Item(Ids::GUSTER_BANNER_PATTERN, Items::GUSTER_BANNER_PATTERN());
+		$this->map1to1Item(Ids::MOJANG_BANNER_PATTERN, Items::MOJANG_BANNER_PATTERN());
+		$this->map1to1Item(Ids::PIGLIN_BANNER_PATTERN, Items::PIGLIN_BANNER_PATTERN());
+		$this->map1to1Item(Ids::SKULL_BANNER_PATTERN, Items::SKULL_BANNER_PATTERN());
+		$this->map1to1Item(Ids::ANGLER_POTTERY_SHERD, Items::ANGLER_POTTERY_SHERD());
+		$this->map1to1Item(Ids::ARCHER_POTTERY_SHERD, Items::ARCHER_POTTERY_SHERD());
+		$this->map1to1Item(Ids::ARMS_UP_POTTERY_SHERD, Items::ARMS_UP_POTTERY_SHERD());
+		$this->map1to1Item(Ids::BLADE_POTTERY_SHERD, Items::BLADE_POTTERY_SHERD());
+		$this->map1to1Item(Ids::BREWER_POTTERY_SHERD, Items::BREWER_POTTERY_SHERD());
+		$this->map1to1Item(Ids::BURN_POTTERY_SHERD, Items::BURN_POTTERY_SHERD());
+		$this->map1to1Item(Ids::DANGER_POTTERY_SHERD, Items::DANGER_POTTERY_SHERD());
+		$this->map1to1Item(Ids::EXPLORER_POTTERY_SHERD, Items::EXPLORER_POTTERY_SHERD());
+		$this->map1to1Item(Ids::FLOW_POTTERY_SHERD, Items::FLOW_POTTERY_SHERD());
+		$this->map1to1Item(Ids::FRIEND_POTTERY_SHERD, Items::FRIEND_POTTERY_SHERD());
+		$this->map1to1Item(Ids::GUSTER_POTTERY_SHERD, Items::GUSTER_POTTERY_SHERD());
+		$this->map1to1Item(Ids::HEART_POTTERY_SHERD, Items::HEART_POTTERY_SHERD());
+		$this->map1to1Item(Ids::HEARTBREAK_POTTERY_SHERD, Items::HEARTBREAK_POTTERY_SHERD());
+		$this->map1to1Item(Ids::HOWL_POTTERY_SHERD, Items::HOWL_POTTERY_SHERD());
+		$this->map1to1Item(Ids::MINER_POTTERY_SHERD, Items::MINER_POTTERY_SHERD());
+		$this->map1to1Item(Ids::MOURNER_POTTERY_SHERD, Items::MOURNER_POTTERY_SHERD());
+		$this->map1to1Item(Ids::PLENTY_POTTERY_SHERD, Items::PLENTY_POTTERY_SHERD());
+		$this->map1to1Item(Ids::PRIZE_POTTERY_SHERD, Items::PRIZE_POTTERY_SHERD());
+		$this->map1to1Item(Ids::SCRAPE_POTTERY_SHERD, Items::SCRAPE_POTTERY_SHERD());
+		$this->map1to1Item(Ids::SHEAF_POTTERY_SHERD, Items::SHEAF_POTTERY_SHERD());
+		$this->map1to1Item(Ids::SHELTER_POTTERY_SHERD, Items::SHELTER_POTTERY_SHERD());
+		$this->map1to1Item(Ids::SKULL_POTTERY_SHERD, Items::SKULL_POTTERY_SHERD());
+		$this->map1to1Item(Ids::SNORT_POTTERY_SHERD, Items::SNORT_POTTERY_SHERD());
+		$this->map1to1Item(Ids::AGENT_SPAWN_EGG, Items::AGENT_SPAWN_EGG());
+		$this->map1to1Item(Ids::ALLAY_SPAWN_EGG, Items::ALLAY_SPAWN_EGG());
+		$this->map1to1Item(Ids::ARMADILLO_SPAWN_EGG, Items::ARMADILLO_SPAWN_EGG());
+		$this->map1to1Item(Ids::AXOLOTL_SPAWN_EGG, Items::AXOLOTL_SPAWN_EGG());
+		$this->map1to1Item(Ids::BAT_SPAWN_EGG, Items::BAT_SPAWN_EGG());
+		$this->map1to1Item(Ids::BEE_SPAWN_EGG, Items::BEE_SPAWN_EGG());
+		$this->map1to1Item(Ids::BLAZE_SPAWN_EGG, Items::BLAZE_SPAWN_EGG());
+		$this->map1to1Item(Ids::BOGGED_SPAWN_EGG, Items::BOGGED_SPAWN_EGG());
+		$this->map1to1Item(Ids::BREEZE_SPAWN_EGG, Items::BREEZE_SPAWN_EGG());
+		$this->map1to1Item(Ids::CAMEL_SPAWN_EGG, Items::CAMEL_SPAWN_EGG());
+		$this->map1to1Item(Ids::CAMEL_HUSK_SPAWN_EGG, Items::CAMEL_HUSK_SPAWN_EGG());
+		$this->map1to1Item(Ids::CAT_SPAWN_EGG, Items::CAT_SPAWN_EGG());
+		$this->map1to1Item(Ids::CAVE_SPIDER_SPAWN_EGG, Items::CAVE_SPIDER_SPAWN_EGG());
+		$this->map1to1Item(Ids::CHICKEN_SPAWN_EGG, Items::CHICKEN_SPAWN_EGG());
+		$this->map1to1Item(Ids::COD_SPAWN_EGG, Items::COD_SPAWN_EGG());
+		$this->map1to1Item(Ids::COPPER_GOLEM_SPAWN_EGG, Items::COPPER_GOLEM_SPAWN_EGG());
+		$this->map1to1Item(Ids::COW_SPAWN_EGG, Items::COW_SPAWN_EGG());
+		$this->map1to1Item(Ids::CREAKING_SPAWN_EGG, Items::CREAKING_SPAWN_EGG());
+		$this->map1to1Item(Ids::CREEPER_SPAWN_EGG, Items::CREEPER_SPAWN_EGG());
+		$this->map1to1Item(Ids::DOLPHIN_SPAWN_EGG, Items::DOLPHIN_SPAWN_EGG());
+		$this->map1to1Item(Ids::DONKEY_SPAWN_EGG, Items::DONKEY_SPAWN_EGG());
+		$this->map1to1Item(Ids::DROWNED_SPAWN_EGG, Items::DROWNED_SPAWN_EGG());
+		$this->map1to1Item(Ids::ELDER_GUARDIAN_SPAWN_EGG, Items::ELDER_GUARDIAN_SPAWN_EGG());
+		$this->map1to1Item(Ids::ENDER_DRAGON_SPAWN_EGG, Items::ENDER_DRAGON_SPAWN_EGG());
+		$this->map1to1Item(Ids::ENDERMAN_SPAWN_EGG, Items::ENDERMAN_SPAWN_EGG());
+		$this->map1to1Item(Ids::ENDERMITE_SPAWN_EGG, Items::ENDERMITE_SPAWN_EGG());
+		$this->map1to1Item(Ids::EVOKER_SPAWN_EGG, Items::EVOKER_SPAWN_EGG());
+		$this->map1to1Item(Ids::FOX_SPAWN_EGG, Items::FOX_SPAWN_EGG());
+		$this->map1to1Item(Ids::FROG_SPAWN_EGG, Items::FROG_SPAWN_EGG());
+		$this->map1to1Item(Ids::FROSTBITE_SPAWN_EGG, Items::FROSTBITE_SPAWN_EGG());
+		$this->map1to1Item(Ids::GHAST_SPAWN_EGG, Items::GHAST_SPAWN_EGG());
+		$this->map1to1Item(Ids::GLOW_SQUID_SPAWN_EGG, Items::GLOW_SQUID_SPAWN_EGG());
+		$this->map1to1Item(Ids::GOAT_SPAWN_EGG, Items::GOAT_SPAWN_EGG());
+		$this->map1to1Item(Ids::GUARDIAN_SPAWN_EGG, Items::GUARDIAN_SPAWN_EGG());
+		$this->map1to1Item(Ids::HAPPY_GHAST_SPAWN_EGG, Items::HAPPY_GHAST_SPAWN_EGG());
+		$this->map1to1Item(Ids::HOGLIN_SPAWN_EGG, Items::HOGLIN_SPAWN_EGG());
+		$this->map1to1Item(Ids::HORSE_SPAWN_EGG, Items::HORSE_SPAWN_EGG());
+		$this->map1to1Item(Ids::HUSK_SPAWN_EGG, Items::HUSK_SPAWN_EGG());
+		$this->map1to1Item(Ids::IRON_GOLEM_SPAWN_EGG, Items::IRON_GOLEM_SPAWN_EGG());
+		$this->map1to1Item(Ids::LLAMA_SPAWN_EGG, Items::LLAMA_SPAWN_EGG());
+		$this->map1to1Item(Ids::MAGMA_CUBE_SPAWN_EGG, Items::MAGMA_CUBE_SPAWN_EGG());
+		$this->map1to1Item(Ids::MOOSHROOM_SPAWN_EGG, Items::MOOSHROOM_SPAWN_EGG());
+		$this->map1to1Item(Ids::MULE_SPAWN_EGG, Items::MULE_SPAWN_EGG());
+		$this->map1to1Item(Ids::NAUTILUS_SPAWN_EGG, Items::NAUTILUS_SPAWN_EGG());
+		$this->map1to1Item(Ids::NPC_SPAWN_EGG, Items::NPC_SPAWN_EGG());
+		$this->map1to1Item(Ids::OCELOT_SPAWN_EGG, Items::OCELOT_SPAWN_EGG());
+		$this->map1to1Item(Ids::PANDA_SPAWN_EGG, Items::PANDA_SPAWN_EGG());
+		$this->map1to1Item(Ids::PARCHED_SPAWN_EGG, Items::PARCHED_SPAWN_EGG());
+		$this->map1to1Item(Ids::PARROT_SPAWN_EGG, Items::PARROT_SPAWN_EGG());
+		$this->map1to1Item(Ids::PHANTOM_SPAWN_EGG, Items::PHANTOM_SPAWN_EGG());
+		$this->map1to1Item(Ids::PIG_SPAWN_EGG, Items::PIG_SPAWN_EGG());
+		$this->map1to1Item(Ids::PIGLIN_SPAWN_EGG, Items::PIGLIN_SPAWN_EGG());
+		$this->map1to1Item(Ids::PIGLIN_BRUTE_SPAWN_EGG, Items::PIGLIN_BRUTE_SPAWN_EGG());
+		$this->map1to1Item(Ids::PILLAGER_SPAWN_EGG, Items::PILLAGER_SPAWN_EGG());
+		$this->map1to1Item(Ids::POLAR_BEAR_SPAWN_EGG, Items::POLAR_BEAR_SPAWN_EGG());
+		$this->map1to1Item(Ids::PUFFERFISH_SPAWN_EGG, Items::PUFFERFISH_SPAWN_EGG());
+		$this->map1to1Item(Ids::RABBIT_SPAWN_EGG, Items::RABBIT_SPAWN_EGG());
+		$this->map1to1Item(Ids::RAVAGER_SPAWN_EGG, Items::RAVAGER_SPAWN_EGG());
+		$this->map1to1Item(Ids::SALMON_SPAWN_EGG, Items::SALMON_SPAWN_EGG());
+		$this->map1to1Item(Ids::SHEEP_SPAWN_EGG, Items::SHEEP_SPAWN_EGG());
+		$this->map1to1Item(Ids::SHULKER_SPAWN_EGG, Items::SHULKER_SPAWN_EGG());
+		$this->map1to1Item(Ids::SILVERFISH_SPAWN_EGG, Items::SILVERFISH_SPAWN_EGG());
+		$this->map1to1Item(Ids::SKELETON_SPAWN_EGG, Items::SKELETON_SPAWN_EGG());
+		$this->map1to1Item(Ids::SKELETON_HORSE_SPAWN_EGG, Items::SKELETON_HORSE_SPAWN_EGG());
+		$this->map1to1Item(Ids::SLIME_SPAWN_EGG, Items::SLIME_SPAWN_EGG());
+		$this->map1to1Item(Ids::SNIFFER_SPAWN_EGG, Items::SNIFFER_SPAWN_EGG());
+		$this->map1to1Item(Ids::SNOW_GOLEM_SPAWN_EGG, Items::SNOW_GOLEM_SPAWN_EGG());
+		$this->map1to1Item(Ids::SPIDER_SPAWN_EGG, Items::SPIDER_SPAWN_EGG());
+		$this->map1to1Item(Ids::STRAY_SPAWN_EGG, Items::STRAY_SPAWN_EGG());
+		$this->map1to1Item(Ids::STRIDER_SPAWN_EGG, Items::STRIDER_SPAWN_EGG());
+		$this->map1to1Item(Ids::SULFUR_CUBE_SPAWN_EGG, Items::SULFUR_CUBE_SPAWN_EGG());
+		$this->map1to1Item(Ids::TADPOLE_SPAWN_EGG, Items::TADPOLE_SPAWN_EGG());
+		$this->map1to1Item(Ids::TRADER_LLAMA_SPAWN_EGG, Items::TRADER_LLAMA_SPAWN_EGG());
+		$this->map1to1Item(Ids::TROPICAL_FISH_SPAWN_EGG, Items::TROPICAL_FISH_SPAWN_EGG());
+		$this->map1to1Item(Ids::TURTLE_SPAWN_EGG, Items::TURTLE_SPAWN_EGG());
+		$this->map1to1Item(Ids::VEX_SPAWN_EGG, Items::VEX_SPAWN_EGG());
+		$this->map1to1Item(Ids::VINDICATOR_SPAWN_EGG, Items::VINDICATOR_SPAWN_EGG());
+		$this->map1to1Item(Ids::WANDERING_TRADER_SPAWN_EGG, Items::WANDERING_TRADER_SPAWN_EGG());
+		$this->map1to1Item(Ids::WARDEN_SPAWN_EGG, Items::WARDEN_SPAWN_EGG());
+		$this->map1to1Item(Ids::WITCH_SPAWN_EGG, Items::WITCH_SPAWN_EGG());
+		$this->map1to1Item(Ids::WITHER_SPAWN_EGG, Items::WITHER_SPAWN_EGG());
+		$this->map1to1Item(Ids::WITHER_SKELETON_SPAWN_EGG, Items::WITHER_SKELETON_SPAWN_EGG());
+		$this->map1to1Item(Ids::WOLF_SPAWN_EGG, Items::WOLF_SPAWN_EGG());
+		$this->map1to1Item(Ids::ZOGLIN_SPAWN_EGG, Items::ZOGLIN_SPAWN_EGG());
+		$this->map1to1Item(Ids::ZOMBIE_HORSE_SPAWN_EGG, Items::ZOMBIE_HORSE_SPAWN_EGG());
+		$this->map1to1Item(Ids::ZOMBIE_NAUTILUS_SPAWN_EGG, Items::ZOMBIE_NAUTILUS_SPAWN_EGG());
+		$this->map1to1Item(Ids::ZOMBIE_PIGMAN_SPAWN_EGG, Items::ZOMBIE_PIGMAN_SPAWN_EGG());
+		$this->map1to1Item(Ids::ZOMBIE_VILLAGER_SPAWN_EGG, Items::ZOMBIE_VILLAGER_SPAWN_EGG());
+		$this->map1to1Item(Ids::AXOLOTL_BUCKET, Items::AXOLOTL_BUCKET());
+		$this->map1to1Item(Ids::COD_BUCKET, Items::COD_BUCKET());
+		$this->map1to1Item(Ids::POWDER_SNOW_BUCKET, Items::POWDER_SNOW_BUCKET());
+		$this->map1to1Item(Ids::PUFFERFISH_BUCKET, Items::PUFFERFISH_BUCKET());
+		$this->map1to1Item(Ids::SALMON_BUCKET, Items::SALMON_BUCKET());
+		$this->map1to1Item(Ids::SULFUR_CUBE_BUCKET, Items::SULFUR_CUBE_BUCKET());
+		$this->map1to1Item(Ids::TADPOLE_BUCKET, Items::TADPOLE_BUCKET());
+		$this->map1to1Item(Ids::TROPICAL_FISH_BUCKET, Items::TROPICAL_FISH_BUCKET());
+		$this->map1to1Item(Ids::SADDLE, Items::SADDLE());
+		$this->map1to1Item(Ids::MUSIC_DISC_BOUNCE, Items::MUSIC_DISC_BOUNCE());
+		$this->map1to1Item(Ids::MUSIC_DISC_FLURRY, Items::MUSIC_DISC_FLURRY());
+		$this->map1to1Item(Ids::MUSIC_DISC_TEARS, Items::MUSIC_DISC_TEARS());
+		$this->map1to1Item(Ids::LEATHER_HORSE_ARMOR, Items::LEATHER_HORSE_ARMOR());
+		$this->map1to1Item(Ids::COPPER_HORSE_ARMOR, Items::COPPER_HORSE_ARMOR());
+		$this->map1to1Item(Ids::IRON_HORSE_ARMOR, Items::IRON_HORSE_ARMOR());
+		$this->map1to1Item(Ids::GOLDEN_HORSE_ARMOR, Items::GOLDEN_HORSE_ARMOR());
+		$this->map1to1Item(Ids::DIAMOND_HORSE_ARMOR, Items::DIAMOND_HORSE_ARMOR());
+		$this->map1to1Item(Ids::NETHERITE_HORSE_ARMOR, Items::NETHERITE_HORSE_ARMOR());
+		$this->map1to1Item(Ids::COPPER_NAUTILUS_ARMOR, Items::COPPER_NAUTILUS_ARMOR());
+		$this->map1to1Item(Ids::IRON_NAUTILUS_ARMOR, Items::IRON_NAUTILUS_ARMOR());
+		$this->map1to1Item(Ids::GOLDEN_NAUTILUS_ARMOR, Items::GOLDEN_NAUTILUS_ARMOR());
+		$this->map1to1Item(Ids::DIAMOND_NAUTILUS_ARMOR, Items::DIAMOND_NAUTILUS_ARMOR());
+		$this->map1to1Item(Ids::NETHERITE_NAUTILUS_ARMOR, Items::NETHERITE_NAUTILUS_ARMOR());
 	}
 
 	/**
@@ -452,10 +706,6 @@ final class ItemSerializerDeserializerRegistrar{
 	 * indexed by their base type ID.
 	 */
 	private function register1ToNItemMappings() : void{
-		$this->map1ToNItem(Ids::ARROW, [
-			0 => Items::ARROW(),
-			//TODO: tipped arrows
-		]);
 		$this->map1ToNItem(Ids::COMPOUND, [
 			CompoundTypeIds::SALT => Items::CHEMICAL_SALT(),
 			CompoundTypeIds::SODIUM_OXIDE => Items::CHEMICAL_SODIUM_OXIDE(),
@@ -520,6 +770,57 @@ final class ItemSerializerDeserializerRegistrar{
 	 * in a unified manner.
 	 */
 	private function register1to1ItemWithMetaMappings() : void{
+		//meta 0 is a plain arrow; tipped arrows are offset by one from the potion type ID
+		$this->map1to1ItemWithMeta(
+			Ids::ARROW,
+			Items::ARROW(),
+			function(Arrow $item, int $meta) : void{
+				$item->setPotionType($meta === 0 ? null :
+					PotionTypeIdMap::getInstance()->fromId($meta - 1) ?? throw new ItemTypeDeserializeException("Unknown tipped arrow meta $meta")
+				);
+			},
+			function(Arrow $item) : int{
+				$type = $item->getPotionType();
+				return $type === null ? 0 : PotionTypeIdMap::getInstance()->toId($type) + 1;
+			}
+		);
+		foreach([
+			[Ids::BALLOON, Items::BALLOON()],
+			[Ids::GLOW_STICK, Items::GLOW_STICK()],
+			[Ids::SPARKLER, Items::SPARKLER()]
+		] as [$id, $dyedItem]){
+			$this->map1to1ItemWithMeta(
+				$id,
+				$dyedItem,
+				function(DyedItem $item, int $meta) : void{
+					$item->setColor(DyeColorIdMap::getInstance()->fromInvertedId($meta) ?? throw new ItemTypeDeserializeException("Unknown color meta $meta"));
+				},
+				fn(DyedItem $item) => DyeColorIdMap::getInstance()->toInvertedId($item->getColor())
+			);
+		}
+		$this->map1to1ItemWithMeta(
+			Ids::EMPTY_MAP,
+			Items::EMPTY_MAP(),
+			function(EmptyMap $item, int $meta) : void{
+				$item->setLocator(match($meta){
+					0 => false,
+					2 => true,
+					default => throw new ItemTypeDeserializeException("Unknown empty map meta $meta")
+				});
+			},
+			fn(EmptyMap $item) => $item->isLocator() ? 2 : 0
+		);
+		$this->map1to1ItemWithMeta(
+			Ids::OMINOUS_BOTTLE,
+			Items::OMINOUS_BOTTLE(),
+			function(OminousBottle $item, int $meta) : void{
+				if($meta < 0 || $meta > OminousBottle::MAX_AMPLIFIER){
+					throw new ItemTypeDeserializeException("Unknown ominous bottle meta $meta");
+				}
+				$item->setAmplifier($meta);
+			},
+			fn(OminousBottle $item) => $item->getAmplifier()
+		);
 		$this->map1to1ItemWithMeta(
 			Ids::FIREWORK_STAR,
 			Items::FIREWORK_STAR(),

@@ -30,13 +30,37 @@ use pocketmine\item\Item;
 use pocketmine\item\ItemTypeIds;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
-use pocketmine\world\sound\CopperWaxApplySound;
-use pocketmine\world\sound\CopperWaxRemoveSound;
-use pocketmine\world\sound\ScrapeSound;
+use pocketmine\world\particle\CopperTreatmentParticle;
+use function mt_getrandmax;
+use function mt_rand;
 
 trait CopperTrait{
 	private CopperOxidation $oxidation = CopperOxidation::NONE;
 	private bool $waxed = false;
+
+	public function ticksRandomly() : bool{
+		return !$this->waxed && $this->oxidation !== CopperOxidation::OXIDIZED;
+	}
+
+	public function onRandomTick() : void{
+		if(!$this->ticksRandomly() || mt_rand(1, 1125) > 64){
+			return;
+		}
+		$next = $this->oxidation->getNext();
+		if($next === null || mt_rand() / (mt_getrandmax() + 1) >= $this->oxidation->getWeatheringChance($this->position)){
+			return;
+		}
+		if(BlockEventHelper::form($this, (clone $this)->setOxidation($next), $this)){
+			//An event handler may have changed the proposed block or its oxidation.
+			$placed = $this->position->getWorld()->getBlock($this->position);
+			if($placed instanceof self){
+				$placed->syncCopperPair();
+			}
+		}
+	}
+
+	/** Overridden by paired copper blocks. */
+	protected function syncCopperPair() : void{}
 
 	public function describeBlockItemState(RuntimeDataDescriber $w) : void{
 		$w->enum($this->oxidation);
@@ -67,8 +91,8 @@ trait CopperTrait{
 		if(!$this->waxed && $item->getTypeId() === ItemTypeIds::HONEYCOMB){
 			$this->waxed = true;
 			$this->position->getWorld()->setBlock($this->position, $this);
-			//TODO: orange particles are supposed to appear when applying wax
-			$this->position->getWorld()->addSound($this->position, new CopperWaxApplySound());
+			$this->syncCopperPair();
+			$this->position->getWorld()->addParticle($this->position, CopperTreatmentParticle::WAX_ON);
 			$item->pop();
 			return true;
 		}
@@ -77,8 +101,8 @@ trait CopperTrait{
 			if($this->waxed){
 				$this->waxed = false;
 				$this->position->getWorld()->setBlock($this->position, $this);
-				//TODO: white particles are supposed to appear when removing wax
-				$this->position->getWorld()->addSound($this->position, new CopperWaxRemoveSound());
+				$this->syncCopperPair();
+				$this->position->getWorld()->addParticle($this->position, CopperTreatmentParticle::WAX_OFF);
 				$item->applyDamage(1);
 				return true;
 			}
@@ -87,8 +111,8 @@ trait CopperTrait{
 			if($previousOxidation !== null){
 				$this->oxidation = $previousOxidation;
 				$this->position->getWorld()->setBlock($this->position, $this);
-				//TODO: turquoise particles are supposed to appear when removing oxidation
-				$this->position->getWorld()->addSound($this->position, new ScrapeSound());
+				$this->syncCopperPair();
+				$this->position->getWorld()->addParticle($this->position, CopperTreatmentParticle::SCRAPE);
 				$item->applyDamage(1);
 				return true;
 			}

@@ -203,7 +203,7 @@ final class ValueMappings{
 				MushroomBlockType::ALL_CAP => LegacyMeta::MUSHROOM_BLOCK_ALL_CAP,
 			},
 			fn(MushroomBlockType $case) => match ($case) {
-				MushroomBlockType::ALL_CAP => [11, 12, 13],
+				MushroomBlockType::ALL_CAP => [10, 11, 12, 13, 15],
 				default => []
 			}
 		);
