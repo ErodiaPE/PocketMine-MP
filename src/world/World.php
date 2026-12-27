@@ -395,7 +395,8 @@ class World implements ChunkManager{
 	private static int $nextSoundHandleId = 0;
 
 	private readonly GeneratorExecutor $generatorExecutor;
-	private readonly bool $needsAdjacentChunks;
+	// Independent generators never read or write adjacent chunks. Only lock the terrain a task can touch.
+	private readonly int $populationRadius;
 	private readonly bool $isVoidGenerator;
 
 	private bool $autoSave = true;
@@ -569,7 +570,7 @@ class World implements ChunkManager{
 			generatorSettings: $this->provider->getWorldData()->getGeneratorOptions()
 		);
 		$this->isVoidGenerator = $generator->getGeneratorClass() === VoidGenerator::class;
-		$this->needsAdjacentChunks = !$this->isVoidGenerator && !is_a($generator->getGeneratorClass(), BridgeGenerator::class, true);
+		$this->populationRadius = ($this->isVoidGenerator || is_a($generator->getGeneratorClass(), BridgeGenerator::class, true)) ? 0 : 1;
 		$this->generatorExecutor = $generator->isFast() ?
 			new SyncGeneratorExecutor($executorSetupParameters) :
 			new AsyncGeneratorExecutor(
@@ -3881,8 +3882,8 @@ class World implements ChunkManager{
 		$startTime = hrtime(true);
 
 		try{
-			for($xx = -1; $xx <= 1; ++$xx){
-				for($zz = -1; $zz <= 1; ++$zz){
+			for($xx = -$this->populationRadius; $xx <= $this->populationRadius; ++$xx){
+				for($zz = -$this->populationRadius; $zz <= $this->populationRadius; ++$zz){
 					if($this->isChunkLocked($chunkX + $xx, $chunkZ + $zz)){
 						//chunk is already in use by another generation request; queue the request for later
 						return $resolver?->getPromise() ?? $this->enqueuePopulationRequest($chunkX, $chunkZ, $associatedChunkLoader);
@@ -3901,15 +3902,15 @@ class World implements ChunkManager{
 
 			$temporaryChunkLoader = new class implements ChunkLoader{
 			};
-			for($xx = -1; $xx <= 1; ++$xx){
-				for($zz = -1; $zz <= 1; ++$zz){
+			for($xx = -$this->populationRadius; $xx <= $this->populationRadius; ++$xx){
+				for($zz = -$this->populationRadius; $zz <= $this->populationRadius; ++$zz){
 					$this->lockChunk($chunkX + $xx, $chunkZ + $zz, $chunkPopulationLockId);
 					$this->registerChunkLoader($temporaryChunkLoader, $chunkX + $xx, $chunkZ + $zz);
 				}
 			}
 
 			$centerChunk = $this->loadChunk($chunkX, $chunkZ);
-			$adjacentChunks = $this->needsAdjacentChunks ? $this->getAdjacentChunks($chunkX, $chunkZ) : [];
+			$adjacentChunks = $this->populationRadius > 0 ? $this->getAdjacentChunks($chunkX, $chunkZ) : [];
 
 			$this->generatorExecutor->populate(
 				$chunkX,
@@ -3941,8 +3942,8 @@ class World implements ChunkManager{
 		$timings->startTiming();
 
 		$dirtyChunks = 0;
-		for($xx = -1; $xx <= 1; ++$xx){
-			for($zz = -1; $zz <= 1; ++$zz){
+		for($xx = -$this->populationRadius; $xx <= $this->populationRadius; ++$xx){
+			for($zz = -$this->populationRadius; $zz <= $this->populationRadius; ++$zz){
 				$this->unregisterChunkLoader($temporaryChunkLoader, $x + $xx, $z + $zz);
 				if(!$this->unlockChunk($x + $xx, $z + $zz, $chunkLockId)){
 					$dirtyChunks++;
