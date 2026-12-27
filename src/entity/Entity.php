@@ -1157,6 +1157,20 @@ abstract class Entity{
 		return false;
 	}
 
+	/** Unlike isUnderwater(), even contact with shallow water counts. */
+	public function isInWater() : bool{
+		foreach($this->getBlocksAroundWithEntityInsideActions() as $block){
+			if($block instanceof Water && $this->location->y < $block->getPosition()->y + 1 - $block->getFluidHeightPercent() + 1 / 9){
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public function isWet() : bool{
+		return $this->isInWater() || $this->getWorld()->isRainingAt($this->location);
+	}
+
 	public function isUnderwater() : bool{
 		$block = $this->getWorld()->getBlockAt((int) floor($this->location->x), $blockY = (int) floor($y = ($this->location->y + $this->getEyeHeight())), (int) floor($this->location->z));
 
@@ -1405,6 +1419,10 @@ abstract class Entity{
 		return true;
 	}
 
+	protected function applyCurrent(Vector3 $flow) : void{
+		$this->motion = $this->motion->addVector($flow);
+	}
+
 	protected function checkBlockIntersections() : void{
 		$this->checkBlockIntersectionsNextTick = false;
 		$vectors = [];
@@ -1421,8 +1439,7 @@ abstract class Entity{
 		if(count($vectors) > 0){
 			$vector = Vector3::sum(...$vectors);
 			if($vector->lengthSquared() > 0){
-				$d = 0.014;
-				$this->motion = $this->motion->addVector($vector->normalize()->multiply($d));
+				$this->applyCurrent($vector->normalize()->multiply(0.014));
 			}
 		}
 	}

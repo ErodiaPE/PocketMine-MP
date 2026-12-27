@@ -67,6 +67,8 @@ final class ItemEnchantmentTagRegistry{
 		$this->register(Tags::WEAPONS, [
 			Tags::SWORD,
 			Tags::TRIDENT,
+			Tags::MACE,
+			Tags::SPEAR,
 			Tags::BOW,
 			Tags::CROSSBOW,
 			Tags::BLOCK_TOOLS,

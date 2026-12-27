@@ -126,6 +126,15 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			fn(int $level) : int => 10 * $level,
 			30
 		));
+		self::register("DEPTH_STRIDER", new Enchantment(
+			KnownTranslationFactory::enchantment_waterWalker(),
+			Rarity::RARE,
+			0,
+			0,
+			3,
+			fn(int $level) : int => 10 * $level,
+			15
+		));
 
 		self::register("FROST_WALKER", new Enchantment(
 			KnownTranslationFactory::enchantment_frostwalker(),
@@ -155,6 +164,24 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			fn(int $level) : int => 11 * ($level - 1) + 1,
 			20
 		));
+		self::register("SMITE", new SmiteEnchantment(
+			KnownTranslationFactory::enchantment_damage_undead(),
+			Rarity::UNCOMMON,
+			0,
+			0,
+			5,
+			fn(int $level) : int => 8 * ($level - 1) + 5,
+			20
+		));
+		self::register("BANE_OF_ARTHROPODS", new BaneOfArthropodsEnchantment(
+			KnownTranslationFactory::enchantment_damage_arthropods(),
+			Rarity::UNCOMMON,
+			0,
+			0,
+			5,
+			fn(int $level) : int => 8 * ($level - 1) + 5,
+			20
+		));
 		self::register("KNOCKBACK", new KnockbackEnchantment(
 			KnownTranslationFactory::enchantment_knockback(),
 			Rarity::UNCOMMON,
@@ -173,7 +200,15 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			fn(int $level) : int => 20 * ($level - 1) + 10,
 			50
 		));
-		//TODO: smite, bane of arthropods, looting (these don't make sense now because their applicable mobs don't exist yet)
+		self::register("LOOTING", new Enchantment(
+			KnownTranslationFactory::enchantment_lootBonus(),
+			Rarity::RARE,
+			0,
+			0,
+			3,
+			fn(int $level) : int => 9 * ($level - 1) + 15,
+			50
+		));
 
 		self::register("EFFICIENCY", new Enchantment(
 			KnownTranslationFactory::enchantment_digging(),
@@ -248,6 +283,24 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			fn(int $level) : int => 20,
 			30
 		));
+		self::register("LUCK_OF_THE_SEA", new Enchantment(
+			KnownTranslationFactory::enchantment_lootBonusFishing(),
+			Rarity::RARE,
+			0,
+			0,
+			3,
+			fn(int $level) : int => 9 * ($level - 1) + 15,
+			50
+		));
+		self::register("LURE", new Enchantment(
+			KnownTranslationFactory::enchantment_fishingSpeed(),
+			Rarity::RARE,
+			0,
+			0,
+			3,
+			fn(int $level) : int => 9 * ($level - 1) + 15,
+			50
+		));
 
 		self::register("MENDING", new Enchantment(
 			KnownTranslationFactory::enchantment_mending(),
@@ -257,6 +310,15 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			1,
 			fn(int $level) : int => 25,
 			50
+		));
+		self::register("BINDING", new Enchantment(
+			KnownTranslationFactory::enchantment_curse_binding(),
+			Rarity::MYTHIC,
+			0,
+			0,
+			1,
+			fn(int $level) : int => 25,
+			25
 		));
 
 		self::register("VANISHING", new Enchantment(
@@ -268,6 +330,78 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			fn(int $level) : int => 25,
 			25
 		));
+		self::register("IMPALING", new ImpalingEnchantment(
+			KnownTranslationFactory::enchantment_tridentImpaling(),
+			Rarity::RARE,
+			0,
+			0,
+			5,
+			fn(int $level) : int => 8 * ($level - 1) + 1,
+			20
+		));
+		self::register("RIPTIDE", new Enchantment(
+			KnownTranslationFactory::enchantment_tridentRiptide(),
+			Rarity::RARE,
+			0,
+			0,
+			3,
+			fn(int $level) : int => 7 * $level + 10,
+			50
+		));
+		self::register("LOYALTY", new Enchantment(
+			KnownTranslationFactory::enchantment_tridentLoyalty(),
+			Rarity::UNCOMMON,
+			0,
+			0,
+			3,
+			fn(int $level) : int => 7 * $level + 5,
+			50
+		));
+		self::register("CHANNELING", new Enchantment(
+			KnownTranslationFactory::enchantment_tridentChanneling(),
+			Rarity::MYTHIC,
+			0,
+			0,
+			1,
+			fn(int $level) : int => 25,
+			25
+		));
+		self::register("MULTISHOT", new Enchantment(
+			KnownTranslationFactory::enchantment_crossbowMultishot(),
+			Rarity::RARE,
+			0,
+			0,
+			1,
+			fn(int $level) : int => 20,
+			30
+		));
+		self::register("PIERCING", new Enchantment(
+			KnownTranslationFactory::enchantment_crossbowPiercing(),
+			Rarity::COMMON,
+			0,
+			0,
+			4,
+			fn(int $level) : int => 10 * ($level - 1) + 1,
+			50
+		));
+		self::register("QUICK_CHARGE", new Enchantment(
+			KnownTranslationFactory::enchantment_crossbowQuickCharge(),
+			Rarity::UNCOMMON,
+			0,
+			0,
+			3,
+			fn(int $level) : int => 20 * ($level - 1) + 12,
+			50
+		));
+		self::register("SOUL_SPEED", new Enchantment(
+			KnownTranslationFactory::enchantment_soul_speed(),
+			Rarity::MYTHIC,
+			0,
+			0,
+			3,
+			fn(int $level) : int => 10 * $level,
+			15
+		));
 
 		self::register("SWIFT_SNEAK", new Enchantment(
 			KnownTranslationFactory::enchantment_swift_sneak(),
@@ -277,6 +411,42 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			3,
 			fn(int $level) : int => 10 * $level,
 			5
+		));
+		self::register("WIND_BURST", new Enchantment(
+			KnownTranslationFactory::enchantment_heavy_weapon_windburst(),
+			Rarity::RARE,
+			0,
+			0,
+			3,
+			fn(int $level) : int => 9 * ($level - 1) + 15,
+			50
+		));
+		self::register("DENSITY", new Enchantment(
+			KnownTranslationFactory::enchantment_heavy_weapon_density(),
+			Rarity::UNCOMMON,
+			0,
+			0,
+			5,
+			fn(int $level) : int => 8 * ($level - 1) + 5,
+			20
+		));
+		self::register("BREACH", new Enchantment(
+			KnownTranslationFactory::enchantment_heavy_weapon_breach(),
+			Rarity::RARE,
+			0,
+			0,
+			4,
+			fn(int $level) : int => 9 * ($level - 1) + 15,
+			50
+		));
+		self::register("LUNGE", new Enchantment(
+			KnownTranslationFactory::enchantment_lunge(),
+			Rarity::UNCOMMON,
+			0,
+			0,
+			3,
+			fn(int $level) : int => 10 * ($level - 1) + 5,
+			25
 		));
 	}
 

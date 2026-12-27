@@ -122,7 +122,7 @@ class Squid extends WaterAnimal{
 
 	public function getDrops() : array{
 		return [
-			VanillaItems::INK_SAC()->setCount(mt_rand(1, 3))
+			VanillaItems::INK_SAC()->setCount(mt_rand(1, 3) + $this->getLootingBonus($this->getLootingLevel()))
 		];
 	}
 

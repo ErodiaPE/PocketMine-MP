@@ -45,7 +45,9 @@ use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\item\ItemIdentifier;
 use pocketmine\item\ItemTypeIds;
 use pocketmine\item\VanillaItems;
+use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
 use pocketmine\player\GameMode;
 use pocketmine\player\Player;
@@ -53,6 +55,7 @@ use pocketmine\plugin\Plugin;
 use pocketmine\Server;
 use pocketmine\timings\Timings;
 use pocketmine\timings\TimingsHandler;
+use pocketmine\world\particle\SoulParticle;
 use pocketmine\world\sound\Sound;
 use pocketmine\world\World;
 use pocketmine\world\WorldManager;
@@ -112,6 +115,143 @@ final class CombatDamageTest extends TestCase{
 			$target = CombatDamageTarget::create($this->world);
 			self::assertTrue($player->attackEntity($target));
 			self::assertEqualsWithDelta($damage, 100 - $target->getHealth(), self::DELTA);
+		}
+	}
+
+	public function testSmiteAndBaneUseTheTargetFamilyAndBedrockRounding() : void{
+		$player = CombatDamagePlayer::create($this->world);
+		foreach([1 => 2, 2 => 5, 3 => 7, 4 => 10, 5 => 12] as $level => $bonus){
+			foreach([VanillaEnchantments::SMITE(), VanillaEnchantments::BANE_OF_ARTHROPODS()] as $enchantment){
+				$sword = VanillaItems::DIAMOND_SWORD();
+				$sword->addEnchantment(new EnchantmentInstance($enchantment, $level));
+				$player->getInventory()->setItemInHand($sword);
+				foreach([CombatDamageTarget::create($this->world), CombatSpiderTarget::create($this->world)] as $target){
+					$spider = $target instanceof CombatSpiderTarget;
+					$matches = $spider === ($enchantment === VanillaEnchantments::BANE_OF_ARTHROPODS());
+					self::assertTrue($player->attackEntity($target));
+					self::assertSame((float) (92 - ($matches ? $bonus : 0)), $target->getHealth());
+					$slow = $target->getEffects()->get(VanillaEffects::SLOWNESS());
+					if($spider && $matches){
+						self::assertNotNull($slow);
+						self::assertSame(4, $slow->getEffectLevel());
+						self::assertGreaterThanOrEqual(20, $slow->getDuration());
+						self::assertLessThanOrEqual(20 + 10 * $level, $slow->getDuration());
+					}else{
+						self::assertNull($slow);
+					}
+				}
+			}
+		}
+	}
+
+	public function testLootingUsesTheMainHandAtDeathAndExpires() : void{
+		$player = $this->damager = CombatDamagePlayer::create($this->world);
+		$target = CombatDamageTarget::create($this->world);
+		$target->attack(new EntityDamageByEntityEvent($player, $target, EntityDamageEvent::CAUSE_PROJECTILE, 5));
+		self::assertSame(0, $target->getLootingLevel());
+		$sword = VanillaItems::DIAMOND_SWORD();
+		$sword->addEnchantment(new EnchantmentInstance(VanillaEnchantments::LOOTING(), 3));
+		$player->getInventory()->setItemInHand($sword);
+		$target->setLastDamageCause(new EntityDamageEvent($target, EntityDamageEvent::CAUSE_FIRE_TICK, 1));
+		self::assertSame(3, $target->getLootingLevel());
+		self::assertSame($player, $target->getLastAttackingPlayer());
+		$drops = $target->getDrops();
+		self::assertSame(ItemTypeIds::ROTTEN_FLESH, $drops[0]->getTypeId());
+		self::assertGreaterThanOrEqual(3, $drops[0]->getCount());
+		self::assertLessThanOrEqual(5, $drops[0]->getCount());
+		$target->ticksLived += 101;
+		self::assertNull($target->getLastAttackingPlayer());
+		self::assertSame(0, $target->getLootingLevel());
+		foreach($target->getDrops() as $drop){
+			self::assertSame(ItemTypeIds::ROTTEN_FLESH, $drop->getTypeId());
+			self::assertLessThanOrEqual(2, $drop->getCount());
+		}
+	}
+
+	public function testCancelledHitsDoNotCreditLooting() : void{
+		$player = $this->damager = CombatDamagePlayer::create($this->world);
+		$target = CombatDamageTarget::create($this->world);
+		$event = new EntityDamageByEntityEvent($player, $target, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 5);
+		$event->cancel();
+		$target->attack($event);
+		self::assertNull($target->getLastAttackingPlayer());
+	}
+
+	public function testSoulSpeedOnlyTriggersOnNewSoulBlocksOnTheGround() : void{
+		$world = $this->createMock(World::class);
+		$world->method("isLoaded")->willReturn(true);
+		$world->expects(self::exactly(3))->method("getBlock")->willReturn(VanillaBlocks::STONE(), VanillaBlocks::SOUL_SAND(), VanillaBlocks::SOUL_SOIL());
+		$world->expects(self::exactly(2))->method("addParticle")->with(self::anything(), self::isInstanceOf(SoulParticle::class));
+		$target = CombatDamageTarget::create($world);
+		$boots = VanillaItems::DIAMOND_BOOTS();
+		$boots->addEnchantment(new EnchantmentInstance(VanillaEnchantments::SOUL_SPEED(), 3));
+		$target->getArmorInventory()->setBoots($boots);
+		$target->stepFrom(1);
+		$target->onGround = true;
+		$target->stepFrom(0.5);
+		$target->stepFrom(-1);
+		$target->stepFrom(1);
+		$target->stepFrom(-1);
+	}
+
+	public function testImpalingAndDepthStriderWorkInShallowWater() : void{
+		$player = CombatDamagePlayer::create($this->world);
+		$trident = VanillaItems::TRIDENT();
+		$trident->addEnchantment(new EnchantmentInstance(VanillaEnchantments::IMPALING(), 3));
+		$player->getInventory()->setItemInHand($trident);
+		$water = VanillaBlocks::WATER()->setDecay(5);
+		$water->position($this->world, 0, 64, 0);
+		foreach([0, 1, 2, 3] as $level){
+			$target = CombatDamageTarget::create($this->world);
+			$target->intersectingBlocks = [$water];
+			self::assertTrue($target->isWet());
+			self::assertTrue($player->attackEntity($target));
+			self::assertSame(84.0, $target->getHealth());
+			$boots = VanillaItems::IRON_BOOTS();
+			$boots->addEnchantment(new EnchantmentInstance(VanillaEnchantments::DEPTH_STRIDER(), $level));
+			$target->getArmorInventory()->setBoots($boots);
+			$flow = $target->moveWithCurrent();
+			self::assertEqualsWithDelta(1 - $level / 3, $flow->x, self::DELTA);
+			self::assertEqualsWithDelta(1.0, $flow->y, self::DELTA);
+		}
+	}
+
+	public function testMaceSmashAndWindBurstAreConditionalOnASuccessfulHit() : void{
+		$player = CombatDamagePlayer::create($this->world);
+		$mace = VanillaItems::MACE();
+		self::assertSame(0.0, $mace->getSmashDamage(1.5));
+		self::assertSame(12.0, $mace->getSmashDamage(3));
+		self::assertSame(22.0, $mace->getSmashDamage(8));
+		self::assertSame(24.0, $mace->getSmashDamage(10));
+		$mace->addEnchantment(new EnchantmentInstance(VanillaEnchantments::DENSITY(), 2));
+		$mace->addEnchantment(new EnchantmentInstance(VanillaEnchantments::WIND_BURST(), 2));
+		$player->getInventory()->setItemInHand($mace);
+		$player->setFalling(true);
+		$player->setFallDistance(4);
+		$target = CombatDamageTarget::create($this->world);
+		$target->noDamageTicks = 1;
+		self::assertFalse($player->attackEntity($target));
+		self::assertSame(4.0, $player->getFallDistance());
+		self::assertSame(-0.5, $player->getMotion()->y);
+		$target->noDamageTicks = 0;
+		self::assertTrue($player->attackEntity($target));
+		self::assertSame(64.0, $target->getHealth()); // (6 + 14 + 4) * 1.5
+		self::assertSame(0.0, $player->getFallDistance());
+		self::assertEqualsWithDelta(1.85, $player->getMotion()->y, self::DELTA);
+	}
+
+	public function testBreachOnlyReducesArmorMitigation() : void{
+		$player = CombatDamagePlayer::create($this->world);
+		foreach([1 => 3.3768, 4 => 5.04] as $level => $expected){
+			$mace = VanillaItems::MACE();
+			$mace->addEnchantment(new EnchantmentInstance(VanillaEnchantments::BREACH(), $level));
+			$player->getInventory()->setItemInHand($mace);
+			$armor = new Armor(new ItemIdentifier(ItemTypeIds::DIAMOND_CHESTPLATE), "Test Armor", new ArmorTypeInfo(15, 100, ArmorInventory::SLOT_CHEST));
+			$armor->addEnchantment(new EnchantmentInstance(VanillaEnchantments::PROTECTION(), 4));
+			$target = CombatDamageTarget::create($this->world);
+			$target->getArmorInventory()->setChestplate($armor);
+			self::assertTrue($player->attackEntity($target));
+			self::assertEqualsWithDelta($expected, 100 - $target->getHealth(), self::DELTA);
 		}
 	}
 
@@ -477,6 +617,7 @@ trait CombatDamageFixture{
 		$entity = (new \ReflectionClass(self::class))->newInstanceWithoutConstructor();
 		$entity->location = new Location(0, 64, 0, $world, 0, 0);
 		$entity->size = $entity->getInitialSizeInfo();
+		$entity->boundingBox = new AxisAlignedBB(-0.3, 64, -0.3, 0.3, 65.8, 0.3);
 		$entity->effectManager = new EffectManager($entity);
 		$entity->armorInventory = new ArmorInventory($entity);
 		$entity->attributeMap = new AttributeMap();
@@ -500,7 +641,7 @@ trait CombatDamageFixture{
 final class CombatDamagePlayer extends Player{
 	use CombatDamageFixture;
 
-	private function initCombatFixture() : void{
+	protected function initCombatFixture() : void{
 		$this->id = 1;
 		$this->gamemode = GameMode::SURVIVAL;
 		$this->inventory = new PlayerInventory($this);
@@ -517,6 +658,11 @@ final class CombatDamagePlayer extends Player{
 		$this->setFallDistance($falling ? 1 : 0);
 	}
 
+	public function setMotion(Vector3 $motion) : bool{
+		$this->motion = $motion;
+		return true;
+	}
+
 	public function moveUpwards() : void{
 		$this->updateFallState(0.25, false);
 	}
@@ -527,12 +673,12 @@ final class CombatDamagePlayer extends Player{
 	}
 }
 
-final class CombatDamageTarget extends Zombie{
+class CombatDamageTarget extends Zombie{
 	use CombatDamageFixture;
 
 	public int $knockbacks = 0;
 
-	private function initCombatFixture() : void{
+	protected function initCombatFixture() : void{
 		$this->id = 2;
 		$this->gravity = $this->getInitialGravity();
 		$this->drag = $this->getInitialDragMultiplier();
@@ -545,6 +691,21 @@ final class CombatDamageTarget extends Zombie{
 		++$this->knockbacks;
 	}
 
+	// Force the top of the loot range so the test cannot pass on the unenchanted base drop.
+	protected function getLootingBonus(int $level) : int{
+		return $level;
+	}
+
+	public function stepFrom(float $x) : void{
+		$this->onSoulSpeedStep($x, 0);
+	}
+
+	public function moveWithCurrent() : Vector3{
+		$this->motion = Vector3::zero();
+		$this->applyCurrent(new Vector3(1, 1, 0));
+		return $this->motion;
+	}
+
 	public function moveVertically(float $velocity) : float{
 		$this->motion = new Vector3(0, $velocity, 0);
 		$this->tryChangeMovement();
@@ -555,4 +716,10 @@ final class CombatDamageTarget extends Zombie{
 	public function advanceTicks(int $ticks) : void{
 		$this->entityBaseTick($ticks);
 	}
+}
+
+final class CombatSpiderTarget extends CombatDamageTarget{
+	use CombatDamageFixture;
+
+	public static function getNetworkTypeId() : string{ return EntityIds::SPIDER; }
 }

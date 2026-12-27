@@ -26,28 +26,38 @@ namespace pocketmine\item;
 use pocketmine\block\Block;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Location;
+use pocketmine\entity\projectile\RiptideAttack;
 use pocketmine\entity\projectile\Trident as TridentEntity;
+use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\player\Player;
 use pocketmine\world\sound\TridentThrowSound;
-use function min;
 
 class Trident extends Tool implements Releasable{
 	private const DAMAGE_ON_THROW = 1;
+	private const CHARGE_TICKS = 10;
 
 	public function getMaxDurability() : int{
 		return 251;
 	}
 
 	public function onReleaseUsing(Player $player, array &$returnedItems) : ItemUseResult{
-		$location = $player->getLocation();
-
-		$diff = $player->getItemUseDuration();
-		if($diff < 14){
+		if($player->getItemUseDuration() < self::CHARGE_TICKS || !$this->canStartUsingItem($player)){
 			return ItemUseResult::FAIL;
 		}
 
-		$item = $this->pop();
-		if($player->hasFiniteResources()){
+		$riptide = $this->getEnchantmentLevel(VanillaEnchantments::RIPTIDE());
+		if($riptide > 0){
+			return RiptideAttack::start($player, $this, $riptide) ? ItemUseResult::SUCCESS : ItemUseResult::FAIL;
+		}
+
+		$location = $player->getLocation();
+		$inventory = $player->getInventory();
+		$slot = $inventory->getHeldItemIndex();
+		$original = $inventory->getItem($slot);
+		$consumesItem = $player->hasFiniteResources();
+		$item = clone $this;
+		$item->setCount(1);
+		if($consumesItem){
 			$item->applyDamage(self::DAMAGE_ON_THROW);
 		}
 		if($item->isNull()){
@@ -61,12 +71,20 @@ class Trident extends Tool implements Releasable{
 			($location->yaw > 180 ? 360 : 0) - $location->yaw,
 			-$location->pitch
 		), $item, $player);
-		$p = $diff / 20;
-		$baseForce = min((($p ** 2) + $p * 2) / 3, 1) * 2.4;
-		$entity->setMotion($player->getDirectionVector()->multiply($baseForce));
+		$entity->setMotion($player->getDirectionVector()->multiply(2.5));
 
 		if(!$entity->spawnWithLaunchEvent()){
 			return ItemUseResult::FAIL;
+		}
+		// A launch listener may have taken the original item or switched the player's game mode.
+		if(!$player->isAlive() || $player->getWorld() !== $location->getWorld() || $player->hasFiniteResources() !== $consumesItem ||
+			$inventory->getHeldItemIndex() !== $slot || !$inventory->getItem($slot)->equalsExact($original)
+		){
+			$entity->flagForDespawn();
+			return ItemUseResult::FAIL;
+		}
+		if($consumesItem){
+			$this->pop();
 		}
 		$location->getWorld()->addSound($location, new TridentThrowSound());
 
@@ -77,8 +95,16 @@ class Trident extends Tool implements Releasable{
 		return 9;
 	}
 
+	/** @internal */
+	public static function getImpalingDamage(Item $item, Entity $target) : float{
+		$impaling = VanillaEnchantments::IMPALING();
+		$level = $item->getEnchantmentLevel($impaling);
+		return $level > 0 && $impaling->isApplicableTo($target) ? $impaling->getDamageBonus($level) : 0.0;
+	}
+
 	public function canStartUsingItem(Player $player) : bool{
-		return $this->damage < $this->getMaxDurability() - self::DAMAGE_ON_THROW;
+		return $this->damage < $this->getMaxDurability() - self::DAMAGE_ON_THROW &&
+			(!$this->hasEnchantment(VanillaEnchantments::RIPTIDE()) || $player->isWet());
 	}
 
 	public function onAttackEntity(Entity $victim, array &$returnedItems) : bool{

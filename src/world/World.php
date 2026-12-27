@@ -60,6 +60,7 @@ use pocketmine\entity\Location;
 use pocketmine\entity\NeverSavedWithChunkEntity;
 use pocketmine\entity\object\ExperienceOrb;
 use pocketmine\entity\object\ItemEntity;
+use pocketmine\entity\object\LightningBolt;
 use pocketmine\event\block\BlockBreakEvent;
 use pocketmine\event\block\BlockPlaceEvent;
 use pocketmine\event\block\BlockUpdateEvent;
@@ -91,8 +92,10 @@ use pocketmine\network\mcpe\NetworkBroadcastUtils;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\BlockActorDataPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
+use pocketmine\network\mcpe\protocol\LevelEventPacket;
 use pocketmine\network\mcpe\protocol\SetTimePacket;
 use pocketmine\network\mcpe\protocol\types\BlockPosition;
+use pocketmine\network\mcpe\protocol\types\LevelEvent;
 use pocketmine\network\mcpe\protocol\UpdateBlockPacket;
 use pocketmine\player\Player;
 use pocketmine\promise\Promise;
@@ -347,6 +350,7 @@ class World implements ChunkManager{
 	private array $unloadQueue = [];
 
 	private int $time;
+	private ?Weather $weather = null;
 	public bool $stopTime = false;
 
 	private float $sunAnglePercentage = 0.0;
@@ -643,6 +647,9 @@ class World implements ChunkManager{
 		$this->neighbourBlockUpdateQueue = new \SplQueue();
 
 		$this->time = $data->getTime();
+		if($this->dimension === Dimension::OVERWORLD){
+			$this->weather = Weather::load($data);
+		}
 
 		$this->chunkTickRadius = min($this->server->getViewDistance(), max(0, $cfg->getPropertyInt(YmlServerProperties::CHUNK_TICKING_TICK_RADIUS, 4)));
 		if($cfg->getPropertyInt("chunk-ticking.per-tick", 40) <= 0){
@@ -1089,6 +1096,53 @@ class World implements ChunkManager{
 		return $this->chunkListeners[World::chunkHash($chunkX, $chunkZ)] ?? [];
 	}
 
+	public function isRaining() : bool{
+		return $this->weather?->isRaining() ?? false;
+	}
+
+	public function isThundering() : bool{
+		return $this->weather?->isThundering() ?? false;
+	}
+
+	public function isRainingAt(Vector3 $position) : bool{
+		if(!$this->isRaining() || !$this->isInLoadedTerrain($position)){
+			return false;
+		}
+		$x = $position->getFloorX();
+		$y = $position->getFloorY();
+		$z = $position->getFloorZ();
+		$top = $this->getHighestBlockAt($x, $z);
+		return ($top === null || $top <= $y) && Weather::canRainInBiome($this->getBiomeId($x, $y, $z));
+	}
+
+	/** Set the weather for the given number of ticks, or use a natural interval when zero. */
+	public function setWeather(bool $rain, bool $thunder = false, int $duration = 0) : void{
+		if($duration < 0 || ($thunder && !$rain)){
+			throw new \InvalidArgumentException("Invalid weather or duration");
+		}
+		if($this->weather !== null){
+			$this->weather = new Weather($rain, $thunder, $duration, $thunder ? $duration : 0);
+			$this->sendWeather();
+		}
+	}
+
+	/** @internal */
+	public function sendWeather(Player ...$targets) : void{
+		if(count($targets) === 0){
+			$targets = $this->players;
+		}
+		if(count($targets) > 0){
+			NetworkBroadcastUtils::broadcastPackets($targets, [
+				LevelEventPacket::create($this->isRaining() ? LevelEvent::START_RAIN : LevelEvent::STOP_RAIN, $this->isRaining() ? 65535 : 0, null),
+				LevelEventPacket::create($this->isThundering() ? LevelEvent::START_THUNDER : LevelEvent::STOP_THUNDER, $this->isThundering() ? 65535 : 0, null)
+			]);
+		}
+	}
+
+	public function strikeLightning(Vector3 $position, ?Entity $source = null) : void{
+		(new LightningBolt(Location::fromObject($position, $this)))->strike($source);
+	}
+
 	/**
 	 * @internal
 	 */
@@ -1142,6 +1196,9 @@ class World implements ChunkManager{
 	}
 
 	protected function actuallyDoTick(int $currentTick) : void{
+		if($this->weather?->tick() === true){
+			$this->sendWeather();
+		}
 		if(!$this->stopTime){
 			//this simulates an overflow, as would happen in any language which doesn't do stupid things to var types
 			if($this->time === PHP_INT_MAX){
@@ -1700,6 +1757,7 @@ class World implements ChunkManager{
 		$timings->startTiming();
 
 		$this->provider->getWorldData()->setTime($this->time);
+		$this->weather?->save($this->provider->getWorldData());
 		if($waitForDisk){
 			$this->saveChunks();
 		}else{
@@ -3101,7 +3159,7 @@ class World implements ChunkManager{
 
 	public function getBiomeId(int $x, int $y, int $z) : int{
 		if(($chunk = $this->loadChunk($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE)) !== null){
-			return $chunk->getBiomeId($x & Chunk::COORD_MASK, $y & Chunk::COORD_MASK, $z & Chunk::COORD_MASK);
+			return $chunk->getBiomeId($x & Chunk::COORD_MASK, max($this->minY, min($this->maxY - 1, $y)), $z & Chunk::COORD_MASK);
 		}
 		return BiomeIds::OCEAN; //TODO: this should probably throw instead (terrain not generated yet)
 	}
@@ -3115,7 +3173,7 @@ class World implements ChunkManager{
 		$chunkZ = $z >> Chunk::COORD_BIT_SIZE;
 		$this->unlockChunk($chunkX, $chunkZ, null);
 		if(($chunk = $this->loadChunk($chunkX, $chunkZ)) !== null){
-			$chunk->setBiomeId($x & Chunk::COORD_MASK, $y & Chunk::COORD_MASK, $z & Chunk::COORD_MASK, $biomeId);
+			$chunk->setBiomeId($x & Chunk::COORD_MASK, $y, $z & Chunk::COORD_MASK, $biomeId);
 		}else{
 			//if we allowed this, the modifications would be lost when the chunk is created
 			throw new WorldException("Cannot set biome in a non-generated chunk");

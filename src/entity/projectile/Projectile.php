@@ -52,6 +52,7 @@ use function ceil;
 use function count;
 use function sqrt;
 use function strlen;
+use function usort;
 use const M_PI;
 use const PHP_INT_MAX;
 
@@ -100,6 +101,10 @@ abstract class Projectile extends Entity{
 	protected function isProjectileOwner(Entity $entity) : bool{
 		return $entity->getId() === $this->getOwningEntityId() ||
 			($this->ownerPlayerUUID !== null && $entity instanceof Player && $entity->getUniqueId()->getBytes() === $this->ownerPlayerUUID);
+	}
+
+	protected function hasProjectileOwner() : bool{
+		return $this->getOwningEntityId() !== null || $this->ownerPlayerUUID !== null;
 	}
 
 	private function isRemoved() : bool{
@@ -250,6 +255,8 @@ abstract class Projectile extends Entity{
 		}
 
 		$entityDistance = PHP_INT_MAX;
+		$canPierceEntities = $this->canContinueAfterEntityHit();
+		$hits = [];
 
 		$newDiff = $end->subtractVector($start);
 		foreach($world->getCollidingEntities($this->boundingBox->addCoord($newDiff->x, $newDiff->y, $newDiff->z)->expand(1, 1, 1), $this) as $entity){
@@ -266,25 +273,33 @@ abstract class Projectile extends Entity{
 
 			$distance = $this->location->distanceSquared($entityHitResult->hitVector);
 
-			if($distance < $entityDistance){
+			if($canPierceEntities){
+				$hits[] = [$entity, $entityHitResult, $distance];
+			}elseif($distance < $entityDistance){
 				$entityDistance = $distance;
 				$hitResult = [$entity, $entityHitResult];
 				$end = $entityHitResult->hitVector;
 			}
 		}
 
+		if($canPierceEntities){
+			usort($hits, static fn(array $a, array $b) : int => $a[2] <=> $b[2]);
+		}
 		Timings::$projectileMoveRayTrace->stopTiming();
 
-		$this->location = Location::fromObject(
-			$end,
-			$this->location->world,
-			$this->location->yaw,
-			$this->location->pitch
-		);
-		$this->recalculateBoundingBox();
-
 		if($hitResult !== null){
-			[$objectHit, $rayTraceResult] = $hitResult;
+			$hits[] = [$hitResult[0], $hitResult[1], 0];
+		}
+
+		$stoppedAtHit = false;
+		foreach($hits as [$objectHit, $rayTraceResult]){
+			if($canPierceEntities && $objectHit instanceof Entity && ($objectHit->isClosed() || !$objectHit->isAlive())){
+				// An earlier hit during this movement may have removed another target.
+				continue;
+			}
+			$this->location = Location::fromObject($rayTraceResult->hitVector, $world, $this->location->yaw, $this->location->pitch);
+			$this->recalculateBoundingBox();
+
 			if($objectHit instanceof Entity){
 				$ev = new ProjectileHitEntityEvent($this, $rayTraceResult, $objectHit);
 				$specificHitFunc = fn() => $this->onHitEntity($objectHit, $rayTraceResult);
@@ -306,11 +321,23 @@ abstract class Projectile extends Entity{
 				return;
 			}
 
+			$keptMotion = $motionBeforeOnHit->equals($this->motion);
+			if($objectHit instanceof Entity && !$this->isRemoved() && $keptMotion && $this->canContinueAfterEntityHit() &&
+				$this->getWorld() === $world && $this->location->equals($rayTraceResult->hitVector)
+			){
+				continue;
+			}
+
+			$stoppedAtHit = true;
 			$this->isCollided = $this->onGround = true;
-			if($motionBeforeOnHit->equals($this->motion)){
+			if($keptMotion){
 				$this->motion = Vector3::zero();
 			}
-		}else{
+			break;
+		}
+		if(!$stoppedAtHit){
+			$this->location = Location::fromObject($end, $world, $this->location->yaw, $this->location->pitch);
+			$this->recalculateBoundingBox();
 			$this->isCollided = $this->onGround = false;
 			$this->blockHit = null;
 
@@ -326,6 +353,13 @@ abstract class Projectile extends Entity{
 		$this->checkBlockIntersections();
 
 		Timings::$projectileMove->stopTiming();
+	}
+
+	/**
+	 * Whether this projectile can keep flying after hitting an entity. Checked before tracing and after each hit.
+	 */
+	protected function canContinueAfterEntityHit() : bool{
+		return false;
 	}
 
 	/**
@@ -361,13 +395,12 @@ abstract class Projectile extends Entity{
 				$ev = new EntityDamageByChildEntityEvent($owner, $this, $entityHit, EntityDamageEvent::CAUSE_PROJECTILE, $damage);
 			}
 
+			$weaponEnchantmentDamage = $this->getWeaponEnchantmentDamage($entityHit);
+			if($weaponEnchantmentDamage !== 0.0){
+				$ev->setModifier($weaponEnchantmentDamage, EntityDamageEvent::MODIFIER_WEAPON_ENCHANTMENTS);
+			}
 			$ev->setKnockBack($this->getInitialKnockbackForce());
-			$shooterUUID = $owner instanceof Player ? $owner->getUniqueId()->getBytes() : $this->ownerPlayerUUID;
-			if($entityHit instanceof Player &&
-				$shooterUUID !== null &&
-				$shooterUUID !== $entityHit->getUniqueId()->getBytes() &&
-				!$this->server->getConfigGroup()->getConfigBool(ServerProperties::PVP)
-			){
+			if($this->isPlayerDamageBlocked($entityHit, $owner)){
 				$ev->cancel();
 			}
 			$entityHit->attack($ev);
@@ -379,11 +412,29 @@ abstract class Projectile extends Entity{
 					$entityHit->setOnFire($combust->getDuration());
 				}
 			}
+			if(!$ev->isCancelled() && !$this->isRemoved() && !$entityHit->isClosed()){
+				$this->onDamageEntity($entityHit);
+			}
 		}
 
 		if(!$this->isRemoved() && $this->despawnsOnEntityHit()){
 			$this->flagForDespawn();
 		}
+	}
+
+	protected function isPlayerDamageBlocked(Entity $target, ?Entity $owner) : bool{
+		$shooterUUID = $owner instanceof Player ? $owner->getUniqueId()->getBytes() : $this->ownerPlayerUUID;
+		return $target instanceof Player &&
+			$shooterUUID !== null &&
+			$shooterUUID !== $target->getUniqueId()->getBytes() &&
+			!$this->server->getConfigGroup()->getConfigBool(ServerProperties::PVP);
+	}
+
+	protected function getWeaponEnchantmentDamage(Entity $target) : float{
+		return 0.0;
+	}
+
+	protected function onDamageEntity(Entity $target) : void{
 	}
 
 	/**

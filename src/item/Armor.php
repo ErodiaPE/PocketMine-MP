@@ -150,6 +150,9 @@ class Armor extends Durable{
 
 	public function onClickAir(Player $player, Vector3 $directionVector, array &$returnedItems) : ItemUseResult{
 		$existing = $player->getArmorInventory()->getItem($this->getArmorSlot());
+		if($existing->hasEnchantment(VanillaEnchantments::BINDING()) && !$player->isCreative(true)){
+			return ItemUseResult::FAIL;
+		}
 		$thisCopy = clone $this;
 		$new = $thisCopy->pop();
 		$player->getArmorInventory()->setItem($this->getArmorSlot(), $new);

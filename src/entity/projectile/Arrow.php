@@ -42,6 +42,7 @@ use pocketmine\player\Player;
 use pocketmine\world\sound\ArrowHitSound;
 use function ceil;
 use function max;
+use function min;
 use function mt_rand;
 
 class Arrow extends Projectile{
@@ -56,12 +57,18 @@ class Arrow extends Projectile{
 	public const TAG_CRIT = "crit"; //TAG_Byte
 	private const TAG_LIFE = "life"; //TAG_Short
 	private const TAG_PUNCH = "PunchKnockback"; //TAG_Double
+	private const TAG_PIERCE_LEVEL = "PierceLevel"; //TAG_Byte
+	private const TAG_PIERCE_HITS = "PierceHits"; //TAG_Byte
 
 	protected float $damage = 2.0;
 	protected int $pickupMode = self::PICKUP_ANY;
 	protected float $punchKnockback = 0.0;
 	protected int $collideTicks = 0;
 	protected bool $critical = false;
+	private int $piercingLevel = 0;
+	private int $piercedEntityCount = 0;
+	/** @var array<int, true> */
+	private array $piercedEntities = [];
 
 	public function __construct(Location $location, ?Entity $shootingEntity, bool $critical, ?CompoundTag $nbt = null){
 		parent::__construct($location, $shootingEntity, $nbt);
@@ -81,6 +88,8 @@ class Arrow extends Projectile{
 		$this->critical = $nbt->getByte(self::TAG_CRIT, 0) === 1;
 		$this->collideTicks = $nbt->getShort(self::TAG_LIFE, $this->collideTicks);
 		$this->punchKnockback = $nbt->getDouble(self::TAG_PUNCH, 0.0);
+		$this->setPiercingLevel($nbt->getByte(self::TAG_PIERCE_LEVEL, 0));
+		$this->piercedEntityCount = max(0, min($this->piercingLevel, $nbt->getByte(self::TAG_PIERCE_HITS, 0)));
 	}
 
 	public function saveNBT() : CompoundTag{
@@ -90,6 +99,10 @@ class Arrow extends Projectile{
 		$nbt->setShort(self::TAG_LIFE, $this->collideTicks);
 		if($this->punchKnockback !== 0.0){
 			$nbt->setDouble(self::TAG_PUNCH, $this->punchKnockback);
+		}
+		if($this->piercingLevel > 0){
+			$nbt->setByte(self::TAG_PIERCE_LEVEL, $this->piercingLevel);
+			$nbt->setByte(self::TAG_PIERCE_HITS, min($this->piercingLevel, $this->piercedEntityCount));
 		}
 		return $nbt;
 	}
@@ -124,6 +137,26 @@ class Arrow extends Projectile{
 		$this->punchKnockback = $punchKnockback;
 	}
 
+	public function getPiercingLevel() : int{
+		return $this->piercingLevel;
+	}
+
+	public function setPiercingLevel(int $level) : void{
+		$this->piercingLevel = max(0, min(127, $level));
+	}
+
+	public function canCollideWith(Entity $entity) : bool{
+		return !isset($this->piercedEntities[$entity->getId()]) && parent::canCollideWith($entity);
+	}
+
+	protected function canContinueAfterEntityHit() : bool{
+		return $this->piercingLevel > 0 && $this->piercedEntityCount <= $this->piercingLevel;
+	}
+
+	protected function despawnsOnEntityHit() : bool{
+		return !$this->canContinueAfterEntityHit();
+	}
+
 	protected function entityBaseTick(int $tickDiff = 1) : bool{
 		if($this->closed){
 			return false;
@@ -150,13 +183,19 @@ class Arrow extends Projectile{
 
 	protected function onHitBlock(Block $blockHit, RayTraceResult $hitResult) : void{
 		$this->setCritical(false);
+		$this->piercedEntities = [];
+		$this->piercedEntityCount = 0;
 		parent::onHitBlock($blockHit, $hitResult);
 		$this->broadcastAnimation(new ArrowShakeAnimation($this, 7));
 	}
 
 	protected function onHitEntity(Entity $entityHit, RayTraceResult $hitResult) : void{
+		if($this->piercingLevel > 0){
+			$this->piercedEntities[$entityHit->getId()] = true;
+			++$this->piercedEntityCount;
+		}
 		parent::onHitEntity($entityHit, $hitResult);
-		if(!$this->closed){
+		if(!$this->closed && !$this->canContinueAfterEntityHit()){
 			$this->setCritical(false);
 		}
 	}

@@ -23,31 +23,20 @@ declare(strict_types=1);
 
 namespace pocketmine\entity\object;
 
-use pocketmine\entity\animation\FireworkParticlesAnimation;
 use pocketmine\entity\Entity;
 use pocketmine\entity\EntitySizeInfo;
 use pocketmine\entity\Explosive;
-use pocketmine\entity\Living;
 use pocketmine\entity\Location;
 use pocketmine\entity\NeverSavedWithChunkEntity;
-use pocketmine\event\entity\EntityDamageByEntityEvent;
-use pocketmine\event\entity\EntityDamageEvent;
-use pocketmine\item\FireworkRocket as FireworkItem;
 use pocketmine\item\FireworkRocketExplosion;
-use pocketmine\math\VoxelRayTrace;
 use pocketmine\nbt\tag\CompoundTag;
-use pocketmine\nbt\tag\ListTag;
-use pocketmine\network\mcpe\protocol\types\CacheableNbt;
 use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
-use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
 use pocketmine\utils\Utils;
-use pocketmine\world\sound\FireworkCrackleSound;
 use pocketmine\world\sound\FireworkLaunchSound;
-use function count;
-use function sqrt;
 
 class FireworkRocket extends Entity implements Explosive, NeverSavedWithChunkEntity{
+	use FireworkRocketEffectsTrait;
 
 	public static function getNetworkTypeId() : string{ return EntityIds::FIREWORKS_ROCKET; }
 
@@ -140,47 +129,7 @@ class FireworkRocket extends Entity implements Explosive, NeverSavedWithChunkEnt
 	}
 
 	public function explode() : void{
-		if(($explosionCount = count($this->explosions)) !== 0){
-			$this->broadcastAnimation(new FireworkParticlesAnimation($this));
-			foreach($this->explosions as $explosion){
-				$this->broadcastSound($explosion->getType()->getExplosionSound());
-				if($explosion->willTwinkle()){
-					$this->broadcastSound(new FireworkCrackleSound());
-				}
-			}
-
-			$force = ($explosionCount * 2) + 5;
-			$world = $this->getWorld();
-			foreach($world->getCollidingEntities($this->getBoundingBox()->expandedCopy(5, 5, 5), $this) as $entity){
-				if(!$entity instanceof Living){
-					continue;
-				}
-
-				$position = $entity->getPosition();
-				$distance = $position->distanceSquared($this->location);
-				if($distance > 25){
-					continue;
-				}
-
-				//cast two rays - one to the entity's feet and another to halfway up its body (according to Java, anyway)
-				//this seems like it'd miss some cases but who am I to argue with vanilla logic :>
-				$height = $entity->getBoundingBox()->getYLength();
-				for($i = 0; $i < 2; $i++){
-					$target = $position->add(0, 0.5 * $i * $height, 0);
-					foreach(VoxelRayTrace::betweenPoints($this->location, $target) as $blockPos){
-						if($world->getBlock($blockPos)->calculateIntercept($this->location, $target) !== null){
-							continue 2; //obstruction, try another path
-						}
-					}
-
-					//no obstruction
-					$damage = $force * sqrt((5 - $position->distance($this->location)) / 5);
-					$ev = new EntityDamageByEntityEvent($this, $entity, EntityDamageEvent::CAUSE_ENTITY_EXPLOSION, $damage);
-					$entity->attack($ev);
-					break;
-				}
-			}
-		}
+		$this->explodeFirework($this->explosions);
 	}
 
 	public function canBeCollidedWith() : bool{
@@ -189,16 +138,6 @@ class FireworkRocket extends Entity implements Explosive, NeverSavedWithChunkEnt
 
 	protected function syncNetworkData(EntityMetadataCollection $properties) : void{
 		parent::syncNetworkData($properties);
-
-		$explosions = new ListTag();
-		foreach($this->explosions as $explosion){
-			$explosions->push($explosion->toCompoundTag());
-		}
-		$fireworksData = CompoundTag::create()
-			->setTag(FireworkItem::TAG_FIREWORK_DATA, CompoundTag::create()
-				->setTag(FireworkItem::TAG_EXPLOSIONS, $explosions)
-			);
-
-		$properties->setCompoundTag(EntityMetadataProperties::FIREWORK_ITEM, new CacheableNbt($fireworksData));
+		$this->syncFireworkProperties($properties, $this->explosions);
 	}
 }

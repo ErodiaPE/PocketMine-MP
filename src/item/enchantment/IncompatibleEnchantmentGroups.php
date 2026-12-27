@@ -31,4 +31,9 @@ final class IncompatibleEnchantmentGroups{
 	public const PROTECTION = "protection";
 	public const BOW_INFINITE = "bow_infinite";
 	public const BLOCK_DROPS = "block_drops";
+	public const MELEE_DAMAGE = "melee_damage";
+	public const BOOT_TRAVEL = "boot_travel";
+	public const CROSSBOW_SHOT = "crossbow_shot";
+	public const TRIDENT_RETURN = "trident_return";
+	public const TRIDENT_LIGHTNING = "trident_lightning";
 }

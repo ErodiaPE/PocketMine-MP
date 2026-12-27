@@ -51,6 +51,7 @@ use pocketmine\entity\Location;
 use pocketmine\entity\NeverSavedWithChunkEntity;
 use pocketmine\entity\object\ItemEntity;
 use pocketmine\entity\projectile\Arrow;
+use pocketmine\entity\projectile\RiptideAttack;
 use pocketmine\entity\Skin;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
@@ -103,12 +104,15 @@ use pocketmine\inventory\transaction\TransactionBuilder;
 use pocketmine\inventory\transaction\TransactionCancelledException;
 use pocketmine\inventory\transaction\TransactionValidationException;
 use pocketmine\item\ConsumableItem;
+use pocketmine\item\Crossbow;
 use pocketmine\item\Durable;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\MeleeWeaponEnchantment;
 use pocketmine\item\Item;
 use pocketmine\item\ItemUseResult;
+use pocketmine\item\Mace;
 use pocketmine\item\Releasable;
+use pocketmine\item\Spear;
 use pocketmine\lang\KnownTranslationFactory;
 use pocketmine\lang\Language;
 use pocketmine\lang\Translatable;
@@ -303,6 +307,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	protected bool $blockCollision = true;
 	protected bool $flying = false;
 	protected bool $sneakPressed = false;
+	private bool $riptideActive = false;
 
 	protected float $flightSpeedMultiplier = self::DEFAULT_FLIGHT_SPEED_MULTIPLIER;
 
@@ -1526,6 +1531,10 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 				SculkVibration::emit($to, 1, $this, true);
 			}
 			$this->lastLocation = $to;
+			$this->onSoulSpeedStep($from->x, $from->z);
+			if(RiptideAttack::isActive($this)){
+				RiptideAttack::checkMovement($this, $from, $to);
+			}
 			$this->broadcastMovement();
 
 			$horizontalDistanceTravelled = sqrt((($from->x - $to->x) ** 2) + (($from->z - $to->z) ** 2));
@@ -1612,6 +1621,12 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		if($this->spawned){
 			Timings::$playerMove->startTiming();
 			$this->processMostRecentMovements();
+			RiptideAttack::tick($this, $tickDiff);
+			$active = RiptideAttack::isActive($this);
+			if($this->riptideActive !== $active){
+				$this->riptideActive = $active;
+				$this->networkPropertiesDirty = true;
+			}
 			$this->motion = Vector3::zero(); //TODO: HACK! (Fixes player knockback being messed up)
 			if($this->onGround){
 				$this->inAirTicks = 0;
@@ -1638,6 +1653,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 				$this->blockBreakHandler = null;
 			}
 
+			if($this->isUsingItem() && ($held = $this->inventory->getItemInHand()) instanceof Crossbow && $this->getItemUseDuration() >= $held->getChargeTimeTicks()){
+				$this->releaseHeldItem();
+			}
 			if($this->isUsingItem() && $this->getItemUseDuration() % 4 === 0 && ($item = $this->inventory->getItemInHand()) instanceof ConsumableItem){
 				$this->broadcastAnimation(new ConsumingItemAnimation($this, $item));
 			}
@@ -2089,6 +2107,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$heldItem = $this->inventory->getItemInHand();
 		$oldItem = clone $heldItem;
 
+		if($heldItem instanceof Spear && $this->hasItemCooldown($heldItem)){
+			return false;
+		}
 		$meleeEnchantmentDamage = 0;
 		/** @var EnchantmentInstance[] $meleeEnchantments */
 		$meleeEnchantments = [];
@@ -2099,10 +2120,16 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 				$meleeEnchantments[] = $enchantment;
 			}
 		}
-		$ev = new EntityDamageByEntityEvent($this, $entity, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $heldItem->getAttackPoints(), [
+		$smashDamage = $heldItem instanceof Mace && !$this->onGround && !$this->ascending && !$this->isFlying() ?
+			$heldItem->getSmashDamage($this->fallDistance) : 0.0;
+		$ev = new EntityDamageByEntityEvent($this, $entity, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $heldItem->getAttackPoints() + $smashDamage, [
 			EntityDamageEvent::MODIFIER_WEAPON_ENCHANTMENTS => $meleeEnchantmentDamage
 		]);
-		if(!$this->canInteract($entity->getLocation(), self::MAX_REACH_DISTANCE_ENTITY_INTERACTION)){
+		if($heldItem instanceof Mace){
+			$ev->setArmorPenetration($heldItem->getArmorPenetration());
+		}
+		$reach = $heldItem instanceof Spear ? ($this->isCreative() ? 7.5 : 4.5) : self::MAX_REACH_DISTANCE_ENTITY_INTERACTION;
+		if(!$this->canInteract($entity->getLocation(), $reach) || ($heldItem instanceof Spear && $this->location->distanceSquared($entity->getPosition()) < 4)){
 			$this->logger->debug("Cancelled attack of entity " . $entity->getId() . " due to not currently being interactable");
 			$ev->cancel();
 		}elseif($this->isSpectator() || ($entity instanceof Player && !$this->server->getConfigGroup()->getConfigBool(ServerProperties::PVP))){
@@ -2112,7 +2139,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		if($ev->getModifier(EntityDamageEvent::MODIFIER_WEAKNESS) < 0 && $ev->getFinalDamage() <= 0){
 			// A fully weakened attack should not trigger knockback, armour wear or immunity.
 			$ev->cancel();
-		}elseif($this->canPerformCriticalHit()){
+		}elseif(!$heldItem instanceof Spear && $this->canPerformCriticalHit()){
 			$ev->setModifier($ev->getFinalDamage() / 2, EntityDamageEvent::MODIFIER_CRITICAL);
 		}
 
@@ -2143,6 +2170,11 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			//reactive damage like thorns might cause us to be killed by attacking another mob, which
 			//would mean we'd already have dropped the inventory by the time we reached here
 			$returnedItems = [];
+			if($heldItem instanceof Mace && $smashDamage > 0){
+				$heldItem->onSmash($this, $entity);
+			}elseif($heldItem instanceof Spear){
+				$heldItem->onJab($this);
+			}
 			$heldItem->onAttackEntity($entity, $returnedItems);
 			$this->returnItemsFromAction($oldItem, $heldItem, $returnedItems);
 
@@ -2160,6 +2192,12 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$ev = new PlayerMissSwingEvent($this);
 		$ev->call();
 		if(!$ev->isCancelled()){
+			$heldItem = $this->inventory->getItemInHand();
+			if($heldItem instanceof Spear && !$this->isSpectator() && !$this->hasItemCooldown($heldItem)){
+				$oldItem = clone $heldItem;
+				$heldItem->onJab($this);
+				$this->returnItemsFromAction($oldItem, $heldItem, []);
+			}
 			$this->broadcastSound(new EntityAttackNoDamageSound());
 			$this->broadcastAnimation(new ArmSwingAnimation($this), $this->getViewers());
 		}
@@ -2768,6 +2806,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	protected function syncNetworkData(EntityMetadataCollection $properties) : void{
 		parent::syncNetworkData($properties);
 
+		$properties->setGenericFlag(EntityMetadataFlags::SPIN_ATTACK, $this->riptideActive);
 		$properties->setGenericFlag(EntityMetadataFlags::ACTION, $this->startAction > -1);
 		$properties->setGenericFlag(EntityMetadataFlags::HAS_COLLISION, $this->hasBlockCollision());
 

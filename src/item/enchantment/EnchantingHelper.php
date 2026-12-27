@@ -36,6 +36,7 @@ use function array_filter;
 use function chr;
 use function count;
 use function floor;
+use function in_array;
 use function max;
 use function min;
 use function mt_rand;
@@ -134,6 +135,29 @@ final class EnchantingHelper{
 	}
 
 	private static function createOption(Random $random, Item $inputItem, int $requiredXpLevel) : EnchantingOption{
+		$enchantments = self::rollEnchantments(
+			$random, $inputItem, $requiredXpLevel, EnchantmentRegistry::getInstance()->getPrimaryEnchantmentsForItem($inputItem)
+		);
+		return new EnchantingOption($requiredXpLevel, self::getRandomOptionName($random), $enchantments);
+	}
+
+	/**
+	 * Enchants generated loot with both primary and secondary enchantments.
+	 * @param Enchantment[] $excludedEnchantments
+	 */
+	public static function enchantLoot(Random $random, Item $item, int $xpLevel, array $excludedEnchantments = []) : Item{
+		$candidates = array_filter(
+			EnchantmentRegistry::getInstance()->getAllEnchantmentsForItem($item),
+			fn(Enchantment $enchantment) => !in_array($enchantment, $excludedEnchantments, true)
+		);
+		return self::enchantItem($item, self::rollEnchantments($random, $item, $xpLevel, $candidates));
+	}
+
+	/**
+	 * @param Enchantment[] $candidates
+	 * @return EnchantmentInstance[]
+	 */
+	private static function rollEnchantments(Random $random, Item $inputItem, int $requiredXpLevel, array $candidates) : array{
 		$enchantingPower = $requiredXpLevel;
 
 		$enchantability = $inputItem->getEnchantability();
@@ -143,7 +167,7 @@ final class EnchantingHelper{
 		$enchantingPower = (int) round($enchantingPower * $bonus);
 
 		$resultEnchantments = [];
-		$availableEnchantments = self::getAvailableEnchantments($enchantingPower, $inputItem);
+		$availableEnchantments = self::getAvailableEnchantments($enchantingPower, $candidates);
 
 		$lastEnchantment = self::getRandomWeightedEnchantment($random, $availableEnchantments);
 		if($lastEnchantment !== null){
@@ -171,16 +195,17 @@ final class EnchantingHelper{
 			}
 		}
 
-		return new EnchantingOption($requiredXpLevel, self::getRandomOptionName($random), $resultEnchantments);
+		return $resultEnchantments;
 	}
 
 	/**
+	 * @param Enchantment[] $candidates
 	 * @return EnchantmentInstance[]
 	 */
-	private static function getAvailableEnchantments(int $enchantingPower, Item $item) : array{
+	private static function getAvailableEnchantments(int $enchantingPower, array $candidates) : array{
 		$list = [];
 
-		foreach(EnchantmentRegistry::getInstance()->getPrimaryEnchantmentsForItem($item) as $enchantment){
+		foreach($candidates as $enchantment){
 			for($lvl = $enchantment->getMaxLevel(); $lvl > 0; $lvl--){
 				if($enchantingPower >= $enchantment->getMinEnchantingPower($lvl) &&
 					$enchantingPower <= $enchantment->getMaxEnchantingPower($lvl)

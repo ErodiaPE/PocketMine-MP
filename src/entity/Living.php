@@ -59,6 +59,7 @@ use pocketmine\nbt\tag\ListTag;
 use pocketmine\nbt\tag\ShortTag;
 use pocketmine\network\mcpe\EntityEventBroadcaster;
 use pocketmine\network\mcpe\NetworkBroadcastUtils;
+use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataFlags;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
@@ -67,6 +68,7 @@ use pocketmine\timings\Timings;
 use pocketmine\utils\Binary;
 use pocketmine\utils\Limits;
 use pocketmine\utils\Utils;
+use pocketmine\world\particle\SoulParticle;
 use pocketmine\world\sound\BurpSound;
 use pocketmine\world\sound\EntityLandSound;
 use pocketmine\world\sound\EntityLongFallSound;
@@ -139,6 +141,11 @@ abstract class Living extends Entity{
 	protected bool $swimming = false;
 
 	private ?int $frostWalkerLevel = null;
+	private ?int $soulSpeedLevel = null;
+
+	/** @var \WeakReference<Player>|null */
+	private ?\WeakReference $lastPlayerHit = null;
+	private int $lastPlayerHitTick = 0;
 
 	protected function getInitialDragMultiplier() : float{ return 0.02; }
 
@@ -153,6 +160,24 @@ abstract class Living extends Entity{
 	}
 
 	abstract public function getName() : string;
+
+	/** Plugins may override the family of a custom mob independently of its appearance. */
+	public function isUndead() : bool{
+		return match(static::getNetworkTypeId()){
+			EntityIds::BOGGED, EntityIds::CAMEL_HUSK, EntityIds::DROWNED, EntityIds::HUSK, EntityIds::PARCHED,
+			EntityIds::PHANTOM, EntityIds::SKELETON, EntityIds::SKELETON_HORSE, EntityIds::STRAY, EntityIds::WITHER,
+			EntityIds::WITHER_SKELETON, EntityIds::ZOGLIN, EntityIds::ZOMBIE, EntityIds::ZOMBIE_HORSE,
+			EntityIds::ZOMBIE_NAUTILUS, EntityIds::ZOMBIE_PIGMAN, EntityIds::ZOMBIE_VILLAGER, EntityIds::ZOMBIE_VILLAGER_V2 => true,
+			default => false
+		};
+	}
+
+	public function isArthropod() : bool{
+		return match(static::getNetworkTypeId()){
+			EntityIds::BEE, EntityIds::CAVE_SPIDER, EntityIds::ENDERMITE, EntityIds::SILVERFISH, EntityIds::SPIDER => true,
+			default => false
+		};
+	}
 
 	public function canBeRenamed() : bool{
 		return true;
@@ -174,10 +199,10 @@ abstract class Living extends Entity{
 		$this->armorInventory->getListeners()->add(new CallbackInventoryListener(
 			onSlotChange: function(Inventory $inventory, int $slot) : void{
 				if($slot === ArmorInventory::SLOT_FEET){
-					$this->frostWalkerLevel = null;
+					$this->frostWalkerLevel = $this->soulSpeedLevel = null;
 				}
 			},
-			onContentChange: function() : void{ $this->frostWalkerLevel = null; }
+			onContentChange: function() : void{ $this->frostWalkerLevel = $this->soulSpeedLevel = null; }
 		));
 
 		$health = $this->getMaxHealth();
@@ -481,6 +506,10 @@ abstract class Living extends Entity{
 			$points = max(0, $this->getArmorPoints());
 			// Only effective defence is capped. Extra armour still helps against stronger hits.
 			$effectivePoints = min(20, max($points / 5, $points - $damage / (2 + max(0, $toughness) / 4)));
+			if($source instanceof EntityDamageByEntityEvent){
+				// Breach removes 15 percentage points of mitigation per level, down to zero.
+				$effectivePoints = max(0, $effectivePoints - 25 * $source->getArmorPenetration());
+			}
 			$source->setModifier(-$damage * $effectivePoints / 25, EntityDamageEvent::MODIFIER_ARMOR);
 		}
 
@@ -668,6 +697,34 @@ abstract class Living extends Entity{
 		}
 	}
 
+	public function setLastDamageCause(EntityDamageEvent $type) : void{
+		parent::setLastDamageCause($type);
+		// Record only accepted hits, before a lethal hit calls onDeath(). The child event also covers projectiles.
+		if(!$this instanceof Human && $type instanceof EntityDamageByEntityEvent && ($damager = $type->getDamager()) instanceof Player){
+			$this->lastPlayerHit = \WeakReference::create($damager);
+			$this->lastPlayerHitTick = $this->ticksLived;
+		}
+	}
+
+	/** Mob loot can still be attributed to a player for five seconds after the last hit. */
+	public function getLastAttackingPlayer() : ?Player{
+		if($this->ticksLived - $this->lastPlayerHitTick > 100){
+			return null;
+		}
+		$attacker = $this->lastPlayerHit?->get();
+		return $attacker !== null && !$attacker->isClosed() ? $attacker : null;
+	}
+
+	/** Read the main hand at death, including for delayed or projectile kills. */
+	public function getLootingLevel() : int{
+		return max(0, $this->getLastAttackingPlayer()?->getInventory()->getItemInHand()->getEnchantmentLevel(VanillaEnchantments::LOOTING()) ?? 0);
+	}
+
+	/** The vanilla looting_enchant function rounds a continuous roll, so the two endpoints have half the weight. */
+	protected function getLootingBonus(int $level) : int{
+		return $level > 0 ? (int) round(Utils::getRandomFloat() * $level) : 0;
+	}
+
 	protected function onDeath() : void{
 		$ev = new EntityDeathEvent($this, $this->getDrops(), $this->getXpDropAmount());
 		$ev->call();
@@ -749,9 +806,47 @@ abstract class Living extends Entity{
 
 		parent::move($dx, $dy, $dz);
 
+		if(!$this instanceof Player){
+			$this->onSoulSpeedStep($oldX, $oldZ);
+		}
 		$frostWalkerLevel = $this->getFrostWalkerLevel();
 		if($frostWalkerLevel > 0 && (abs($this->location->x - $oldX) > self::MOTION_THRESHOLD || abs($this->location->z - $oldZ) > self::MOTION_THRESHOLD)){
 			$this->applyFrostWalker($frostWalkerLevel);
+		}
+	}
+
+	/** Bedrock predicts player locomotion from the equipped items. Only server-driven currents need scaling here. */
+	protected function applyCurrent(Vector3 $flow) : void{
+		$level = $this->armorInventory->getBoots()->getEnchantmentLevel(VanillaEnchantments::DEPTH_STRIDER());
+		if($level > 0 && $this->isInWater()){
+			$scale = 1 - min(3, $level) / 3;
+			$flow = new Vector3($flow->x * $scale, $flow->y, $flow->z * $scale);
+		}
+		parent::applyCurrent($flow);
+	}
+
+	/** For players, run after PlayerMoveEvent has accepted the destination. */
+	protected function onSoulSpeedStep(float $oldX, float $oldZ) : void{
+		if(!$this->onGround || ($this instanceof Player && !$this->hasFiniteResources())){
+			return;
+		}
+		$level = $this->soulSpeedLevel ??= $this->armorInventory->getBoots()->getEnchantmentLevel(VanillaEnchantments::SOUL_SPEED());
+		if($level <= 0 || (floor($oldX) === floor($this->location->x) && floor($oldZ) === floor($this->location->z))){
+			return;
+		}
+		$block = $this->getWorld()->getBlock($this->location->subtract(0, 0.2, 0));
+		if($block->getTypeId() !== BlockTypeIds::SOUL_SAND && $block->getTypeId() !== BlockTypeIds::SOUL_SOIL){
+			return;
+		}
+		$this->getWorld()->addParticle($this->location, new SoulParticle());
+		if(mt_rand(1, 100) <= 4){
+			$boots = $this->armorInventory->getBoots();
+			if($boots instanceof Armor && $boots->applyDamage(1)){
+				$this->armorInventory->setBoots($boots);
+				if($boots->isBroken()){
+					$this->broadcastSound(new ItemBreakSound());
+				}
+			}
 		}
 	}
 

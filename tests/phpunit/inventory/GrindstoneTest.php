@@ -42,6 +42,7 @@ use pocketmine\item\Durable;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\item\Item;
+use pocketmine\item\ItemTypeIds;
 use pocketmine\item\VanillaItems;
 use pocketmine\network\mcpe\handler\ItemStackRequestExecutor;
 use pocketmine\network\mcpe\InventoryManager;
@@ -86,6 +87,45 @@ final class GrindstoneTest extends TestCase{
 		self::assertSame(190, $first->getDamage());
 		self::assertNull(GrindstoneRecipe::calculate($first, VanillaItems::DIAMOND_SWORD()));
 		self::assertNull(GrindstoneRecipe::calculate($second, VanillaItems::AIR()));
+	}
+
+	public function testRepairPreservesBindingFromEitherInputWithoutExperience() : void{
+		$bound = VanillaItems::IRON_HELMET();
+		$bound->setDamage(100);
+		$bound->addEnchantment(new EnchantmentInstance(VanillaEnchantments::BINDING(), 1));
+		$vanishing = VanillaItems::IRON_HELMET();
+		$vanishing->setDamage(100);
+		$vanishing->addEnchantment(new EnchantmentInstance(VanillaEnchantments::VANISHING(), 1));
+
+		foreach([[$bound, $vanishing], [$vanishing, $bound]] as [$first, $second]){
+			$recipe = GrindstoneRecipe::calculate($first, $second);
+			self::assertNotNull($recipe);
+			[$result, $experience] = $recipe;
+			self::assertTrue($result->hasEnchantment(VanillaEnchantments::BINDING()));
+			self::assertTrue($result->hasEnchantment(VanillaEnchantments::VANISHING()));
+			self::assertSame(0, $experience);
+		}
+	}
+
+	public function testDisenchantingABookPreservesBindingWithoutCountingItForExperience() : void{
+		$book = VanillaItems::ENCHANTED_BOOK();
+		$binding = VanillaEnchantments::BINDING();
+		$protection = VanillaEnchantments::PROTECTION();
+		$book->addEnchantment(new EnchantmentInstance($binding, 1));
+		$air = VanillaItems::AIR();
+		self::assertNull(GrindstoneRecipe::calculate($book, $air));
+		self::assertNull(GrindstoneRecipe::calculate($air, $book));
+
+		$book->addEnchantment(new EnchantmentInstance($protection, 2));
+		foreach([[$book, $air], [$air, $book]] as [$first, $second]){
+			$recipe = GrindstoneRecipe::calculate($first, $second);
+			self::assertNotNull($recipe);
+			[$result, $experience] = $recipe;
+			self::assertSame(ItemTypeIds::ENCHANTED_BOOK, $result->getTypeId());
+			self::assertTrue($result->hasEnchantment($binding));
+			self::assertFalse($result->hasEnchantment($protection));
+			self::assertSame($protection->getMinEnchantingPower(2), $experience);
+		}
 	}
 
 	public function testGrindstoneRequestCreatesServerCalculatedBook() : void{
