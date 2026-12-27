@@ -42,9 +42,11 @@ final class VanillaEffects{
 	private static Effect $_mDARKNESS;
 	private static PoisonEffect $_mFATAL_POISON;
 	private static Effect $_mFIRE_RESISTANCE;
+	private static FreezingEffect $_mFREEZING;
 	private static Effect $_mHASTE;
 	private static HealthBoostEffect $_mHEALTH_BOOST;
 	private static HungerEffect $_mHUNGER;
+	private static InfestedEffect $_mINFESTED;
 	private static InstantDamageEffect $_mINSTANT_DAMAGE;
 	private static InstantHealthEffect $_mINSTANT_HEALTH;
 	private static InvisibilityEffect $_mINVISIBILITY;
@@ -53,6 +55,7 @@ final class VanillaEffects{
 	private static Effect $_mMINING_FATIGUE;
 	private static Effect $_mNAUSEA;
 	private static Effect $_mNIGHT_VISION;
+	private static OozingEffect $_mOOZING;
 	private static PoisonEffect $_mPOISON;
 	private static RegenerationEffect $_mREGENERATION;
 	private static Effect $_mRESISTANCE;
@@ -63,6 +66,8 @@ final class VanillaEffects{
 	private static Effect $_mSTRENGTH;
 	private static Effect $_mWATER_BREATHING;
 	private static Effect $_mWEAKNESS;
+	private static WeavingEffect $_mWEAVING;
+	private static WindChargedEffect $_mWIND_CHARGED;
 	private static WitherEffect $_mWITHER;
 
 	/**
@@ -104,9 +109,11 @@ final class VanillaEffects{
 			"darkness" => fn(Effect $v) => self::$_mDARKNESS = $v,
 			"fatal_poison" => fn(PoisonEffect $v) => self::$_mFATAL_POISON = $v,
 			"fire_resistance" => fn(Effect $v) => self::$_mFIRE_RESISTANCE = $v,
+			"freezing" => fn(FreezingEffect $v) => self::$_mFREEZING = $v,
 			"haste" => fn(Effect $v) => self::$_mHASTE = $v,
 			"health_boost" => fn(HealthBoostEffect $v) => self::$_mHEALTH_BOOST = $v,
 			"hunger" => fn(HungerEffect $v) => self::$_mHUNGER = $v,
+			"infested" => fn(InfestedEffect $v) => self::$_mINFESTED = $v,
 			"instant_damage" => fn(InstantDamageEffect $v) => self::$_mINSTANT_DAMAGE = $v,
 			"instant_health" => fn(InstantHealthEffect $v) => self::$_mINSTANT_HEALTH = $v,
 			"invisibility" => fn(InvisibilityEffect $v) => self::$_mINVISIBILITY = $v,
@@ -115,6 +122,7 @@ final class VanillaEffects{
 			"mining_fatigue" => fn(Effect $v) => self::$_mMINING_FATIGUE = $v,
 			"nausea" => fn(Effect $v) => self::$_mNAUSEA = $v,
 			"night_vision" => fn(Effect $v) => self::$_mNIGHT_VISION = $v,
+			"oozing" => fn(OozingEffect $v) => self::$_mOOZING = $v,
 			"poison" => fn(PoisonEffect $v) => self::$_mPOISON = $v,
 			"regeneration" => fn(RegenerationEffect $v) => self::$_mREGENERATION = $v,
 			"resistance" => fn(Effect $v) => self::$_mRESISTANCE = $v,
@@ -125,6 +133,8 @@ final class VanillaEffects{
 			"strength" => fn(Effect $v) => self::$_mSTRENGTH = $v,
 			"water_breathing" => fn(Effect $v) => self::$_mWATER_BREATHING = $v,
 			"weakness" => fn(Effect $v) => self::$_mWEAKNESS = $v,
+			"weaving" => fn(WeavingEffect $v) => self::$_mWEAVING = $v,
+			"wind_charged" => fn(WindChargedEffect $v) => self::$_mWIND_CHARGED = $v,
 			"wither" => fn(WitherEffect $v) => self::$_mWITHER = $v,
 		];
 	}
@@ -194,6 +204,11 @@ final class VanillaEffects{
 		return self::$_mFIRE_RESISTANCE;
 	}
 
+	public static function FREEZING() : FreezingEffect{
+		if(!isset(self::$_mFREEZING)){ self::init(); }
+		return self::$_mFREEZING;
+	}
+
 	public static function HASTE() : Effect{
 		if(!isset(self::$_mHASTE)){ self::init(); }
 		return self::$_mHASTE;
@@ -207,6 +222,11 @@ final class VanillaEffects{
 	public static function HUNGER() : HungerEffect{
 		if(!isset(self::$_mHUNGER)){ self::init(); }
 		return self::$_mHUNGER;
+	}
+
+	public static function INFESTED() : InfestedEffect{
+		if(!isset(self::$_mINFESTED)){ self::init(); }
+		return self::$_mINFESTED;
 	}
 
 	public static function INSTANT_DAMAGE() : InstantDamageEffect{
@@ -247,6 +267,11 @@ final class VanillaEffects{
 	public static function NIGHT_VISION() : Effect{
 		if(!isset(self::$_mNIGHT_VISION)){ self::init(); }
 		return self::$_mNIGHT_VISION;
+	}
+
+	public static function OOZING() : OozingEffect{
+		if(!isset(self::$_mOOZING)){ self::init(); }
+		return self::$_mOOZING;
 	}
 
 	public static function POISON() : PoisonEffect{
@@ -297,6 +322,16 @@ final class VanillaEffects{
 	public static function WEAKNESS() : Effect{
 		if(!isset(self::$_mWEAKNESS)){ self::init(); }
 		return self::$_mWEAKNESS;
+	}
+
+	public static function WEAVING() : WeavingEffect{
+		if(!isset(self::$_mWEAVING)){ self::init(); }
+		return self::$_mWEAVING;
+	}
+
+	public static function WIND_CHARGED() : WindChargedEffect{
+		if(!isset(self::$_mWIND_CHARGED)){ self::init(); }
+		return self::$_mWIND_CHARGED;
 	}
 
 	public static function WITHER() : WitherEffect{

@@ -25,16 +25,13 @@ namespace pocketmine\block;
 
 use pocketmine\block\utils\BlockEventHelper;
 use pocketmine\block\utils\SupportType;
+use pocketmine\entity\effect\VanillaEffects;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Living;
 use pocketmine\event\entity\EntityDamageByBlockEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\item\Item;
-use pocketmine\item\ItemTypeIds;
 
-/**
- * TODO: leather boots can't walk on it server-side, as collision boxes don't depend on the entity
- */
 class PowderSnow extends Transparent{
 	private const FREEZE_DELAY_TICKS = 140;
 	private const FREEZE_DAMAGE_PERIOD_TICKS = 40;
@@ -63,23 +60,10 @@ class PowderSnow extends Transparent{
 			$entity->extinguish();
 			return !BlockEventHelper::melt($this, VanillaBlocks::AIR());
 		}
-		if($entity instanceof Living && !$this->isProtected($entity)){
+		if($entity instanceof Living && !$entity->getArmorInventory()->hasLeatherArmor()){
 			$this->freeze($entity);
 		}
 		return true;
-	}
-
-	private function isProtected(Living $entity) : bool{
-		foreach($entity->getArmorInventory()->getContents() as $item){
-			switch($item->getTypeId()){
-				case ItemTypeIds::LEATHER_CAP:
-				case ItemTypeIds::LEATHER_TUNIC:
-				case ItemTypeIds::LEATHER_PANTS:
-				case ItemTypeIds::LEATHER_BOOTS:
-					return true;
-			}
-		}
-		return false;
 	}
 
 	private function freeze(Living $entity) : void{
@@ -89,9 +73,10 @@ class PowderSnow extends Transparent{
 		if($now - $last > 1){ //left the snow in the meantime
 			$first = $now;
 		}
-		if($now - $first >= self::FREEZE_DELAY_TICKS && $now - $lastDamage >= self::FREEZE_DAMAGE_PERIOD_TICKS){
+		if($now - $first >= self::FREEZE_DELAY_TICKS && $now - $lastDamage >= self::FREEZE_DAMAGE_PERIOD_TICKS &&
+			!$entity->getEffects()->has(VanillaEffects::FREEZING())){
 			$lastDamage = $now;
-			$entity->attack(new EntityDamageByBlockEvent($this, $entity, EntityDamageEvent::CAUSE_CUSTOM, 1));
+			$entity->attack(new EntityDamageByBlockEvent($this, $entity, EntityDamageEvent::CAUSE_FREEZING, 1));
 		}
 		self::$freezing[$entity] = [$first, $now, $lastDamage];
 	}

@@ -153,6 +153,9 @@ class PlayerDeathEvent extends EntityDeathEvent{
 			case EntityDamageEvent::CAUSE_DROWNING:
 				return KnownTranslationFactory::death_attack_drown($name);
 
+			case EntityDamageEvent::CAUSE_FREEZING:
+				return new Translatable("death.attack.freeze", [$name]);
+
 			case EntityDamageEvent::CAUSE_CONTACT:
 				if($deathCause instanceof EntityDamageByBlockEvent){
 					if($deathCause->getDamager()->getTypeId() === BlockTypeIds::CACTUS){

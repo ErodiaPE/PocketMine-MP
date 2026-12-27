@@ -67,6 +67,7 @@ class EntityDamageEvent extends EntityEvent implements Cancellable{
 	public const CAUSE_STARVATION = 15;
 	public const CAUSE_FALLING_BLOCK = 16;
 	public const CAUSE_LIGHTNING = 17;
+	public const CAUSE_FREEZING = 18;
 
 	private float $baseDamage;
 	private float $originalBase;
@@ -208,6 +209,7 @@ class EntityDamageEvent extends EntityEvent implements Cancellable{
 			case self::CAUSE_DROWNING:
 			case self::CAUSE_STARVATION:
 			case self::CAUSE_FALL:
+			case self::CAUSE_FREEZING:
 			case self::CAUSE_VOID:
 			case self::CAUSE_MAGIC:
 			case self::CAUSE_SUICIDE:

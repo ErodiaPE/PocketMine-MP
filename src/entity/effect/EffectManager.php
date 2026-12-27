@@ -73,10 +73,10 @@ class EffectManager extends EffectCollection{
 		}
 
 		if($oldEffect !== null){
-			$oldEffect->getType()->remove($this->entity, $oldEffect);
+			$effect->getType()->refresh($this->entity, $oldEffect, $effect);
+		}else{
+			$effect->getType()->add($this->entity, $effect);
 		}
-
-		$effect->getType()->add($this->entity, $effect);
 
 		return parent::add($effect);
 	}

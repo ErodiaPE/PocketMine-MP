@@ -59,4 +59,9 @@ final class EffectIds{
 	public const BAD_OMEN = 28;
 	public const VILLAGE_HERO = 29;
 	public const DARKNESS = 30;
+	public const WIND_CHARGED = 32;
+	public const WEAVING = 33;
+	public const OOZING = 34;
+	public const INFESTED = 35;
+	public const FREEZING = 38;
 }

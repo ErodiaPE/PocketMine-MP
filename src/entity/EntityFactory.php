@@ -203,6 +203,14 @@ final class EntityFactory{
 			'ThrownTrident' //as above
 		]);
 
+		$this->register(Silverfish::class, function(World $world, CompoundTag $nbt) : Silverfish{
+			return new Silverfish(Helper::parseLocation($nbt, $world), $nbt);
+		}, ['Silverfish', 'minecraft:silverfish']);
+
+		$this->register(Slime::class, function(World $world, CompoundTag $nbt) : Slime{
+			return new Slime(Helper::parseLocation($nbt, $world), $nbt);
+		}, ['Slime', 'minecraft:slime']);
+
 		$this->register(Squid::class, function(World $world, CompoundTag $nbt) : Squid{
 			return new Squid(Helper::parseLocation($nbt, $world), $nbt);
 		}, ['Squid', 'minecraft:squid']);

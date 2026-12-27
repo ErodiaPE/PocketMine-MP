@@ -31,6 +31,7 @@ use pocketmine\item\Armor;
 use pocketmine\item\Elytra;
 use pocketmine\item\Item;
 use pocketmine\item\ItemBlock;
+use pocketmine\item\ItemTypeIds;
 
 class ArmorInventory extends SimpleInventory{
 	public const SLOT_HEAD = 0;
@@ -64,6 +65,26 @@ class ArmorInventory extends SimpleInventory{
 
 	public function getBoots() : Item{
 		return $this->getItem(self::SLOT_FEET);
+	}
+
+	/** @internal Avoid cloning the boots on each movement update. */
+	public function hasLeatherBoots() : bool{
+		$boots = $this::class === self::class ? $this->slots[self::SLOT_FEET] : $this->getBoots();
+		return $boots?->getTypeId() === ItemTypeIds::LEATHER_BOOTS;
+	}
+
+	/** @internal Both powder snow and freezing potions check this every tick. */
+	public function hasLeatherArmor() : bool{
+		foreach($this::class === self::class ? $this->slots : $this->getContents() as $item){
+			switch($item?->getTypeId()){
+				case ItemTypeIds::LEATHER_CAP:
+				case ItemTypeIds::LEATHER_TUNIC:
+				case ItemTypeIds::LEATHER_PANTS:
+				case ItemTypeIds::LEATHER_BOOTS:
+					return true;
+			}
+		}
+		return false;
 	}
 
 	public function setHelmet(Item $helmet) : void{
