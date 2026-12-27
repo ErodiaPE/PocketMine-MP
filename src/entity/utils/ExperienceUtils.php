@@ -83,6 +83,8 @@ abstract class ExperienceUtils{
 			throw new AssumptionFailedError("Expected at least 1 solution");
 		}
 
-		return max($x); //we're only interested in the positive solution
+		// The quadratic gives level boundaries. Progress between two boundaries is linear.
+		$level = (int) max($x);
+		return $level + ($xp - self::getXpToReachLevel($level)) / self::getXpToCompleteLevel($level);
 	}
 }
