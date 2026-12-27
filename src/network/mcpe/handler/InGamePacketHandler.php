@@ -70,6 +70,7 @@ use pocketmine\network\mcpe\protocol\ItemStackRequestPacket;
 use pocketmine\network\mcpe\protocol\ItemStackResponsePacket;
 use pocketmine\network\mcpe\protocol\LecternUpdatePacket;
 use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
+use pocketmine\network\mcpe\protocol\MapInfoRequestPacket;
 use pocketmine\network\mcpe\protocol\MobArmorEquipmentPacket;
 use pocketmine\network\mcpe\protocol\MobEquipmentPacket;
 use pocketmine\network\mcpe\protocol\ModalFormResponsePacket;
@@ -110,6 +111,7 @@ use pocketmine\utils\Limits;
 use pocketmine\utils\TextFormat;
 use pocketmine\utils\Utils;
 use pocketmine\world\format\Chunk;
+use pocketmine\world\map\MapManager;
 use function array_push;
 use function count;
 use function fmod;
@@ -155,6 +157,8 @@ class InGamePacketHandler extends PacketHandler{
 	private bool $lastRightClickSucceeded = false;
 	private int $lastOffHandSwapTick = -2;
 	private ?int $lastSwapInputTick = null;
+	private int $mapRequestWindowEnd = 0;
+	private int $mapRequests = 0;
 
 	protected ?Vector3 $lastPlayerAuthInputPosition = null;
 	protected ?float $lastPlayerAuthInputYaw = null;
@@ -182,6 +186,20 @@ class InGamePacketHandler extends PacketHandler{
 		}
 
 		return false;
+	}
+
+	public function handleMapInfoRequest(MapInfoRequestPacket $packet) : bool{
+		$tick = $this->player->getServer()->getTick();
+		if($tick >= $this->mapRequestWindowEnd){
+			$this->mapRequestWindowEnd = $tick + 20;
+			$this->mapRequests = 0;
+		}
+		if($this->mapRequests < 4){
+			++$this->mapRequests;
+			// Client pixel hints are never an authoritative source of map data.
+			MapManager::request($this->player, $packet->mapId);
+		}
+		return true;
 	}
 
 	private function resolveOnOffInputFlags(BitSet $inputFlags, int $startFlag, int $stopFlag) : ?bool{

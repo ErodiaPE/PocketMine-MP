@@ -23,7 +23,11 @@ declare(strict_types=1);
 
 namespace pocketmine\item;
 
+use pocketmine\block\Block;
 use pocketmine\data\runtime\RuntimeDataDescriber;
+use pocketmine\math\Vector3;
+use pocketmine\player\Player;
+use pocketmine\world\map\MapManager;
 
 class EmptyMap extends Item{
 
@@ -41,5 +45,28 @@ class EmptyMap extends Item{
 	public function setLocator(bool $locator) : self{
 		$this->locator = $locator;
 		return $this;
+	}
+
+	public function onClickAir(Player $player, Vector3 $directionVector, array &$returnedItems) : ItemUseResult{
+		return $this->open($player, $returnedItems);
+	}
+
+	public function onInteractBlock(Player $player, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, array &$returnedItems) : ItemUseResult{
+		return $this->open($player, $returnedItems);
+	}
+
+	/** @param Item[] $returnedItems */
+	private function open(Player $player, array &$returnedItems) : ItemUseResult{
+		if($this->isNull() || ($player->hasFiniteResources() && !$player->getInteractionHand()->getInventory($player)->getItemInHand()->equalsExact($this))){
+			return ItemUseResult::FAIL;
+		}
+		$map = MapManager::createFor($player, $this->locator);
+		if($map === null){
+			return ItemUseResult::FAIL;
+		}
+
+		$this->pop();
+		$returnedItems[] = $map;
+		return ItemUseResult::SUCCESS;
 	}
 }

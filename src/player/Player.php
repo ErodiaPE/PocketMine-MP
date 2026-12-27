@@ -154,6 +154,7 @@ use pocketmine\world\ChunkListenerNoOpTrait;
 use pocketmine\world\ChunkLoader;
 use pocketmine\world\ChunkTicker;
 use pocketmine\world\format\Chunk;
+use pocketmine\world\map\MapManager;
 use pocketmine\world\Position;
 use pocketmine\world\sound\EntityAttackNoDamageSound;
 use pocketmine\world\sound\EntityAttackSound;
@@ -1791,6 +1792,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		if($this->spawned){
 			Timings::$playerMove->startTiming();
 			$this->processMostRecentMovements();
+			MapManager::tickPlayer($this, $currentTick);
 			RiptideAttack::tick($this, $tickDiff);
 			$active = RiptideAttack::isActive($this);
 			if($this->riptideActive !== $active){

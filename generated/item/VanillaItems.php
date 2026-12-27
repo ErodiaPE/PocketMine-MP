@@ -256,7 +256,7 @@ final class VanillaItems{
 	private static Item $_mFEATHER;
 	private static Item $_mFERMENTED_SPIDER_EYE;
 	private static BannerPattern $_mFIELD_MASONED_BANNER_PATTERN;
-	private static Item $_mFILLED_MAP;
+	private static FilledMap $_mFILLED_MAP;
 	private static FireworkRocket $_mFIREWORK_ROCKET;
 	private static FireworkStar $_mFIREWORK_STAR;
 	private static FireCharge $_mFIRE_CHARGE;
@@ -868,7 +868,7 @@ final class VanillaItems{
 			"feather" => fn(Item $v) => self::$_mFEATHER = $v,
 			"fermented_spider_eye" => fn(Item $v) => self::$_mFERMENTED_SPIDER_EYE = $v,
 			"field_masoned_banner_pattern" => fn(BannerPattern $v) => self::$_mFIELD_MASONED_BANNER_PATTERN = $v,
-			"filled_map" => fn(Item $v) => self::$_mFILLED_MAP = $v,
+			"filled_map" => fn(FilledMap $v) => self::$_mFILLED_MAP = $v,
 			"firework_rocket" => fn(FireworkRocket $v) => self::$_mFIREWORK_ROCKET = $v,
 			"firework_star" => fn(FireworkStar $v) => self::$_mFIREWORK_STAR = $v,
 			"fire_charge" => fn(FireCharge $v) => self::$_mFIRE_CHARGE = $v,
@@ -2349,7 +2349,7 @@ final class VanillaItems{
 		return clone self::$_mFIELD_MASONED_BANNER_PATTERN;
 	}
 
-	public static function FILLED_MAP() : Item{
+	public static function FILLED_MAP() : FilledMap{
 		if(!isset(self::$_mFILLED_MAP)){ self::init(); }
 		return clone self::$_mFILLED_MAP;
 	}
