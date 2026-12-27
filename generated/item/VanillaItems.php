@@ -595,7 +595,7 @@ final class VanillaItems{
 	private static Item $_mWHITE_CUSHION;
 	private static Harness $_mWHITE_HARNESS;
 	private static Item $_mWILD_ARMOR_TRIM_SMITHING_TEMPLATE;
-	private static Item $_mWIND_CHARGE;
+	private static WindCharge $_mWIND_CHARGE;
 	private static VanillaSpawnEgg $_mWITCH_SPAWN_EGG;
 	private static VanillaSpawnEgg $_mWITHER_SKELETON_SPAWN_EGG;
 	private static VanillaSpawnEgg $_mWITHER_SPAWN_EGG;
@@ -1207,7 +1207,7 @@ final class VanillaItems{
 			"white_cushion" => fn(Item $v) => self::$_mWHITE_CUSHION = $v,
 			"white_harness" => fn(Harness $v) => self::$_mWHITE_HARNESS = $v,
 			"wild_armor_trim_smithing_template" => fn(Item $v) => self::$_mWILD_ARMOR_TRIM_SMITHING_TEMPLATE = $v,
-			"wind_charge" => fn(Item $v) => self::$_mWIND_CHARGE = $v,
+			"wind_charge" => fn(WindCharge $v) => self::$_mWIND_CHARGE = $v,
 			"witch_spawn_egg" => fn(VanillaSpawnEgg $v) => self::$_mWITCH_SPAWN_EGG = $v,
 			"wither_skeleton_spawn_egg" => fn(VanillaSpawnEgg $v) => self::$_mWITHER_SKELETON_SPAWN_EGG = $v,
 			"wither_spawn_egg" => fn(VanillaSpawnEgg $v) => self::$_mWITHER_SPAWN_EGG = $v,
@@ -4044,7 +4044,7 @@ final class VanillaItems{
 		return clone self::$_mWILD_ARMOR_TRIM_SMITHING_TEMPLATE;
 	}
 
-	public static function WIND_CHARGE() : Item{
+	public static function WIND_CHARGE() : WindCharge{
 		if(!isset(self::$_mWIND_CHARGE)){ self::init(); }
 		return clone self::$_mWIND_CHARGE;
 	}
