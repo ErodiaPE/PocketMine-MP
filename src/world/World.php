@@ -580,7 +580,7 @@ class World implements ChunkManager{
 				$cfg->getPropertyBool(YmlServerProperties::CHUNK_GENERATION_RESERVE_WORKER, false)
 			);
 		if($this->generatorExecutor instanceof AsyncGeneratorExecutor){
-			$this->generatorExecutor->setParallelTerrainEnabled($cfg->getPropertyBool(YmlServerProperties::CHUNK_GENERATION_PARALLEL_TERRAIN, false));
+			$this->generatorExecutor->setParallelTerrainEnabled($cfg->getPropertyBool(YmlServerProperties::CHUNK_GENERATION_PARALLEL_TERRAIN, true));
 		}
 
 		$this->chunkPopulationRequestQueue = new \SplQueue();
