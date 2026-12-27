@@ -1327,6 +1327,18 @@ abstract class Entity{
 			$this->blocksAround = [];
 
 			$inset = 0.001; //Offset against floating-point errors
+			// A plugin can redefine which blocks intersect this entity.
+			static $overrides = [];
+			$custom = $overrides[static::class] ??= (new \ReflectionMethod($this, "getBlocksIntersected"))->getDeclaringClass()->getName() !== self::class;
+			if($custom || $this->getWorld()::class !== World::class){
+				foreach($this->getBlocksIntersected($inset) as $block){
+					if($block->hasEntityCollision()){
+						$this->blocksAround[] = $block;
+					}
+				}
+				return $this->blocksAround;
+			}
+
 			$minX = (int) floor($this->boundingBox->minX + $inset);
 			$minY = (int) floor($this->boundingBox->minY + $inset);
 			$minZ = (int) floor($this->boundingBox->minZ + $inset);

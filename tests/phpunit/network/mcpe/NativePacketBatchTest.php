@@ -197,6 +197,41 @@ final class NativePacketBatchTest extends TestCase{
 		self::assertSame(["\x00chunk", "\xff\x01x"], $sent); //@phpstan-ignore staticMethod.impossibleType (modified by reference)
 	}
 
+	public function testAsyncThresholdIncludesPacketsAppendedDuringFlush() : void{
+		Timings::init();
+		$compressor = new ZlibCompressor(6, 256, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE);
+		$sent = [];
+		$session = self::session($compressor, null, $sent);
+		$server = $this->createMock(Server::class);
+		$server->method("isNetworkCompressionAsync")->willReturn(true);
+		$server->method("getNetworkCompressionAsyncThreshold")->willReturn(12);
+		$server->expects(self::once())->method("prepareBatch")
+			->with("\x01b\x01c", $compressor, null)
+			->willReturn("\xff\x01b\x01c");
+		(new \ReflectionProperty(NetworkSession::class, "server"))->setValue($session, $server);
+		$sender = $this->createMock(PacketSender::class);
+		$sender->method("send")->willReturnCallback(static function(string $payload) use ($session, &$sent) : void{
+			$sent[] = $payload;
+			if($payload === "\x00pending"){
+				$session->addToSendBuffer("c");
+			}
+		});
+		(new \ReflectionProperty(NetworkSession::class, "sender"))->setValue($session, $sender);
+
+		$session->addToSendBuffer("a");
+		NetworkSession::flushSendBuffers([$session]);
+
+		// The pending payload's transport callback appends a packet, taking the upper bound from 6 to 12.
+		(new \ReflectionProperty(NetworkSession::class, "encodedPayload"))->setValue($session, ["\x00pending", []]);
+		$session->addToSendBuffer("b");
+		NetworkSession::flushSendBuffers([$session]);
+
+		$session->addToSendBuffer("d");
+		NetworkSession::flushSendBuffers([$session]);
+
+		self::assertSame(["\xff\x01a", "\x00pending", "\xff\x01b\x01c", "\xff\x01d"], $sent);
+	}
+
 	/**
 	 * Sending can disconnect a player, which immediately sends packets to other players.
 	 */
@@ -237,6 +272,55 @@ final class NativePacketBatchTest extends TestCase{
 		NetworkSession::flushSendBuffers([$second, $first]);
 
 		self::assertSame(["\xff\x01b", "\x00immediate"], $sent);
+	}
+
+	public function testPendingPayloadCanAppendToEarlierSessionInSameBatch() : void{
+		Timings::init();
+		$compressor = new ZlibCompressor(6, 256, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE);
+		$firstSent = $secondSent = [];
+		$first = self::session($compressor, null, $firstSent);
+		$second = self::session($compressor, null, $secondSent);
+		$sender = $this->createMock(PacketSender::class);
+		$sender->method("send")->willReturnCallback(static function(string $payload) use ($first, &$secondSent) : void{
+			$secondSent[] = $payload;
+			if($payload === "\xff\x01p"){
+				$first->addToSendBuffer("c");
+			}
+		});
+		(new \ReflectionProperty(NetworkSession::class, "sender"))->setValue($second, $sender);
+		(new \ReflectionProperty(NetworkSession::class, "encodedPayload"))->setValue($second, ["\xff\x01p", []]);
+
+		$first->addToSendBuffer("a");
+		$second->addToSendBuffer("b");
+		NetworkSession::flushSendBuffers([$first, $second]);
+
+		self::assertSame(["\xff\x01a\x01c"], $firstSent);
+		self::assertSame(["\xff\x01p", "\xff\x01b"], $secondSent);
+	}
+
+	public function testPendingPayloadSurvivesReentrantAppendToEmptyBuffer() : void{
+		Timings::init();
+		$compressor = new ZlibCompressor(6, 256, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE);
+		$firstSent = $secondSent = [];
+		$first = self::session($compressor, null, $firstSent);
+		$second = self::session($compressor, null, $secondSent);
+		$sender = $this->createMock(PacketSender::class);
+		$sender->method("send")->willReturnCallback(static function(string $payload) use ($first, &$secondSent) : void{
+			$secondSent[] = $payload;
+			if($payload === "\xff\x01q"){
+				$first->addToSendBuffer("a");
+			}
+		});
+		(new \ReflectionProperty(NetworkSession::class, "sender"))->setValue($second, $sender);
+		$encodedPayload = new \ReflectionProperty(NetworkSession::class, "encodedPayload");
+		$encodedPayload->setValue($first, ["\xff\x01p", []]);
+		$encodedPayload->setValue($second, ["\xff\x01q", []]);
+		$second->addToSendBuffer("b");
+
+		NetworkSession::flushSendBuffers([$first, $second]);
+
+		self::assertSame(["\xff\x01p", "\xff\x01a"], $firstSent);
+		self::assertSame(["\xff\x01q", "\xff\x01b"], $secondSent);
 	}
 
 	private static function prepareReentrantSend(NetworkSession $first, NetworkSession $second) : void{

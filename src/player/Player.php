@@ -1455,7 +1455,8 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		return false; //currently has no server-side movement
 	}
 
-	protected function checkNearEntities() : void{
+	/** @return Entity[] */
+	private function collectNearbyEntities(World $world) : array{
 		$bb = $this->boundingBox;
 		$minX = $bb->minX - 1;
 		$minY = $bb->minY - 0.5;
@@ -1469,7 +1470,6 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$minChunkZ = ((int) floor($minZ - 2)) >> Chunk::COORD_BIT_SIZE;
 		$maxChunkZ = ((int) floor($maxZ + 2)) >> Chunk::COORD_BIT_SIZE;
 
-		$world = $this->getWorld();
 		$nearby = [];
 		for($x = $minChunkX; $x <= $maxChunkX; ++$x){
 			for($z = $minChunkZ; $z <= $maxChunkZ; ++$z){
@@ -1488,6 +1488,14 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 				}
 			}
 		}
+		return $nearby;
+	}
+
+	protected function checkNearEntities() : void{
+		$world = $this->getWorld();
+		$nearby = $world::class === World::class ?
+			$this->collectNearbyEntities($world) :
+			$world->getNearbyEntities($this->boundingBox->expandedCopy(1, 0.5, 1), $this);
 
 		// Invoke callbacks after collecting entities so movement across chunk boundaries cannot trigger twice in one tick.
 		foreach($nearby as $entity){

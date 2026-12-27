@@ -293,6 +293,9 @@ final class Utils{
 		return self::$os;
 	}
 
+	/**
+	 * Returns the logical processor count, limited by process affinity and cgroup quotas on Linux.
+	 */
 	public static function getCoreCount(bool $recalculate = false) : int{
 		if(self::$cpuCores !== null && !$recalculate){
 			return self::$cpuCores;
@@ -301,6 +304,8 @@ final class Utils{
 		$processors = 0;
 		switch(Utils::getOS()){
 			case Utils::OS_LINUX:
+				$processors = LinuxCpuCount::detect(static fn(string $path) => @file_get_contents($path));
+				break;
 			case Utils::OS_ANDROID:
 				if(($cpuinfo = @file('/proc/cpuinfo')) !== false){
 					foreach($cpuinfo as $l){

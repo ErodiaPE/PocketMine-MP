@@ -23,10 +23,19 @@ declare(strict_types=1);
 
 namespace pocketmine\world\generator\executor;
 
+use pmmp\thread\ThreadSafeArray;
 use pocketmine\scheduler\AsyncPool;
+use pocketmine\scheduler\AsyncTask;
+use pocketmine\utils\AssumptionFailedError;
 use pocketmine\world\format\Chunk;
+use pocketmine\world\format\io\FastChunkSerializer;
+use pocketmine\world\generator\hell\Nether;
+use pocketmine\world\generator\normal\Normal;
 use pocketmine\world\generator\PopulationTask;
 use function array_key_exists;
+use function array_map;
+use function count;
+use function igbinary_serialize;
 
 final class AsyncGeneratorExecutor implements GeneratorExecutor{
 	private static int $nextAsyncContextId = 1;
@@ -37,6 +46,7 @@ final class AsyncGeneratorExecutor implements GeneratorExecutor{
 	private readonly \Closure $workerStartHook;
 
 	private readonly int $asyncContextId;
+	private bool $parallelTerrain = false;
 
 	/**
 	 * @var true[]
@@ -80,16 +90,69 @@ final class AsyncGeneratorExecutor implements GeneratorExecutor{
 		$this->generatorRegisteredWorkers = [];
 	}
 
+	/** @internal */
+	public function setParallelTerrainEnabled(bool $enabled) : void{
+		$this->parallelTerrain = $enabled;
+	}
+
+	/**
+	 * Use only idle slots, including workers that have not yet started. A busy pool already
+	 * parallelizes separate requests, and a partition must not stall behind unrelated work.
+	 * @phpstan-return list<int>
+	 */
+	private function selectTerrainWorkers() : array{
+		$limit = $this->workerPool->getSize() - (int) $this->reserveWorker;
+		if($limit < 2){
+			return [];
+		}
+		$queues = $this->workerPool->getTaskQueueSizes();
+		$workers = [];
+		for($i = 0; $i < $limit && count($workers) < 3; ++$i){
+			if(($queues[$i] ?? 0) === 0){
+				$workers[] = $i;
+			}
+		}
+		return $workers;
+	}
+
 	public function populate(int $chunkX, int $chunkZ, ?Chunk $centerChunk, array $adjacentChunks, \Closure $onCompletion) : void{
-		$task = new PopulationTask(
+		// Custom generators can observe both generation order and previously generated chunks.
+		$class = $this->setupParameters->generatorClass;
+		if($this->parallelTerrain && ($class === Normal::class || $class === Nether::class) &&
+			count($adjacentChunks) === 8 && !array_key_exists(0, $adjacentChunks)){
+			$chunks = [0 => $centerChunk] + $adjacentChunks;
+			$missing = [];
+			foreach($chunks as $hash => $chunk){
+				if($chunk === null){
+					$missing[] = $hash;
+				}
+			}
+			if(count($missing) >= 3 && count($workers = $this->selectTerrainWorkers()) > 1){
+				$snapshot = igbinary_serialize(array_map(static fn(?Chunk $c) => $c === null ? null : FastChunkSerializer::serializeTerrain($c), $chunks))
+					?? throw new AssumptionFailedError("igbinary_serialize() returned null");
+				/** @phpstan-var ThreadSafeArray<int, string> $generated */
+				$generated = new ThreadSafeArray();
+				foreach($workers as $part => $worker){
+					$this->submit($worker, new ParallelPopulationTask(
+						$this->asyncContextId, $chunkX, $chunkZ, $snapshot, $missing, $part, count($workers), $generated, $onCompletion
+					));
+				}
+				return;
+			}
+		}
+
+		$workerId = $this->reserveWorker ? $this->workerPool->selectWorkerForGeneration() : $this->workerPool->selectWorker();
+		$this->submit($workerId, new PopulationTask(
 			$this->asyncContextId,
 			$chunkX,
 			$chunkZ,
 			$centerChunk,
 			$adjacentChunks,
 			$onCompletion
-		);
-		$workerId = $this->reserveWorker ? $this->workerPool->selectWorkerForGeneration() : $this->workerPool->selectWorker();
+		));
+	}
+
+	private function submit(int $workerId, AsyncTask $task) : void{
 		if(isset($this->generatorRegisteredWorkers[$workerId]) && !$this->workerPool->isWorkerRunning($workerId)){
 			$this->logger->debug("Selected worker $workerId previously had generator registered, but is now offline");
 			unset($this->generatorRegisteredWorkers[$workerId]);

@@ -24,7 +24,9 @@ declare(strict_types=1);
 namespace pocketmine\world\format\io\leveldb;
 
 use PHPUnit\Framework\TestCase;
+use pocketmine\block\tile\Chest;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\math\Vector3;
 use pocketmine\timings\Timings;
 use pocketmine\utils\Filesystem;
 use pocketmine\utils\Random;
@@ -71,6 +73,17 @@ final class PartialSaveTest extends TestCase{
 		$chunk->clearTerrainDirtyFlags();
 		$chunk->setSavedBlockRevisions($chunk->getBlockRevisions());
 		return $chunk;
+	}
+
+	/** @param array<int, Chunk> $chunks */
+	private function createWorld(array $chunks) : World{
+		$world = (new \ReflectionClass(World::class))->newInstanceWithoutConstructor();
+		(new \ReflectionProperty(World::class, "provider"))->setValue($world, $this->provider);
+		(new \ReflectionProperty(World::class, "folderName"))->setValue($world, "test");
+		Timings::init();
+		(new \ReflectionProperty(World::class, "timings"))->setValue($world, new WorldTimings($world));
+		(new \ReflectionProperty(World::class, "chunks"))->setValue($world, $chunks);
+		return $world;
 	}
 
 	public function testRandomChangesAreAllSaved() : void{
@@ -144,22 +157,148 @@ final class PartialSaveTest extends TestCase{
 		self::assertSame($stone, $this->load()->getBlockStateId(0, 0, 0));
 	}
 
-	public function testAutoSaveInBackground() : void{
-		$world = (new \ReflectionClass(World::class))->newInstanceWithoutConstructor();
-		$set = fn(string $name, mixed $value) => (new \ReflectionProperty(World::class, $name))->setValue($world, $value);
-		$set("provider", $this->provider);
-		$set("folderName", "test");
-		Timings::init();
-		$set("timings", new WorldTimings($world));
+	public function testCacheSaturationKeepsOldEntriesAndUnloadingFreesASlot() : void{
+		$limit = 16384;
+		$data = new ChunkData([], true, [], []);
+		for($x = 0; $x <= $limit; ++$x){
+			$this->provider->saveChunk($x, 0, $data, Chunk::DIRTY_FLAGS_NONE);
+		}
+		self::assertTrue($this->provider->flushAsyncWrites());
+		self::assertTrue($this->provider->canSkipEmptyChunkSave(0, 0, true));
+		self::assertTrue($this->provider->canSkipEmptyChunkSave($limit - 1, 0, true));
+		self::assertFalse($this->provider->canSkipEmptyChunkSave($limit, 0, true));
+
+		$world = $this->createWorld([World::chunkHash(0, 0) => new Chunk([], true)]);
+		self::assertTrue($world->unloadChunk(0, 0, safe: false, trySave: false));
+		self::assertFalse($this->provider->canSkipEmptyChunkSave(0, 0, true));
+		self::assertTrue($this->provider->canSkipEmptyChunkSave($limit - 1, 0, true));
+		$this->provider->saveChunk($limit, 0, $data, Chunk::DIRTY_FLAGS_NONE);
+		self::assertTrue($this->provider->flushAsyncWrites());
+		self::assertTrue($this->provider->canSkipEmptyChunkSave($limit, 0, true));
+	}
+
+	public function testAutoSavePersistsChangesAfterCleanPass() : void{
+		$chunk = new Chunk([], true);
+		$world = $this->createWorld([World::chunkHash(0, 0) => $chunk]);
 		$save = new \ReflectionMethod(World::class, "internalSaveChunks");
 		$confirm = new \ReflectionMethod(World::class, "confirmAutoSave");
-		$unconfirmed = new \ReflectionProperty(World::class, "unconfirmedChunks");
+		$world->saveChunks();
+		self::assertTrue($this->provider->canSkipEmptyChunkSave(0, 0, true));
+		$save->invoke($world, false);
+		$confirm->invoke($world);
 
+		$stone = VanillaBlocks::STONE()->getStateId();
+		$chunk->setBlockStateId(1, -17, 15, $stone);
+		$save->invoke($world, false);
+		self::assertTrue($this->provider->flushAsyncWrites());
+		$confirm->invoke($world);
+		self::assertSame($stone, $this->load()->getBlockStateId(1, -17, 15));
+
+		$chunk->setPopulated(false);
+		$chunk->clearTerrainDirtyFlags(); //exercise the population check with unchanged block and biome data
+		self::assertFalse($this->provider->canSkipEmptyChunkSave(0, 0, false));
+		$save->invoke($world, false);
+		self::assertTrue($this->provider->flushAsyncWrites());
+		$confirm->invoke($world);
+		self::assertFalse($this->load()->isPopulated());
+		self::assertTrue($this->provider->canSkipEmptyChunkSave(0, 0, false));
+
+		$this->provider->getDatabase()->delete(LevelDB::chunkIndex(0, 0) . ChunkDataKey::NEW_VERSION);
+		self::assertFalse($this->provider->canSkipEmptyChunkSave(0, 0, false));
+		self::assertNull($this->provider->loadChunk(0, 0));
+		$save->invoke($world, false);
+		self::assertTrue($this->provider->flushAsyncWrites());
+		$loaded = $this->load();
+		self::assertSame($stone, $loaded->getBlockStateId(1, -17, 15));
+		self::assertFalse($loaded->isPopulated());
+	}
+
+	public function testBudgetedAutoSaveResumesAndForcedSaveDrains() : void{
+		$chunks = [];
+		for($x = 0; $x < 4; ++$x){
+			$chunks[World::chunkHash($x, 0)] = new Chunk([], true);
+		}
+		$world = $this->createWorld($chunks);
+		(new \ReflectionProperty(World::class, "autoSaveBudgetNs"))->setValue($world, 1);
+		$save = new \ReflectionMethod(World::class, "internalSaveChunks");
+		$confirm = new \ReflectionMethod(World::class, "confirmAutoSave");
+		$deferred = new \ReflectionProperty(World::class, "deferredAutoSave");
+		$save->invoke($world, false);
+		$queue = $deferred->getValue($world);
+		self::assertIsArray($queue);
+		self::assertCount(3, $queue);
+		$stone = VanillaBlocks::STONE()->getStateId();
+		$chunks[World::chunkHash(3, 0)]->setBlockStateId(1, 2, 3, $stone);
+		$this->provider->flushAsyncWrites();
+		$confirm->invoke($world);
+		$save->invoke($world, false, true);
+		$queue = $deferred->getValue($world);
+		self::assertIsArray($queue);
+		self::assertCount(2, $queue);
+		self::assertSame($stone, $this->provider->loadChunk(3, 0)?->getData()->getSubChunks()[0]->getBlockStateId(1, 2, 3));
+		self::assertTrue($world->unloadChunk(2, 0, safe: false, trySave: false));
+		$queue = $deferred->getValue($world);
+		self::assertIsArray($queue);
+		self::assertCount(1, $queue);
+		$world->saveChunks();
+		self::assertSame([], $deferred->getValue($world));
+		self::assertNotNull($this->provider->loadChunk(1, 0));
+		self::assertNull($this->provider->loadChunk(2, 0));
+	}
+
+	private function deferChunk(Chunk $chunk) : World{
+		$hash = World::chunkHash(1, 0);
+		$world = $this->createWorld([World::chunkHash(0, 0) => new Chunk([], true), $hash => $chunk]);
+		(new \ReflectionProperty(World::class, "autoSaveBudgetNs"))->setValue($world, 1);
+		(new \ReflectionMethod(World::class, "internalSaveChunks"))->invoke($world, false);
+		self::assertSame([$hash => $chunk], (new \ReflectionProperty(World::class, "deferredAutoSave"))->getValue($world));
+		self::assertTrue($this->provider->flushAsyncWrites());
+		(new \ReflectionMethod(World::class, "confirmAutoSave"))->invoke($world);
+		return $world;
+	}
+
+	public function testDeferredAutoSaveSkipsReplacedChunk() : void{
+		$original = new Chunk([], true);
+		$original->setBlockStateId(1, 2, 3, VanillaBlocks::STONE()->getStateId());
+		$world = $this->deferChunk($original);
+
+		$replacement = new Chunk([], true);
+		$dirt = VanillaBlocks::DIRT()->getStateId();
+		$replacement->setBlockStateId(1, 2, 3, $dirt);
+		(new \ReflectionProperty(World::class, "chunks"))->setValue($world, [World::chunkHash(1, 0) => $replacement]);
+
+		(new \ReflectionMethod(World::class, "internalSaveChunks"))->invoke($world, false, true);
+		self::assertTrue($this->provider->flushAsyncWrites());
+		self::assertTrue($this->provider->loadChunk(1, 0) === null, "Replayed the old chunk after it was replaced");
+		self::assertTrue($replacement->isTerrainDirty());
+		$world->saveChunks();
+		self::assertSame($dirt, $this->provider->loadChunk(1, 0)?->getData()->getSubChunks()[0]->getBlockStateId(1, 2, 3));
+	}
+
+	public function testDeferredAutoSaveLeavesNewTileForNextSave() : void{
+		$chunk = new Chunk([], true);
+		$world = $this->deferChunk($chunk);
+		$chunk->addTile(new Chest($world, new Vector3(16, 2, 3)));
+
+		(new \ReflectionMethod(World::class, "internalSaveChunks"))->invoke($world, false, true);
+		self::assertTrue($this->provider->flushAsyncWrites());
+		self::assertTrue($this->provider->loadChunk(1, 0) === null, "Saved the new tile during the deferred terrain pass");
+		self::assertTrue($chunk->isTerrainDirty());
+		self::assertSame([], (new \ReflectionProperty(World::class, "deferredAutoSave"))->getValue($world));
+
+		$world->saveChunks();
+		self::assertCount(1, $this->provider->loadChunk(1, 0)?->getData()->getTileNBT() ?? []);
+	}
+
+	public function testAutoSaveInBackground() : void{
 		$chunks = [];
 		for($x = 0; $x < 40; ++$x){
 			$chunks[World::chunkHash($x, 0)] = new Chunk([], true);
 		}
-		$set("chunks", $chunks);
+		$world = $this->createWorld($chunks);
+		$save = new \ReflectionMethod(World::class, "internalSaveChunks");
+		$confirm = new \ReflectionMethod(World::class, "confirmAutoSave");
+		$unconfirmed = new \ReflectionProperty(World::class, "unconfirmedChunks");
 		$random = new Random(77);
 		$states = [VanillaBlocks::STONE()->getStateId(), VanillaBlocks::DIRT()->getStateId()];
 		$expected = [];

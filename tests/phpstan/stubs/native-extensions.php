@@ -94,3 +94,11 @@ function chunklight_propagate(array $nodes, array $lightFilters, callable $secti
  * @return float[][][]
  */
 function fastnoise_simplex3d(array $permutations, float $offsetX, float $offsetY, float $offsetZ, int $octaves, float $persistence, float $expansion, int $xSize, int $ySize, int $zSize, int $xSamplingRate, int $ySamplingRate, int $zSamplingRate, int $x, int $y, int $z) : array{}
+
+/**
+ * @param float[][][] $noise
+ * @param list<float> $minima
+ * @param list<float> $maxima
+ * @return array<int, array{int, string, non-empty-list<int>}>
+ */
+function fastnoise_normal_terrain(array $noise, array $minima, array $maxima, int $lower, int $upper, int $waterY, int $air, int $bedrock, int $stone, int $water) : array{}

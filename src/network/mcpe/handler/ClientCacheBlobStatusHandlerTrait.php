@@ -30,6 +30,6 @@ use pocketmine\network\mcpe\protocol\ClientCacheBlobStatusPacket;
  */
 trait ClientCacheBlobStatusHandlerTrait{
 	public function handleClientCacheBlobStatus(ClientCacheBlobStatusPacket $packet) : bool{
-		return $this->session->onClientChunkBlobStatus($packet->getHitHashes(), $packet->getMissHashes());
+		return isset($this->session) && $this->session->onClientChunkBlobStatus($packet->getHitHashes(), $packet->getMissHashes());
 	}
 }
