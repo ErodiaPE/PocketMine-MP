@@ -30,6 +30,8 @@ use pocketmine\block\Water;
 use pocketmine\event\player\PlayerBucketEmptyEvent;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
+use pocketmine\world\Dimension;
+use pocketmine\world\sound\FizzSound;
 
 class LiquidBucket extends Item{
 	private Liquid $liquid;
@@ -71,24 +73,27 @@ class LiquidBucket extends Item{
 		}
 
 		$ev = new PlayerBucketEmptyEvent($player, $blockReplace, $face, $this, VanillaItems::BUCKET(), $player->getInteractionHand());
-		$ev->call();
-		if(!$ev->isCancelled()){
-			$pos = $blockReplace->getPosition();
-			if($waterlog){
-				if(!$player->getWorld()->setWaterloggingAt($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ(), $resultBlock->setStill(false))){
-					return ItemUseResult::FAIL;
-				}
-			}else{
-				$player->getWorld()->setBlock($pos, $resultBlock->getFlowingForm());
-			}
-			$player->getWorld()->addSound($blockReplace->getPosition()->add(0.5, 0.5, 0.5), $resultBlock->getBucketEmptySound());
-
-			$this->pop();
-			$returnedItems[] = $ev->getItem();
-			return ItemUseResult::SUCCESS;
+		$world = $player->getWorld();
+		$pos = clone $blockReplace->getPosition();
+		if(!Bucket::callBucketEvent($ev)){
+			return ItemUseResult::FAIL;
 		}
 
-		return ItemUseResult::FAIL;
+		$sound = $resultBlock->getBucketEmptySound();
+		if($resultBlock instanceof Water && $world->getDimension() === Dimension::NETHER){
+			$sound = new FizzSound();
+		}elseif($waterlog){
+			if(!$world->setWaterloggingAt($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ(), $resultBlock->setStill(false))){
+				return ItemUseResult::FAIL;
+			}
+		}else{
+			$world->setBlock($pos, $resultBlock->getFlowingForm());
+		}
+		$world->addSound($pos->add(0.5, 0.5, 0.5), $sound);
+
+		$this->pop();
+		$returnedItems[] = $ev->getItem();
+		return ItemUseResult::SUCCESS;
 	}
 
 	public function getLiquid() : Liquid{

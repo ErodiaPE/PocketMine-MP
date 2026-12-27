@@ -4152,7 +4152,8 @@ class World implements ChunkManager{
 		if($chunk !== null){
 			// A synchronous inventory listener must not unload the source between debit and credit.
 			foreach($chunk->getTiles() as $tile){
-				if($tile instanceof tiles\Hopper && $tile->isTransferring()){
+				if(($tile instanceof tiles\Hopper && $tile->isTransferring()) ||
+					($tile instanceof tiles\Dispenser && $tile->isDispensing())){
 					$this->timings->doChunkUnload->stopTiming();
 					return false;
 				}
