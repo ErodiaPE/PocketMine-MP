@@ -24,11 +24,14 @@ declare(strict_types=1);
 namespace pocketmine\player;
 
 use PHPUnit\Framework\TestCase;
+use pmmp\encoding\ByteBufferReader;
+use pmmp\encoding\ByteBufferWriter;
 use pocketmine\entity\animation\ArmSwingAnimation;
 use pocketmine\entity\Attribute;
 use pocketmine\entity\AttributeMap;
 use pocketmine\entity\effect\EffectManager;
 use pocketmine\entity\Entity;
+use pocketmine\entity\Human;
 use pocketmine\entity\HungerManager;
 use pocketmine\entity\Living;
 use pocketmine\entity\Location;
@@ -378,17 +381,32 @@ final class OffHandTest extends TestCase{
 	}
 
 	public function testPlayerArmSwingEncodesBothHands() : void{
-		$player = $this->player(GameMode::SURVIVAL);
+		self::assertArmSwingHands($this->player(GameMode::SURVIVAL));
+	}
+
+	public function testHumanNpcArmSwingEncodesBothHands() : void{
+		$npc = self::createStub(Human::class);
+		(new \ReflectionProperty(Entity::class, "closed"))->setValue($npc, true);
+		$npc->method("getId")->willReturn(1234);
+		self::assertArmSwingHands($npc);
+	}
+
+	private static function assertArmSwingHands(Human $human) : void{
 		foreach([
-			[new ArmSwingAnimation($player), HandSlot::MAINHAND],
-			[new ArmSwingAnimation($player, Hand::OFFHAND), HandSlot::OFFHAND]
+			[new ArmSwingAnimation($human), HandSlot::MAINHAND],
+			[new ArmSwingAnimation($human, Hand::OFFHAND), HandSlot::OFFHAND]
 		] as [$animation, $hand]){
 			$packets = $animation->encode();
 			self::assertCount(1, $packets);
-			$packet = $packets[0];
-			self::assertInstanceOf(AnimatePacket::class, $packet);
+			self::assertInstanceOf(AnimatePacket::class, $packets[0]);
+			$writer = new ByteBufferWriter();
+			$packets[0]->encode($writer);
+			$reader = new ByteBufferReader($writer->getData());
+			$packet = new AnimatePacket();
+			$packet->decode($reader);
+			self::assertSame(0, $reader->getUnreadLength());
 			self::assertSame(AnimatePacket::ACTION_SWING_ARM, $packet->action);
-			self::assertSame($player->getId(), $packet->actorRuntimeId);
+			self::assertSame($human->getId(), $packet->actorRuntimeId);
 			self::assertSame($hand, $packet->hand);
 		}
 	}
