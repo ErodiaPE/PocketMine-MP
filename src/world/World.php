@@ -50,6 +50,7 @@ use pocketmine\event\block\BlockBreakEvent;
 use pocketmine\event\block\BlockPlaceEvent;
 use pocketmine\event\block\BlockUpdateEvent;
 use pocketmine\event\player\PlayerInteractEvent;
+use pocketmine\event\server\DataPacketSendEvent;
 use pocketmine\event\world\ChunkLoadEvent;
 use pocketmine\event\world\ChunkPopulateEvent;
 use pocketmine\event\world\ChunkUnloadEvent;
@@ -115,6 +116,7 @@ use pocketmine\world\sound\Sound;
 use pocketmine\world\utils\SubChunkExplorer;
 use pocketmine\YmlServerProperties;
 use function abs;
+use function array_chunk;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -128,6 +130,7 @@ use function floor;
 use function get_class;
 use function gettype;
 use function hrtime;
+use function implode;
 use function is_a;
 use function is_object;
 use function max;
@@ -176,6 +179,12 @@ class World implements ChunkManager{
 	public const DEFAULT_TICKED_BLOCKS_PER_SUBCHUNK_PER_TICK = 3;
 
 	private const BLOCK_CACHE_SIZE_CAP = 16384;
+
+	/** Max. main thread time spent every tick on starting chunk population tasks */
+	private const CHUNK_POPULATION_ORDER_BUDGET_NS = 15_000_000;
+
+	/** Blocks can be changed without the world knowing, so the subchunks to tick are checked again after this many ticks */
+	private const RANDOM_TICK_SUBCHUNKS_REFRESH_PERIOD = 20;
 
 	/**
 	 * @var Player[] entity runtime ID => Player
@@ -290,6 +299,13 @@ class World implements ChunkManager{
 	 */
 	private array $packetBuffersByChunk = [];
 
+	private bool $tickingEntities = false;
+	/**
+	 * @var mixed[][] viewer IDs => [viewers, packets]
+	 * @phpstan-var array<string, array{array<int, Player>, list<ClientboundPacket>}>
+	 */
+	private array $entityMovements = [];
+
 	/**
 	 * @var int[] chunkHash => monotonic request time in nanoseconds
 	 * @phpstan-var array<ChunkPosHash, int>
@@ -350,6 +366,7 @@ class World implements ChunkManager{
 	 */
 	private array $chunkLock = [];
 	private int $maxConcurrentChunkPopulationTasks = 2;
+	private int $chunkPopulationOrderTimeNs = 0;
 	/**
 	 * @var PromiseResolver[] chunkHash => promise
 	 * @phpstan-var array<ChunkPosHash, PromiseResolver<Chunk>>
@@ -390,6 +407,11 @@ class World implements ChunkManager{
 	/** Changes with $randomTickBlocks, and is different for every world. */
 	private int $randomTickBlocksId;
 	private static int $nextRandomTickBlocksId = 0;
+	/**
+	 * @var int[][] subchunks which may contain randomly ticked blocks
+	 * @phpstan-var array<ChunkPosHash, list<int>>
+	 */
+	private array $randomTickSubChunks = [];
 
 	public WorldTimings $timings;
 
@@ -865,6 +887,41 @@ class World implements ChunkManager{
 		}
 	}
 
+	/**
+	 * Sends the movement of an entity to its viewers. Movements made while the world is ticking entities are grouped,
+	 * because sending them one by one is slow with lots of moving entities.
+	 * @internal
+	 *
+	 * @param Player[] $viewers
+	 * @phpstan-param array<int, Player> $viewers
+	 */
+	public function broadcastEntityMovement(array $viewers, ClientboundPacket $packet, bool $immediate) : void{
+		//event handlers must be able to cancel the movement of a single entity
+		if($immediate || !$this->tickingEntities || DataPacketSendEvent::hasHandlers()){
+			$this->flushEntityMovements();
+			NetworkBroadcastUtils::broadcastPackets($viewers, [$packet]);
+		}elseif(count($viewers) > 0){
+			$key = implode(",", array_keys($viewers));
+			$this->entityMovements[$key] ??= [$viewers, []];
+			$this->entityMovements[$key][1][] = $packet;
+		}
+	}
+
+	/**
+	 * Must be called before sending anything which has to arrive after the movements, such as the removal of an entity.
+	 * @internal
+	 */
+	public function flushEntityMovements() : void{
+		$movements = $this->entityMovements;
+		$this->entityMovements = [];
+		foreach($movements as [$viewers, $packets]){
+			//stay below the default async compression threshold, so that other packets don't have to wait for a worker
+			foreach(array_chunk($packets, 200) as $group){
+				NetworkBroadcastUtils::broadcastPackets($viewers, $group);
+			}
+		}
+	}
+
 	public function registerChunkLoader(ChunkLoader $loader, int $chunkX, int $chunkZ, bool $autoLoad = true) : void{
 		$loaderId = spl_object_id($loader);
 
@@ -1018,6 +1075,12 @@ class World implements ChunkManager{
 			$this->sendTimeTicker = 0;
 		}
 
+		$populationDelayed = $this->chunkPopulationOrderTimeNs >= self::CHUNK_POPULATION_ORDER_BUDGET_NS;
+		$this->chunkPopulationOrderTimeNs = 0;
+		if($populationDelayed){
+			$this->drainPopulationRequestQueue();
+		}
+
 		$this->unloadChunks();
 		if(++$this->providerGarbageCollectionTicker >= 6000){
 			$this->provider->doGarbageCollection();
@@ -1067,18 +1130,24 @@ class World implements ChunkManager{
 
 		$this->timings->entityTick->startTiming();
 		//Update entities that need update
-		foreach($this->updateEntities as $id => $entity){
-			if($entity->isClosed() || $entity->isFlaggedForDespawn() || !$entity->onUpdate($currentTick)){
-				unset($this->updateEntities[$id]);
+		$this->tickingEntities = true;
+		try{
+			foreach($this->updateEntities as $id => $entity){
+				if($entity->isClosed() || $entity->isFlaggedForDespawn() || !$entity->onUpdate($currentTick)){
+					unset($this->updateEntities[$id]);
+				}
+				if($entity->isFlaggedForDespawn()){
+					$entity->close();
+				}
 			}
-			if($entity->isFlaggedForDespawn()){
-				$entity->close();
-			}
+		}finally{
+			$this->tickingEntities = false;
 		}
+		$this->flushEntityMovements();
 		$this->timings->entityTick->stopTiming();
 
 		$this->timings->randomChunkUpdates->startTiming();
-		$this->tickChunks();
+		$this->tickChunks($currentTick);
 		$this->timings->randomChunkUpdates->stopTiming();
 
 		$this->executeQueuedLightUpdates();
@@ -1233,10 +1302,11 @@ class World implements ChunkManager{
 	private function trimBlockCache() : void{
 		//Since PHP maintains key order, earliest in foreach should be the oldest entries
 		//Older entries are less likely to be hot, so destroying these should usually have the lowest impact on performance
+		//Removing entries copies the whole array, so make enough room to not have to do it again for the next block
 		foreach($this->blockCache as $chunkHash => $blocks){
 			unset($this->blockCache[$chunkHash]);
 			$this->blockCacheSize -= count($blocks);
-			if($this->blockCacheSize < self::BLOCK_CACHE_SIZE_CAP){
+			if($this->blockCacheSize < self::BLOCK_CACHE_SIZE_CAP * 3 / 4){
 				break;
 			}
 		}
@@ -1256,11 +1326,13 @@ class World implements ChunkManager{
 		}
 		$this->randomTickBlocks[$block->getStateId()] = true;
 		$this->randomTickBlocksId = self::$nextRandomTickBlocksId++;
+		$this->randomTickSubChunks = [];
 	}
 
 	public function removeRandomTickedBlock(Block $block) : void{
 		unset($this->randomTickBlocks[$block->getStateId()]);
 		$this->randomTickBlocksId = self::$nextRandomTickBlocksId++;
+		$this->randomTickSubChunks = [];
 	}
 
 	/**
@@ -1320,7 +1392,7 @@ class World implements ChunkManager{
 		}
 	}
 
-	private function tickChunks() : void{
+	private function tickChunks(int $currentTick) : void{
 		if($this->chunkTickRadius <= 0 || count($this->registeredTickingChunks) === 0){
 			return;
 		}
@@ -1344,7 +1416,7 @@ class World implements ChunkManager{
 		foreach($this->validTickingChunks as $index => $_){
 			World::getXZ($index, $chunkX, $chunkZ);
 
-			$this->tickChunk($chunkX, $chunkZ);
+			$this->tickChunk($chunkX, $chunkZ, $currentTick);
 		}
 	}
 
@@ -1447,7 +1519,7 @@ class World implements ChunkManager{
 		}
 	}
 
-	private function tickChunk(int $chunkX, int $chunkZ) : void{
+	private function tickChunk(int $chunkX, int $chunkZ, int $currentTick) : void{
 		$chunk = $this->getChunk($chunkX, $chunkZ);
 		if($chunk === null){
 			//the chunk may have been unloaded during a previous chunk's update (e.g. during BlockGrowEvent)
@@ -1459,11 +1531,17 @@ class World implements ChunkManager{
 
 		$blockFactory = $this->blockStateRegistry;
 		$randomTickBlocks = $this->randomTickBlocks;
-		for($Y = Chunk::MIN_SUBCHUNK_INDEX; $Y <= Chunk::MAX_SUBCHUNK_INDEX; ++$Y){
-			$subChunk = $chunk->getSubChunk($Y);
-			if($subChunk->isEmptyFast()){
-				continue;
+		$chunkHash = World::chunkHash($chunkX, $chunkZ);
+		if(!isset($this->randomTickSubChunks[$chunkHash]) || ($currentTick + $chunkX * 7 + $chunkZ) % self::RANDOM_TICK_SUBCHUNKS_REFRESH_PERIOD === 0){
+			$this->randomTickSubChunks[$chunkHash] = [];
+			foreach($chunk->getSubChunks() as $Y => $subChunk){
+				if(!$subChunk->isEmptyFast() && $subChunk->mayContainStates($randomTickBlocks, $this->randomTickBlocksId)){
+					$this->randomTickSubChunks[$chunkHash][] = $Y;
+				}
 			}
+		}
+		foreach($this->randomTickSubChunks[$chunkHash] as $Y){
+			$subChunk = $chunk->getSubChunk($Y);
 			if(!$subChunk->mayContainStates($randomTickBlocks, $this->randomTickBlocksId)){
 				continue;
 			}
@@ -2908,6 +2986,7 @@ class World implements ChunkManager{
 
 		$this->chunks[$chunkHash] = $chunk;
 		unset($this->knownUngeneratedChunks[$chunkHash]);
+		unset($this->randomTickSubChunks[$chunkHash]);
 
 		$this->blockCacheSize -= count($this->blockCache[$chunkHash] ?? []);
 		unset($this->blockCache[$chunkHash]);
@@ -2941,6 +3020,17 @@ class World implements ChunkManager{
 				}
 			}
 		}
+	}
+
+	/**
+	 * Returns the state ID of the block at the given coordinates, or null if it's outside the world or not loaded.
+	 * This is a lot faster than getBlockAt(), but doesn't calculate dynamic state.
+	 * @internal
+	 */
+	public function getBlockStateIdAt(int $x, int $y, int $z) : ?int{
+		return $this->isInWorld($x, $y, $z) ?
+			$this->getChunk($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE)?->getBlockStateId($x & Chunk::COORD_MASK, $y, $z & Chunk::COORD_MASK) :
+			null;
 	}
 
 	/**
@@ -3437,6 +3527,7 @@ class World implements ChunkManager{
 		unset($this->blockCollisionBoxCache[$chunkHash]);
 		unset($this->changedBlocks[$chunkHash]);
 		unset($this->registeredTickingChunks[$chunkHash]);
+		unset($this->randomTickSubChunks[$chunkHash]);
 		$this->markTickingChunkForRecheck($x, $z);
 
 		if(array_key_exists($chunkHash, $this->chunkPopulationRequestMap)){
@@ -3659,9 +3750,20 @@ class World implements ChunkManager{
 		return $resolver->getPromise();
 	}
 
+	/**
+	 * Preparing the chunks for population takes time on the main thread. Without a limit, a fast worker pool can keep it
+	 * busy enough to freeze the server.
+	 */
+	private function canStartChunkPopulation() : bool{
+		$active = count($this->activeChunkPopulationTasks);
+		return $active < $this->maxConcurrentChunkPopulationTasks &&
+			//the queue would never progress in worlds which aren't ticked if there was nothing left to complete
+			($active === 0 || $this->chunkPopulationOrderTimeNs < self::CHUNK_POPULATION_ORDER_BUDGET_NS);
+	}
+
 	private function drainPopulationRequestQueue() : void{
 		$failed = [];
-		while(count($this->activeChunkPopulationTasks) < $this->maxConcurrentChunkPopulationTasks && !$this->chunkPopulationRequestQueue->isEmpty()){
+		while($this->canStartChunkPopulation() && !$this->chunkPopulationRequestQueue->isEmpty()){
 			$nextChunkHash = $this->chunkPopulationRequestQueue->dequeue();
 			unset($this->chunkPopulationRequestQueueIndex[$nextChunkHash]);
 			World::getXZ($nextChunkHash, $nextChunkX, $nextChunkZ);
@@ -3730,7 +3832,7 @@ class World implements ChunkManager{
 			return $resolver?->getPromise() ?? $this->enqueuePopulationRequest($chunkX, $chunkZ, $associatedChunkLoader);
 		}
 
-		if(count($this->activeChunkPopulationTasks) >= $this->maxConcurrentChunkPopulationTasks){
+		if(!$this->canStartChunkPopulation()){
 			//too many chunks are already generating; delay resolution of the request until later
 			return $resolver?->getPromise() ?? $this->enqueuePopulationRequest($chunkX, $chunkZ, $associatedChunkLoader);
 		}
@@ -3765,6 +3867,7 @@ class World implements ChunkManager{
 
 		$timings = $this->timings->chunkPopulationOrder;
 		$timings->startTiming();
+		$startTime = hrtime(true);
 
 		try{
 			for($xx = -1; $xx <= 1; ++$xx){
@@ -3813,6 +3916,7 @@ class World implements ChunkManager{
 
 			return $resolver->getPromise();
 		}finally{
+			$this->chunkPopulationOrderTimeNs += hrtime(true) - $startTime;
 			$timings->stopTiming();
 		}
 	}

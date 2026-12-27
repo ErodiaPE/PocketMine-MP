@@ -24,7 +24,6 @@ declare(strict_types=1);
 namespace pocketmine\block;
 
 use pocketmine\block\utils\BlockEventHelper;
-use pocketmine\block\utils\DirtType;
 use pocketmine\item\Fertilizer;
 use pocketmine\item\Hoe;
 use pocketmine\item\Item;
@@ -61,22 +60,22 @@ class Grass extends Opaque{
 			BlockEventHelper::spread($this, VanillaBlocks::DIRT(), $this);
 		}elseif($lightAbove >= 9){
 			//try grass spread
+			$dirtStateId = VanillaBlocks::DIRT()->getStateId();
 			for($i = 0; $i < 4; ++$i){
 				$x = mt_rand($this->position->x - 1, $this->position->x + 1);
 				$y = mt_rand($this->position->y - 3, $this->position->y + 1);
 				$z = mt_rand($this->position->z - 1, $this->position->z + 1);
 
-				$b = $world->getBlockAt($x, $y, $z);
+				//this runs for lots of blocks, so do the cheapest and most selective checks first
 				if(
-					!($b instanceof Dirt) ||
-					$b->getDirtType() !== DirtType::NORMAL ||
 					$world->getFullLightAt($x, $y + 1, $z) < 4 ||
+					$world->getBlockStateIdAt($x, $y, $z) !== $dirtStateId ||
 					$world->getBlockAt($x, $y + 1, $z)->getLightFilter() >= 2
 				){
 					continue;
 				}
 
-				BlockEventHelper::spread($b, VanillaBlocks::GRASS(), $this);
+				BlockEventHelper::spread($world->getBlockAt($x, $y, $z), VanillaBlocks::GRASS(), $this);
 			}
 		}
 	}

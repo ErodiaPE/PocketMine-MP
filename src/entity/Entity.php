@@ -803,7 +803,7 @@ abstract class Entity{
 	}
 
 	protected function broadcastMovement(bool $teleport = false) : void{
-		NetworkBroadcastUtils::broadcastPackets($this->hasSpawned, [MoveActorAbsolutePacket::create(
+		$this->getWorld()->broadcastEntityMovement($this->hasSpawned, MoveActorAbsolutePacket::create(
 			$this->id,
 			$this->getOffsetPosition($this->location),
 			$this->location->pitch,
@@ -817,11 +817,18 @@ abstract class Entity{
 				//See https://github.com/pmmp/PocketMine-MP/issues/4394
 				($this->onGround ? MoveActorAbsolutePacket::FLAG_GROUND : 0)
 			)
-		)]);
+		), $teleport);
 	}
 
 	protected function broadcastMotion() : void{
-		NetworkBroadcastUtils::broadcastPackets($this->hasSpawned, [SetActorMotionPacket::create($this->id, $this->getMotion(), tick: 0)]);
+		$this->getWorld()->broadcastEntityMovement($this->hasSpawned, SetActorMotionPacket::create($this->id, $this->getMotion(), tick: 0), false);
+	}
+
+	/** The movement must not arrive after the removal of the entity. */
+	private function flushMovement() : void{
+		if($this->location->isValid()){
+			$this->getWorld()->flushEntityMovements();
+		}
 	}
 
 	public function getGravity() : float{
@@ -1600,6 +1607,7 @@ abstract class Entity{
 		$id = spl_object_id($player);
 		if(isset($this->hasSpawned[$id])){
 			if($send){
+				$this->flushMovement();
 				$player->getNetworkSession()->getEntityEventBroadcaster()->onEntityRemoved([$player->getNetworkSession()], $this);
 			}
 			unset($this->hasSpawned[$id]);
@@ -1611,6 +1619,7 @@ abstract class Entity{
 	 * player moves, viewers will once again be able to see the entity.
 	 */
 	public function despawnFromAll() : void{
+		$this->flushMovement();
 		NetworkBroadcastUtils::broadcastEntityEvent(
 			$this->hasSpawned,
 			fn(EntityEventBroadcaster $broadcaster, array $recipients) => $broadcaster->onEntityRemoved($recipients, $this)

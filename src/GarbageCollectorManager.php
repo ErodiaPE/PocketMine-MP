@@ -28,6 +28,7 @@ use function gc_collect_cycles;
 use function gc_disable;
 use function gc_status;
 use function hrtime;
+use function intdiv;
 use function max;
 use function min;
 use function number_format;
@@ -46,6 +47,8 @@ final class GarbageCollectorManager{
 	private const GC_THRESHOLD_MAX = 1_000_000_000;
 	private const GC_THRESHOLD_DEFAULT = 10_001;
 	private const GC_THRESHOLD_STEP = 10_000;
+	/** The threshold is no longer doubled above this value, to limit how much garbage can pile up */
+	private const GC_THRESHOLD_FAST_GROWTH_MAX = 320_000;
 
 	private int $threshold = self::GC_THRESHOLD_DEFAULT;
 	private int $collectionTimeTotalNs = 0;
@@ -68,10 +71,14 @@ final class GarbageCollectorManager{
 		//If there are "too few" collections, increase the collection threshold
 		//by a fixed step
 		//Adapted from zend_gc.c/gc_adjust_threshold() as of PHP 8.3.14
-		if($cyclesCollected < self::GC_THRESHOLD_TRIGGER || $rootsAfterGC >= $this->threshold){
+		//Runs which find nothing at all are a waste of time (they can take 100+ ms with lots of chunks loaded), so get out
+		//of the way faster in that case, and come back faster when garbage appears.
+		if($cyclesCollected === 0 && $this->threshold < self::GC_THRESHOLD_FAST_GROWTH_MAX){
+			$this->threshold = min(self::GC_THRESHOLD_FAST_GROWTH_MAX, $this->threshold * 2);
+		}elseif($cyclesCollected < self::GC_THRESHOLD_TRIGGER || $rootsAfterGC >= $this->threshold){
 			$this->threshold = min(self::GC_THRESHOLD_MAX, $this->threshold + self::GC_THRESHOLD_STEP);
 		}elseif($this->threshold > self::GC_THRESHOLD_DEFAULT){
-			$this->threshold = max(self::GC_THRESHOLD_DEFAULT, $this->threshold - self::GC_THRESHOLD_STEP);
+			$this->threshold = max(self::GC_THRESHOLD_DEFAULT, intdiv($this->threshold, 2));
 		}
 	}
 
