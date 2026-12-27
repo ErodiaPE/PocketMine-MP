@@ -153,6 +153,10 @@ final class AnvilRecipe{
 				return null;
 			}
 			$book = $material->getTypeId() === ItemTypeIds::ENCHANTED_BOOK;
+			if($book && $input->getTypeId() === ItemTypeIds::BOOK){
+				//plain books accept every enchantment, but only from an enchanting table
+				return null;
+			}
 			if($result instanceof Durable && self::isRepairMaterial($result, $material)){
 				$unit = max(1, intdiv($result->getMaxDurability(), 4));
 				$used = min($material->getCount(), intdiv($result->getDamage() + $unit - 1, $unit));
