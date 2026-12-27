@@ -31,11 +31,16 @@ use pocketmine\item\VanillaItems;
 use pocketmine\math\Axis;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\protocol\LevelEventPacket;
+use pocketmine\network\mcpe\protocol\types\LevelEvent;
+use pocketmine\PlayerStubTrait;
+use pocketmine\world\particle\Particle;
 use pocketmine\world\Position;
 use pocketmine\world\World;
 use function array_unique;
 
 class UtilityBlocksTest extends TestCase{
+	use PlayerStubTrait;
 
 	public function testStatesAreDistinct() : void{
 		$ids = [];
@@ -95,6 +100,58 @@ class UtilityBlocksTest extends TestCase{
 		$honeycomb = VanillaItems::HONEYCOMB();
 		self::assertTrue($bottom->onInteractCopper($honeycomb, Facing::UP, new Vector3(0, 0, 0)));
 		self::assertTrue($honeycomb->isNull());
+	}
+
+	public function testCopperTreatmentsSendBedrockEffects() : void{
+		$world = $this->createMock(World::class);
+		$world->method("isLoaded")->willReturn(true);
+		$copper = VanillaBlocks::COPPER()->setOxidation(CopperOxidation::EXPOSED);
+		$copper->position($world, 1, 2, 3);
+		$effects = [];
+		$world->expects(self::exactly(3))->method("addParticle")->willReturnCallback(
+			static function(Vector3 $position, Particle $particle) use ($copper, &$effects) : void{
+				self::assertSame($copper->getPosition(), $position);
+				$packets = $particle->encode($position);
+				self::assertCount(1, $packets);
+				self::assertInstanceOf(LevelEventPacket::class, $packets[0]);
+				self::assertSame($position, $packets[0]->position);
+				self::assertSame(0, $packets[0]->eventData);
+				$effects[] = $packets[0]->eventId;
+			}
+		);
+		$world->expects(self::never())->method("addSound");
+
+		$axe = VanillaItems::IRON_AXE();
+		self::assertTrue($copper->onInteract(VanillaItems::HONEYCOMB(), Facing::UP, Vector3::zero()));
+		self::assertTrue($copper->onInteract($axe, Facing::UP, Vector3::zero()));
+		self::assertTrue($copper->onInteract($axe, Facing::UP, Vector3::zero()));
+		self::assertFalse($copper->onInteract($axe, Facing::UP, Vector3::zero()));
+		self::assertSame([LevelEvent::COPPER_WAX_ON, LevelEvent::COPPER_WAX_OFF, LevelEvent::COPPER_SCRAPE], $effects);
+	}
+
+	public function testCancelledCopperInteractionDoesNotSendEffect() : void{
+		$world = $this->getMockBuilder(World::class)
+			->disableOriginalConstructor()
+			->onlyMethods(["getBlock", "getBlockAt", "isLoaded", "isInWorld", "isChunkLoaded", "isChunkLocked", "setBlock", "addParticle"])
+			->getMock();
+		$world->method("isLoaded")->willReturn(true);
+		$world->method("isInWorld")->willReturn(true);
+		$world->method("isChunkLoaded")->willReturn(true);
+		$copper = VanillaBlocks::COPPER();
+		$copper->position($world, 1, 2, 3);
+		$air = VanillaBlocks::AIR();
+		$air->position($world, 1, 3, 3);
+		$world->method("getBlock")->willReturn($copper);
+		$world->method("getBlockAt")->willReturn($air);
+		$world->expects(self::never())->method("setBlock");
+		$world->expects(self::never())->method("addParticle");
+
+		$player = self::createPlayerStub();
+		$player->method("isSpectator")->willReturn(true);
+		$honeycomb = VanillaItems::HONEYCOMB();
+		self::assertFalse($world->useItemOn($copper->getPosition(), $honeycomb, Facing::UP, player: $player));
+		self::assertFalse($copper->isWaxed());
+		self::assertSame(1, $honeycomb->getCount());
 	}
 
 	public function testCompostChance() : void{

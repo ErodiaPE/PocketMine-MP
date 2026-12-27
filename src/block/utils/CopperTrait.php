@@ -30,9 +30,7 @@ use pocketmine\item\Item;
 use pocketmine\item\ItemTypeIds;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
-use pocketmine\world\sound\CopperWaxApplySound;
-use pocketmine\world\sound\CopperWaxRemoveSound;
-use pocketmine\world\sound\ScrapeSound;
+use pocketmine\world\particle\CopperTreatmentParticle;
 use function mt_getrandmax;
 use function mt_rand;
 
@@ -94,8 +92,7 @@ trait CopperTrait{
 			$this->waxed = true;
 			$this->position->getWorld()->setBlock($this->position, $this);
 			$this->syncCopperPair();
-			//TODO: orange particles are supposed to appear when applying wax
-			$this->position->getWorld()->addSound($this->position, new CopperWaxApplySound());
+			$this->position->getWorld()->addParticle($this->position, CopperTreatmentParticle::WAX_ON);
 			$item->pop();
 			return true;
 		}
@@ -105,8 +102,7 @@ trait CopperTrait{
 				$this->waxed = false;
 				$this->position->getWorld()->setBlock($this->position, $this);
 				$this->syncCopperPair();
-				//TODO: white particles are supposed to appear when removing wax
-				$this->position->getWorld()->addSound($this->position, new CopperWaxRemoveSound());
+				$this->position->getWorld()->addParticle($this->position, CopperTreatmentParticle::WAX_OFF);
 				$item->applyDamage(1);
 				return true;
 			}
@@ -116,8 +112,7 @@ trait CopperTrait{
 				$this->oxidation = $previousOxidation;
 				$this->position->getWorld()->setBlock($this->position, $this);
 				$this->syncCopperPair();
-				//TODO: turquoise particles are supposed to appear when removing oxidation
-				$this->position->getWorld()->addSound($this->position, new ScrapeSound());
+				$this->position->getWorld()->addParticle($this->position, CopperTreatmentParticle::SCRAPE);
 				$item->applyDamage(1);
 				return true;
 			}
