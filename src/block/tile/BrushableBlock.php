@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\block\tile;
 
+use pocketmine\block\utils\ArchaeologyLoot;
 use pocketmine\data\SavedDataLoadingException;
 use pocketmine\item\Item;
 use pocketmine\item\VanillaItems;
@@ -39,6 +40,10 @@ class BrushableBlock extends PreservedDataTile{
 	private int $brushCount = 0;
 	private int $nextBrushTick = 0;
 	private int $resetTick = 0;
+	private bool $completingBrush = false;
+
+	public function isCompletingBrush() : bool{ return $this->completingBrush; }
+	public function setCompletingBrush(bool $completingBrush) : void{ $this->completingBrush = $completingBrush; }
 
 	public function getBrushCount() : int{ return $this->brushCount; }
 
@@ -85,6 +90,29 @@ class BrushableBlock extends PreservedDataTile{
 			throw new \InvalidArgumentException("A hidden item must be a nonempty stack within the item's stack limit");
 		}
 		$this->setStoredTag(self::TAG_ITEM, $item?->nbtSerialize());
+	}
+
+	/** Resolves the vanilla source once and persists the reward before calling block events. */
+	public function resolveHiddenItem() : ?Item{
+		$itemTag = $this->getStoredTag(self::TAG_ITEM);
+		if($itemTag !== null && (!$itemTag instanceof CompoundTag || $itemTag->getCount() !== 0)){
+			return $this->getHiddenItem();
+		}
+		$table = $this->getStoredTag(self::TAG_LOOT_TABLE);
+		if($table === null){
+			return VanillaItems::AIR();
+		}
+		$name = self::readStringTag($table);
+		$seedTag = $this->getStoredTag(self::TAG_LOOT_TABLE_SEED);
+		$seed = self::readIntegerTag($seedTag);
+		if($name === null || ($seedTag !== null && $seed === null)){
+			return null;
+		}
+		$item = ArchaeologyLoot::resolve($name, $seed);
+		if($item !== null && !$item->isNull()){
+			$this->setHiddenItem($item);
+		}
+		return $item;
 	}
 
 	public function getLootTable() : ?string{
