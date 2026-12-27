@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\entity\projectile;
 
 use pocketmine\block\Block;
+use pocketmine\block\WoodenButton;
 use pocketmine\data\bedrock\PotionTypeIdMap;
 use pocketmine\entity\animation\ArrowShakeAnimation;
 use pocketmine\entity\effect\InstantEffect;
@@ -34,10 +35,12 @@ use pocketmine\entity\Living;
 use pocketmine\entity\Location;
 use pocketmine\event\entity\EntityItemPickupEvent;
 use pocketmine\event\entity\ProjectileHitEvent;
+use pocketmine\item\Arrow as ArrowItem;
 use pocketmine\item\PotionType;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\RayTraceResult;
 use pocketmine\nbt\tag\CompoundTag;
+use pocketmine\nbt\tag\ShortTag;
 use pocketmine\network\mcpe\EntityEventBroadcaster;
 use pocketmine\network\mcpe\NetworkBroadcastUtils;
 use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
@@ -63,6 +66,8 @@ class Arrow extends Projectile{
 	public const TAG_CRIT = "crit"; //TAG_Byte
 	private const TAG_LIFE = "life"; //TAG_Short
 	private const TAG_PUNCH = "PunchKnockback"; //TAG_Double
+	private const TAG_POTION = "auxValue"; //TAG_Short, potion ID + 1
+	private const TAG_PICKUP_ITEM_DATA = "PMMP_PickupItemData"; //TAG_Compound
 	private const TAG_POTION_ID = "PotionId"; //TAG_Short
 	private const TAG_PIERCE_LEVEL = "PierceLevel"; //TAG_Byte
 	private const TAG_PIERCE_HITS = "PierceHits"; //TAG_Byte
@@ -73,6 +78,8 @@ class Arrow extends Projectile{
 	protected int $collideTicks = 0;
 	protected bool $critical = false;
 	private ?PotionType $potionType = null;
+	private ?CompoundTag $pickupItemData = null;
+	private bool $pickingUp = false;
 	private int $piercingLevel = 0;
 	private int $piercedEntityCount = 0;
 	/** @var array<int, true> */
@@ -97,6 +104,12 @@ class Arrow extends Projectile{
 		$this->collideTicks = $nbt->getShort(self::TAG_LIFE, $this->collideTicks);
 		$this->punchKnockback = $nbt->getDouble(self::TAG_PUNCH, 0.0);
 		$this->potionType = PotionTypeIdMap::getInstance()->fromId($nbt->getShort(self::TAG_POTION_ID, -1));
+		$aux = $nbt->getTag(self::TAG_POTION);
+		if($this->potionType === null && $aux instanceof ShortTag){
+			$this->potionType = PotionTypeIdMap::getInstance()->fromId($aux->getValue() - 1);
+		}
+		$itemData = $nbt->getTag(self::TAG_PICKUP_ITEM_DATA);
+		$this->pickupItemData = $itemData instanceof CompoundTag ? clone $itemData : null;
 		$this->setPiercingLevel($nbt->getByte(self::TAG_PIERCE_LEVEL, 0));
 		$this->piercedEntityCount = max(0, min($this->piercingLevel, $nbt->getByte(self::TAG_PIERCE_HITS, 0)));
 	}
@@ -110,7 +123,12 @@ class Arrow extends Projectile{
 			$nbt->setDouble(self::TAG_PUNCH, $this->punchKnockback);
 		}
 		if($this->potionType !== null){
-			$nbt->setShort(self::TAG_POTION_ID, PotionTypeIdMap::getInstance()->toId($this->potionType));
+			$potionId = PotionTypeIdMap::getInstance()->toId($this->potionType);
+			$nbt->setShort(self::TAG_POTION_ID, $potionId);
+			$nbt->setShort(self::TAG_POTION, $potionId + 1);
+		}
+		if($this->pickupItemData !== null){
+			$nbt->setTag(self::TAG_PICKUP_ITEM_DATA, clone $this->pickupItemData);
 		}
 		if($this->piercingLevel > 0){
 			$nbt->setByte(self::TAG_PIERCE_LEVEL, $this->piercingLevel);
@@ -156,6 +174,13 @@ class Arrow extends Projectile{
 	public function setPotionType(?PotionType $type) : void{
 		$this->potionType = $type;
 		$this->networkPropertiesDirty = true;
+	}
+
+	/** @internal */
+	public function setPickupItem(ArrowItem $item) : void{
+		$data = $item->getNamedTag();
+		$this->pickupItemData = $data->getCount() > 0 ? clone $data : null;
+		$this->setPotionType($item->getPotionType());
 	}
 
 	protected function onDamageEntity(Entity $target) : void{
@@ -229,6 +254,14 @@ class Arrow extends Projectile{
 		$this->piercedEntities = [];
 		$this->piercedEntityCount = 0;
 		parent::onHitBlock($blockHit, $hitResult);
+		// The supporting block can stop an arrow exactly on the button's cell boundary.
+		if(!$this->isClosed() && !$this->isFlaggedForDespawn() && $blockHit->getPosition()->isValid()){
+			$face = $hitResult->getHitFace();
+			$button = $blockHit->getSide($face);
+			if($button instanceof WoodenButton && $button->getFacing() === $face){
+				$button->onEntityInside($this);
+			}
+		}
 		$this->broadcastAnimation(new ArrowShakeAnimation($this, 7));
 	}
 
@@ -256,11 +289,22 @@ class Arrow extends Projectile{
 	}
 
 	public function onCollideWithPlayer(Player $player) : void{
-		if($this->blockHit === null){
+		if($this->blockHit === null || $this->closed || $this->isFlaggedForDespawn() || $this->pickingUp){
 			return;
 		}
+		$this->pickingUp = true;
+		try{
+			$this->tryPickup($player);
+		}finally{
+			$this->pickingUp = false;
+		}
+	}
 
+	private function tryPickup(Player $player) : void{
 		$item = VanillaItems::ARROW()->setPotionType($this->potionType);
+		if($this->pickupItemData !== null){
+			$item->setNamedTag(clone $this->pickupItemData);
+		}
 		$playerInventory = match(true){
 			!$player->hasFiniteResources() => null, //arrows are not picked up in creative
 			$player->getOffHandInventory()->getItem(0)->canStackWith($item) && $player->getOffHandInventory()->canAddItem($item) => $player->getOffHandInventory(),
@@ -277,7 +321,11 @@ class Arrow extends Projectile{
 		}
 
 		$ev->call();
-		if($ev->isCancelled()){
+		if($ev->isCancelled() || $this->closed || $this->isFlaggedForDespawn() || $this->blockHit === null){
+			return;
+		}
+		$inventory = $ev->getInventory();
+		if($inventory !== null && !$inventory->canAddItem($ev->getItem())){
 			return;
 		}
 
@@ -286,7 +334,7 @@ class Arrow extends Projectile{
 			fn(EntityEventBroadcaster $broadcaster, array $recipients) => $broadcaster->onPickUpItem($recipients, $player, $this)
 		);
 
-		$ev->getInventory()?->addItem($ev->getItem());
+		$inventory?->addItem($ev->getItem());
 		$this->flagForDespawn();
 	}
 
@@ -294,6 +342,9 @@ class Arrow extends Projectile{
 		parent::syncNetworkData($properties);
 
 		$properties->setGenericFlag(EntityMetadataFlags::CRITICAL, $this->critical);
-		$properties->setShort(EntityMetadataProperties::POTION_AUX_VALUE, $this->potionType === null ? 0 : PotionTypeIdMap::getInstance()->toId($this->potionType) + 1);
+		$potionId = $this->potionType !== null ? PotionTypeIdMap::getInstance()->toId($this->potionType) : 0;
+		$properties->setShort(EntityMetadataProperties::POTION_AUX_VALUE, $potionId);
+		// Metadata slot 18 is the custom display byte. Arrows use the tipped item variant.
+		$properties->setByte(EntityMetadataProperties::MINECART_HAS_DISPLAY, $potionId > 4 ? $potionId + 1 : 0);
 	}
 }

@@ -64,6 +64,11 @@ abstract class Button extends Flowable implements AnyFacing, RedstoneSignalEmitt
 	abstract protected function getActivationTime() : int;
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
+		$this->press();
+		return true;
+	}
+
+	protected function press() : void{
 		if(!$this->pressed){
 			$this->pressed = true;
 			$world = $this->position->getWorld();
@@ -71,8 +76,6 @@ abstract class Button extends Flowable implements AnyFacing, RedstoneSignalEmitt
 			$world->scheduleDelayedBlockUpdate($this->position, $this->getActivationTime());
 			$world->addSound($this->position->add(0.5, 0.5, 0.5), new RedstonePowerOnSound());
 		}
-
-		return true;
 	}
 
 	public function onScheduledUpdate() : void{

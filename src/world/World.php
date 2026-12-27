@@ -58,8 +58,11 @@ use pocketmine\block\utils\RedstoneSignalEmitter;
 use pocketmine\block\utils\SculkVibration;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\block\Vault;
+use pocketmine\block\Vine;
+use pocketmine\block\Wall;
 use pocketmine\block\WallCoralFan;
 use pocketmine\block\Water;
+use pocketmine\block\WoodenButton;
 use pocketmine\data\bedrock\BiomeIds;
 use pocketmine\data\bedrock\block\BlockStateData;
 use pocketmine\data\bedrock\block\BlockStateDeserializeException;
@@ -3543,6 +3546,7 @@ class World implements ChunkManager{
 		unset($this->changedBlocks[$chunkHash], $this->changedExtraBlocks[$chunkHash]);
 		$chunk->setTerrainDirty();
 		$this->markTickingChunkForRecheck($chunkX, $chunkZ); //this replacement chunk may not meet the conditions for ticking
+		$this->resumeChunkBlockUpdates($chunkX, $chunkZ, $chunk);
 
 		if(!$this->isChunkInUse($chunkX, $chunkZ)){
 			$this->unloadChunkRequest($chunkX, $chunkZ);
@@ -3879,6 +3883,7 @@ class World implements ChunkManager{
 		unset($this->blockCollisionBoxCache[$chunkHash]);
 
 		$this->initChunk($x, $z, $chunkData, $chunk);
+		$this->resumeChunkBlockUpdates($x, $z, $chunk);
 
 		foreach($chunk->getTiles() as $tile){
 			if($tile instanceof tiles\Conduit){
@@ -3932,6 +3937,73 @@ class World implements ChunkManager{
 		$this->timings->syncChunkLoad->stopTiming();
 
 		return $this->chunks[$chunkHash];
+	}
+
+	/** Restore button timers and reconcile both sides of newly loaded chunk boundaries. */
+	private function resumeChunkBlockUpdates(int $chunkX, int $chunkZ, Chunk $chunk) : void{
+		$edges = [];
+		foreach(Facing::HORIZONTAL as $face){
+			[$dx, , $dz] = Facing::OFFSET[$face];
+			$adjacent = $this->getChunk($chunkX + $dx, $chunkZ + $dz);
+			if($adjacent !== null){
+				$edges[] = $face;
+				$this->scheduleLoadedBlocks($adjacent, $chunkX + $dx, $chunkZ + $dz, [Facing::opposite($face)], false);
+			}
+		}
+		$this->scheduleLoadedBlocks($chunk, $chunkX, $chunkZ, $edges, true);
+	}
+
+	/** @param list<int> $edges */
+	private function scheduleLoadedBlocks(Chunk $chunk, int $chunkX, int $chunkZ, array $edges, bool $restoreButtons) : void{
+		$states = $this->blockStateRegistry->getAllKnownStates();
+		$baseX = $chunkX << Chunk::COORD_BIT_SIZE;
+		$baseZ = $chunkZ << Chunk::COORD_BIT_SIZE;
+		foreach($chunk->getSubChunks() as $sectionY => $section){
+			$layer = $section->getBlockLayersReadOnly()[0] ?? null;
+			if($layer === null){
+				continue;
+			}
+			$baseY = $sectionY << SubChunk::COORD_BIT_SIZE;
+			$pressed = [];
+			$connected = [];
+			foreach($layer->getPalette() as $id){
+				$block = $states[$id] ?? null;
+				if($restoreButtons && $block instanceof WoodenButton && $block->isPressed()){
+					$pressed[$id] = $block;
+				}elseif($block instanceof Vine || $block instanceof Wall){
+					$connected[$id] = true;
+				}
+			}
+			if($pressed !== []){
+				for($x = 0; $x < Chunk::EDGE_LENGTH; ++$x){
+					for($z = 0; $z < Chunk::EDGE_LENGTH; ++$z){
+						for($y = 0; $y < SubChunk::EDGE_LENGTH; ++$y){
+							$id = $layer->get($x, $y, $z);
+							if(isset($pressed[$id])){
+								$button = clone $pressed[$id];
+								$button->position($this, $baseX + $x, $baseY + $y, $baseZ + $z);
+								$button->scheduleReleaseCheck();
+							}
+						}
+					}
+				}
+			}
+			if($connected === []){
+				continue;
+			}
+			foreach($edges as $face){
+				[$dx, , $dz] = Facing::OFFSET[$face];
+				for($i = 0; $i < Chunk::EDGE_LENGTH; ++$i){
+					$x = $dx === 0 ? $i : ($dx > 0 ? Chunk::COORD_MASK : 0);
+					$z = $dz === 0 ? $i : ($dz > 0 ? Chunk::COORD_MASK : 0);
+					for($y = 0; $y < SubChunk::EDGE_LENGTH; ++$y){
+						if(isset($connected[$layer->get($x, $y, $z)])){
+							$this->tryAddToNeighbourUpdateQueue($baseX + $x, $baseY + $y, $baseZ + $z);
+						}
+					}
+				}
+			}
+		}
 	}
 
 	/** A neighbouring hopper may have loaded before its destination. */

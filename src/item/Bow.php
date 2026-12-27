@@ -63,7 +63,7 @@ class Bow extends Tool implements Releasable{
 			-$location->pitch
 		), $player, $baseForce >= 1);
 		$entity->setMotion($player->getDirectionVector());
-		$entity->setPotionType($arrow->getPotionType());
+		$entity->setPickupItem($arrow);
 
 		$infinity = $arrow->getPotionType() === null && $this->hasEnchantment(VanillaEnchantments::INFINITY());
 		if($infinity || !$player->hasFiniteResources()){
@@ -98,21 +98,24 @@ class Bow extends Tool implements Releasable{
 
 		$entity->setMotion($entity->getMotion()->multiply($ev->getForce()));
 
-		if($entity instanceof Projectile){
-			if(!$entity->spawnWithLaunchEvent()){
-				return ItemUseResult::FAIL;
-			}
-
-			$location->getWorld()->addSound($location, new BowShootSound());
-		}else{
-			$entity->spawnToAll();
+		if($entity instanceof Projectile && !$entity->callLaunchEvent()){
+			return ItemUseResult::FAIL;
 		}
 
 		if($player->hasFiniteResources()){
-			if(!$infinity && $ammo !== null){
-				$ammo[0]->removeItem($arrow->setCount(1));
+			if($ammo === null || ($currentAmmo = $ammo[0]->getItem($ammo[1]))->isNull() || !$currentAmmo->canStackWith($arrow)){
+				$entity->flagForDespawn();
+				return ItemUseResult::FAIL;
+			}
+			if(!$infinity){
+				[$inventory, $slot] = $ammo;
+				$inventory->setItem($slot, $currentAmmo->setCount($currentAmmo->getCount() - 1));
 			}
 			$this->applyDamage(1);
+		}
+		$entity->spawnToAll();
+		if($entity instanceof Projectile){
+			$location->getWorld()->addSound($location, new BowShootSound());
 		}
 
 		return ItemUseResult::SUCCESS;
