@@ -28,24 +28,54 @@ use pocketmine\block\VanillaBlocks;
 use pocketmine\data\bedrock\BiomeIds;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Location;
+use pocketmine\entity\object\ItemEntity;
 use pocketmine\entity\projectile\FishingHook;
+use pocketmine\event\entity\ProjectileLaunchEvent;
 use pocketmine\event\EventPriority;
 use pocketmine\event\HandlerListManager;
 use pocketmine\event\player\PlayerFishEvent;
 use pocketmine\event\RegisteredListener;
 use pocketmine\inventory\Hand;
 use pocketmine\inventory\PlayerInventory;
+use pocketmine\inventory\PlayerOffHandInventory;
 use pocketmine\item\enchantment\AvailableEnchantmentRegistry;
 use pocketmine\item\enchantment\VanillaEnchantments as Enchantments;
 use pocketmine\item\fishing\FishingLoot;
+use pocketmine\network\mcpe\BedrockExperiments;
+use pocketmine\player\GameMode;
 use pocketmine\player\Player;
 use pocketmine\plugin\Plugin;
+use pocketmine\Server;
 use pocketmine\timings\TimingsHandler;
 use pocketmine\utils\Random;
-use pocketmine\world\Position;
 use pocketmine\world\World;
+use Ramsey\Uuid\Uuid;
 
 final class FishingRodTest extends TestCase{
+
+	private function player(World $world) : Player{
+		$server = self::createStub(Server::class);
+		$server->method("getExperiments")->willReturn(new BedrockExperiments(["offhand_parity" => true], self::createStub(\Logger::class)));
+		$player = new class($server, $world) extends Player{
+			/** @phpstan-ignore constructor.missingParentCall (sessionless player) */
+			public function __construct(Server $server, World $world){
+				$this->id = self::nextRuntimeId();
+				$this->uuid = Uuid::uuid4();
+				$this->server = $server;
+				$this->location = new Location(0, 64, 0, $world, 0, 0);
+				$this->size = $this->getInitialSizeInfo();
+				$this->gamemode = GameMode::SURVIVAL;
+				$this->inventory = new PlayerInventory($this);
+				$this->offHandInventory = new PlayerOffHandInventory($this);
+			}
+
+			public function isConnected() : bool{ return true; }
+
+			public function __destruct(){}
+		};
+		$player->getInventory()->setItemInHand(VanillaItems::FISHING_ROD());
+		return $player;
+	}
 
 	public function testFishingEnchantmentsAreAvailableAtTable() : void{
 		$registry = AvailableEnchantmentRegistry::getInstance();
@@ -54,6 +84,7 @@ final class FishingRodTest extends TestCase{
 		self::assertContains(Enchantments::LUCK_OF_THE_SEA(), $rodEnchantments);
 		$bookEnchantments = $registry->getPrimaryEnchantmentsForItem(VanillaItems::BOOK());
 		self::assertNotContains(Enchantments::MENDING(), $bookEnchantments);
+		self::assertNotContains(Enchantments::SWIFT_SNEAK(), $bookEnchantments);
 		self::assertNotContains(Enchantments::WIND_BURST(), $bookEnchantments);
 	}
 
@@ -70,6 +101,30 @@ final class FishingRodTest extends TestCase{
 		$minRoll->method("nextRange")->willReturnCallback(fn(int $min, int $max) : int => $min);
 		self::assertSame(100, FishingHook::rollWaitTicks($minRoll, 0));
 		self::assertSame(1, FishingHook::rollWaitTicks($minRoll, 3));
+	}
+
+	public function testRainCanSpeedUpTheWaitAfterLureIsApplied() : void{
+		$world = self::createStub(World::class);
+		$world->method("isLoaded")->willReturn(true);
+		$world->method("isRainingAt")->willReturnOnConsecutiveCalls(false, true);
+		$player = $this->player($world);
+		$world->method("getServer")->willReturn($player->getServer());
+		$hook = new FishingHook(new Location(4, 63, 0, $world, 0, 0), $player, 3, 0);
+		try{
+			$random = self::createStub(Random::class);
+			$random->method("nextBoolean")->willReturn(false);
+			$random->method("nextBoundedInt")->willReturn(0);
+			$random->method("nextRange")->willReturnCallback(fn(int $min, int $max) : int => $max);
+			(new \ReflectionProperty(FishingHook::class, "random"))->setValue($hook, $random);
+			$tick = new \ReflectionMethod(FishingHook::class, "tickWait");
+			$wait = new \ReflectionProperty(FishingHook::class, "waitTicks");
+			$tick->invoke($hook, 1);
+			self::assertSame(299, $wait->getValue($hook));
+			$tick->invoke($hook, 1);
+			self::assertSame(297, $wait->getValue($hook));
+		}finally{
+			$hook->close();
+		}
 	}
 
 	public function testLuckOfTheSeaChangesLootCategoryWeights() : void{
@@ -102,33 +157,72 @@ final class FishingRodTest extends TestCase{
 		self::assertGreaterThan(0, $books);
 	}
 
+	public function testCastCancellationAndSwitchingRods() : void{
+		$world = self::createStub(World::class);
+		$world->method("isLoaded")->willReturn(true);
+		$player = $this->player($world);
+		$world->method("getServer")->willReturn($player->getServer());
+		$list = HandlerListManager::global()->getListFor(ProjectileLaunchEvent::class);
+		$listener = new RegisteredListener(static function(ProjectileLaunchEvent $event) use ($player) : void{
+			self::assertSame(FishingRod::getFishingHook($player), $event->getEntity());
+			self::assertFalse($player->useHeldItem());
+			$event->cancel();
+		}, EventPriority::NORMAL, self::createStub(Plugin::class), false, new TimingsHandler("cancel fishing"));
+		$list->register($listener);
+		try{
+			self::assertFalse($player->useHeldItem());
+			self::assertNull(FishingRod::getFishingHook($player));
+		}finally{
+			$list->unregister($listener);
+		}
+
+		self::assertTrue($player->useHeldItem());
+		$hook = FishingRod::getFishingHook($player);
+		self::assertNotNull($hook);
+		self::assertFalse($hook->canSaveWithChunk());
+		$player->getInventory()->setItem(1, VanillaItems::FISHING_ROD());
+		self::assertSame($hook, FishingRod::getFishingHook($player));
+		$player->getInventory()->setHeldItemIndex(1);
+		self::assertNull(FishingRod::getFishingHook($player));
+		self::assertTrue($hook->isFlaggedForDespawn());
+
+		self::assertTrue($player->useHeldItem());
+		$player->getInventory()->setItemInHand(VanillaItems::FISHING_ROD()->setCustomName("Another rod"));
+		self::assertNull(FishingRod::getFishingHook($player));
+	}
+
+	public function testOnlyCastingHandCanReel() : void{
+		$world = self::createStub(World::class);
+		$world->method("isLoaded")->willReturn(true);
+		$player = $this->player($world);
+		$world->method("getServer")->willReturn($player->getServer());
+		$player->getOffHandInventory()->setItemInHand(VanillaItems::FISHING_ROD());
+		self::assertTrue($player->withInteractionHand(Hand::OFFHAND, $player->useHeldItem(...)));
+		$hook = FishingRod::getFishingHook($player);
+		self::assertNotNull($hook);
+		self::assertSame(Hand::OFFHAND, $hook->getHand());
+		self::assertFalse($player->useHeldItem());
+		self::assertSame($hook, FishingRod::getFishingHook($player));
+		self::assertTrue($player->withInteractionHand(Hand::OFFHAND, $player->useHeldItem(...)));
+		self::assertNull(FishingRod::getFishingHook($player));
+		self::assertTrue($player->getOffHandInventory()->getItemInHand()->equalsExact(VanillaItems::FISHING_ROD()));
+	}
+
 	public function testReelingCanBeCancelledAndDoesNotDuplicateTheCatch() : void{
 		$world = $this->createMock(World::class);
 		$world->method("isLoaded")->willReturn(true);
 		$world->method("getBlock")->willReturn(VanillaBlocks::WATER());
-		$world->expects(self::once())->method("dropItem")
-			->with(self::anything(), self::callback(fn(Item $item) : bool => $item->getTypeId() === ItemTypeIds::RAW_SALMON))
-			->willReturn(null);
+		$world->expects(self::exactly(2))->method("addEntity")->willReturnCallback(static function(Entity $entity) : void{
+			if($entity instanceof ItemEntity){
+				self::assertSame(ItemTypeIds::RAW_SALMON, $entity->getItem()->getTypeId());
+			}
+		});
 		$world->expects(self::once())->method("dropExperience")->with(self::anything(), 5)->willReturn([]);
 
-		$inventory = self::createStub(PlayerInventory::class);
-		$inventory->method("getItemInHand")->willReturn(VanillaItems::FISHING_ROD());
-		$player = self::createStub(Player::class);
-		$player->method("getId")->willReturn(1);
-		$player->method("getInteractionHand")->willReturn(Hand::MAINHAND);
-		$player->method("isConnected")->willReturn(true);
-		$player->method("isAlive")->willReturn(true);
-		$player->method("getInventory")->willReturn($inventory);
-		$player->method("getWorld")->willReturn($world);
-		$player->method("getPosition")->willReturn(new Position(0, 64, 0, $world));
-		(new \ReflectionProperty(Entity::class, "closed"))->setValue($player, true);
-		(new \ReflectionProperty(Player::class, "logger"))->setValue($player, new \PrefixedLogger(self::createStub(\Logger::class), "fishing test"));
-
-		$hook = (new \ReflectionClass(FishingHook::class))->newInstanceWithoutConstructor();
-		(new \ReflectionProperty(Entity::class, "id"))->setValue($hook, 2);
-		(new \ReflectionProperty(Entity::class, "location"))->setValue($hook, new Location(4, 63, 0, $world, 0, 0));
-		(new \ReflectionProperty(Entity::class, "ownerId"))->setValue($hook, 1);
-		(new \ReflectionProperty(FishingHook::class, "launched"))->setValue($hook, true);
+		$player = $this->player($world);
+		$world->method("getServer")->willReturn($player->getServer());
+		$hook = new FishingHook(new Location(4, 63, 0, $world, 0, 0), $player, 0, 0);
+		self::assertTrue($hook->launch());
 		(new \ReflectionProperty(FishingHook::class, "biteTicks"))->setValue($hook, 10);
 		(new \ReflectionProperty(FishingHook::class, "pendingCatch"))->setValue($hook, VanillaItems::RAW_FISH());
 		(new \ReflectionProperty(FishingHook::class, "pendingXp"))->setValue($hook, 2);
@@ -155,7 +249,7 @@ final class FishingRodTest extends TestCase{
 			self::assertSame(2, $attempts);
 		}finally{
 			$list->unregister($listener);
-			(new \ReflectionProperty(Entity::class, "closed"))->setValue($hook, true);
+			$hook->close();
 		}
 	}
 }

@@ -44,6 +44,18 @@ class FishingRod extends Durable{
 		return 384;
 	}
 
+	public static function getFishingHook(Player $player) : ?FishingHook{
+		$hook = (self::$hooks[$player] ?? null)?->get();
+		if($hook !== null && !$hook->isUsableBy($player)){
+			if(!$hook->isClosed() && !$hook->isFlaggedForDespawn()){
+				$hook->flagForDespawn();
+			}
+			unset(self::$hooks[$player]);
+			return null;
+		}
+		return $hook;
+	}
+
 	public function onInteractBlock(Player $player, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, array &$returnedItems) : ItemUseResult{
 		return $this->onClickAir($player, $player->getDirectionVector(), $returnedItems);
 	}
@@ -53,23 +65,19 @@ class FishingRod extends Durable{
 			return ItemUseResult::FAIL;
 		}
 
-		$hooks = self::$hooks ??= new \WeakMap();
-		$hook = ($hooks[$player] ?? null)?->get();
-		if($hook !== null && $hook->isUsableBy($player)){
+		$hook = self::getFishingHook($player);
+		if($hook !== null){
 			$wear = $hook->reel($player);
 			if($wear === null){
 				return ItemUseResult::FAIL;
 			}
-			unset($hooks[$player]);
+			unset(self::$hooks[$player]);
 			if($wear > 0 && $player->hasFiniteResources()){
 				$this->applyDamage($wear);
 			}
 			return ItemUseResult::SUCCESS;
 		}
 
-		if($hook !== null && !$hook->isClosed()){
-			$hook->flagForDespawn();
-		}
 		$location = $player->getLocation();
 		$hook = new FishingHook(
 			Location::fromObject($player->getEyePos(), $location->getWorld(), $location->yaw, $location->pitch),
@@ -77,11 +85,13 @@ class FishingRod extends Durable{
 			$this->getEnchantmentLevel(VanillaEnchantments::LURE()),
 			$this->getEnchantmentLevel(VanillaEnchantments::LUCK_OF_THE_SEA())
 		);
+		// Reserve the line before calling plugins, including reentrant item use.
+		$hooks = self::$hooks ??= new \WeakMap();
 		$hooks[$player] = \WeakReference::create($hook);
 		$launched = false;
 		try{
-			$hook->setMotion($directionVector->multiply(1.2));
-			$launched = $hook->launch();
+			$hook->setMotion($directionVector->multiply(0.8));
+			$launched = $hook->launch() && $hook->isUsableBy($player);
 		}finally{
 			if(!$launched){
 				if(($hooks[$player] ?? null)?->get() === $hook){
