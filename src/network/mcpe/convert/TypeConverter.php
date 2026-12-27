@@ -364,7 +364,8 @@ class TypeConverter{
 
 		$compound = $extraData->getNbt();
 
-		$itemResult = $this->itemTranslator->fromNetworkId($itemStack->getId(), $itemStack->getMeta(), $itemStack->getBlockRuntimeId());
+		//Some types, such as ominous banners, are distinguished by a tag rather than their ID or metadata.
+		$itemResult = $this->itemTranslator->fromNetworkId($itemStack->getId(), $itemStack->getMeta(), $itemStack->getBlockRuntimeId(), $compound);
 
 		if($compound !== null){
 			$compound = clone $compound;

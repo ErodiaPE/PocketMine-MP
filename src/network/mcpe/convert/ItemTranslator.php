@@ -30,6 +30,7 @@ use pocketmine\data\bedrock\item\ItemTypeDeserializeException;
 use pocketmine\data\bedrock\item\ItemTypeSerializeException;
 use pocketmine\data\bedrock\item\SavedItemData;
 use pocketmine\item\Item;
+use pocketmine\nbt\NbtException;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\protocol\serializer\ItemTypeDictionary;
 use pocketmine\utils\AssumptionFailedError;
@@ -99,7 +100,7 @@ final class ItemTranslator{
 	/**
 	 * @throws TypeConversionException
 	 */
-	public function fromNetworkId(int $networkId, int $networkMeta, int $networkBlockRuntimeId) : Item{
+	public function fromNetworkId(int $networkId, int $networkMeta, int $networkBlockRuntimeId, ?CompoundTag $tag = null) : Item{
 		try{
 			$stringId = $this->itemTypeDictionary->fromIntId($networkId);
 		}catch(\InvalidArgumentException $e){
@@ -118,8 +119,8 @@ final class ItemTranslator{
 		}
 
 		try{
-			return $this->itemDeserializer->deserializeType(new SavedItemData($stringId, $networkMeta, $blockStateData));
-		}catch(ItemTypeDeserializeException $e){
+			return $this->itemDeserializer->deserializeType(new SavedItemData($stringId, $networkMeta, $blockStateData, $tag));
+		}catch(ItemTypeDeserializeException | NbtException $e){
 			throw TypeConversionException::wrap($e, "Invalid network itemstack data");
 		}
 	}

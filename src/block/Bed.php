@@ -112,7 +112,7 @@ class Bed extends Transparent implements Colored, HorizontalFacing{
 
 	public function getOtherHalf() : ?Bed{
 		$other = $this->getSide($this->getOtherHalfSide());
-		if($other instanceof Bed && $other->head !== $this->head && $other->facing === $this->facing){
+		if($other instanceof Bed && $other->hasSameTypeId($this) && $other->head !== $this->head && $other->facing === $this->facing){
 			return $other;
 		}
 

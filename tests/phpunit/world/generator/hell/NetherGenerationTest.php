@@ -37,6 +37,18 @@ use pocketmine\world\World;
 
 final class NetherGenerationTest extends TestCase{
 
+	public function testOnlyActiveSectionsReceiveNetherBiomes() : void{
+		$world = new SimpleChunkManager(0, 128);
+		$chunk = new Chunk([], false);
+		$world->setChunk(0, 0, $chunk);
+		(new Nether(0, ""))->generateChunk($world, 0, 0);
+
+		self::assertSame(BiomeIds::OCEAN, $chunk->getBiomeId(0, -1, 0));
+		self::assertSame(BiomeIds::HELL, $chunk->getBiomeId(0, 0, 0));
+		self::assertSame(BiomeIds::HELL, $chunk->getBiomeId(0, 127, 0));
+		self::assertSame(BiomeIds::OCEAN, $chunk->getBiomeId(0, 128, 0));
+	}
+
 	public function testDefaultGenerationMatchesLegacySerializedTerrain() : void{
 		$world = new SimpleChunkManager(World::Y_MIN, World::Y_MAX);
 		foreach([0, 812873, -18449, 2147483647] as $seed){

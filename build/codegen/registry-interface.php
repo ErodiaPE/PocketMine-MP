@@ -137,6 +137,13 @@ CLASS;
 		$importClasses[Utils::class] = true;
 	}
 
+	$sortResults = $registrySource->sortResults();
+	$sortMembers = "";
+	if($sortResults){
+		$importFunctions["ksort"] = true;
+		$sortMembers = "\n\t\tksort(self::\$members, SORT_STRING);";
+	}
+
 	$commonParent = null;
 	foreach(Utils::stringifyKeys($registrySource->getAllDeclarations()) as $name => $memberTypes){
 		if(count($memberTypes) === 0){
@@ -211,6 +218,9 @@ TEMPLATE;
 	foreach(Utils::stringifyKeys($importFunctions) as $import => $_){
 		$output .= "\nuse function $import;";
 		$imports++;
+	}
+	if($sortResults){
+		$output .= "\nuse const SORT_STRING;";
 	}
 	if($imports > 0){
 		$output .= "\n";
@@ -289,7 +299,7 @@ INIT;
 		}
 		if(count(\$assigners) > 0){
 			throw new \LogicException("Missing values for registry members (code probably needs regenerating): " . implode(", ", array_keys(\$assigners)));
-		}
+		}$sortMembers
 	}
 
 	/**

@@ -27,13 +27,18 @@ use pocketmine\block\inventory\AnvilInventory;
 use pocketmine\block\inventory\BlockInventory;
 use pocketmine\block\inventory\BrewingStandInventory;
 use pocketmine\block\inventory\CartographyTableInventory;
+use pocketmine\block\inventory\CrafterInventory;
 use pocketmine\block\inventory\CraftingTableInventory;
+use pocketmine\block\inventory\DispenserInventory;
+use pocketmine\block\inventory\DropperInventory;
 use pocketmine\block\inventory\EnchantInventory;
 use pocketmine\block\inventory\FurnaceInventory;
+use pocketmine\block\inventory\GrindstoneInventory;
 use pocketmine\block\inventory\HopperInventory;
 use pocketmine\block\inventory\LoomInventory;
 use pocketmine\block\inventory\SmithingTableInventory;
 use pocketmine\block\inventory\StonecutterInventory;
+use pocketmine\block\tile\Crafter as TileCrafter;
 use pocketmine\crafting\FurnaceType;
 use pocketmine\data\bedrock\EnchantmentIdMap;
 use pocketmine\inventory\Inventory;
@@ -210,6 +215,25 @@ class InventoryManager{
 		return $this->lastInventoryNetworkId;
 	}
 
+	/** @internal */
+	public function getOpenCrafter() : ?TileCrafter{
+		$inventory = $this->player->getCurrentWindow();
+		if(!$inventory instanceof CrafterInventory ||
+			$this->currentWindowType !== WindowTypes::CRAFTER ||
+			($this->networkIdToInventoryMap[$this->lastInventoryNetworkId] ?? null) !== $inventory ||
+			$this->player->isSpectator()){
+			return null;
+		}
+
+		$holder = $inventory->getHolder();
+		// Use the same reach as a normal block interaction.
+		if(!$holder->isValid() || $holder->getWorld() !== $this->player->getWorld() ||
+			!$this->player->canInteract($holder->add(0.5, 0.5, 0.5), $this->player->isCreative() ? 13 : 7)){
+			return null;
+		}
+		return $inventory->getTile();
+	}
+
 	/**
 	 * @phpstan-return array{Inventory, int}|null
 	 */
@@ -225,6 +249,9 @@ class InventoryManager{
 		}
 		$inventory = $this->networkIdToInventoryMap[$windowId] ?? null;
 		if($inventory !== null && $inventory->slotExists($netSlotId)){
+			if($inventory instanceof CrafterInventory && $this->getOpenCrafter()?->getInventory() !== $inventory){
+				return null;
+			}
 			return [$inventory, $netSlotId];
 		}
 		return null;
@@ -319,6 +346,7 @@ class InventoryManager{
 		//TODO: make this dynamic so plugins can add mappings for stuff not implemented by PM
 		return match(true){
 			$inventory instanceof AnvilInventory => UIInventorySlotOffset::ANVIL,
+			$inventory instanceof GrindstoneInventory => UIInventorySlotOffset::GRINDSTONE,
 			$inventory instanceof EnchantInventory => UIInventorySlotOffset::ENCHANTING_TABLE,
 			$inventory instanceof LoomInventory => UIInventorySlotOffset::LOOM,
 			$inventory instanceof StonecutterInventory => [UIInventorySlotOffset::STONE_CUTTER_INPUT => StonecutterInventory::SLOT_INPUT],
@@ -382,6 +410,10 @@ class InventoryManager{
 				$inv instanceof EnchantInventory => WindowTypes::ENCHANTMENT,
 				$inv instanceof BrewingStandInventory => WindowTypes::BREWING_STAND,
 				$inv instanceof AnvilInventory => WindowTypes::ANVIL,
+				$inv instanceof GrindstoneInventory => WindowTypes::GRINDSTONE,
+				$inv instanceof DropperInventory => WindowTypes::DROPPER,
+				$inv instanceof DispenserInventory => WindowTypes::DISPENSER,
+				$inv instanceof CrafterInventory => WindowTypes::CRAFTER,
 				$inv instanceof HopperInventory => WindowTypes::HOPPER,
 				$inv instanceof CraftingTableInventory => WindowTypes::WORKBENCH,
 				$inv instanceof StonecutterInventory => WindowTypes::STONECUTTER,
@@ -389,7 +421,11 @@ class InventoryManager{
 				$inv instanceof SmithingTableInventory => WindowTypes::SMITHING_TABLE,
 				default => WindowTypes::CONTAINER
 			};
-			return [ContainerOpenPacket::blockInv($id, $windowType, $blockPosition)];
+			$packets = [ContainerOpenPacket::blockInv($id, $windowType, $blockPosition)];
+			if($inv instanceof CrafterInventory && ($tile = $inv->getTile()) !== null){
+				$packets[] = $tile->createDisabledSlotsUpdatePacket();
+			}
+			return $packets;
 		}
 		return null;
 	}

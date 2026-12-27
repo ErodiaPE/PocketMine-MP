@@ -28,6 +28,7 @@ use pocketmine\network\mcpe\cache\CraftingDataCache;
 use pocketmine\network\mcpe\cache\StaticPacketCache;
 use pocketmine\network\mcpe\InventoryManager;
 use pocketmine\network\mcpe\NetworkSession;
+use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
 use pocketmine\network\mcpe\protocol\RequestChunkRadiusPacket;
 use pocketmine\network\mcpe\protocol\ServerboundLoadingScreenPacket;
@@ -35,7 +36,6 @@ use pocketmine\network\mcpe\protocol\StartGamePacket;
 use pocketmine\network\mcpe\protocol\types\BlockPosition;
 use pocketmine\network\mcpe\protocol\types\BoolGameRule;
 use pocketmine\network\mcpe\protocol\types\CacheableNbt;
-use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use pocketmine\network\mcpe\protocol\types\Experiments;
 use pocketmine\network\mcpe\protocol\types\LevelSettings;
 use pocketmine\network\mcpe\protocol\types\NetworkPermissions;
@@ -81,7 +81,7 @@ class PreSpawnPacketHandler extends PacketHandler{
 			$this->session->getLogger()->debug("Preparing StartGamePacket");
 			$levelSettings = new LevelSettings();
 			$levelSettings->seed = -1;
-			$levelSettings->spawnSettings = new SpawnSettings(SpawnSettings::BIOME_TYPE_DEFAULT, "", DimensionIds::OVERWORLD); //TODO: implement this properly
+			$levelSettings->spawnSettings = new SpawnSettings(SpawnSettings::BIOME_TYPE_DEFAULT, "", $world->getDimension()->value);
 			$levelSettings->worldGamemode = $typeConverter->coreGameModeToProtocol($this->server->getGamemode());
 			$levelSettings->difficulty = $world->getDifficulty();
 			$levelSettings->spawnPosition = BlockPosition::fromVector3($world->getSpawnLocation());
@@ -127,6 +127,11 @@ class PreSpawnPacketHandler extends PacketHandler{
 				0,
 			));
 
+			$spawn = $this->player->getSpawn();
+			if($this->player->hasValidCustomSpawn() || $spawn->getWorld() !== $world){
+				$this->session->syncPlayerSpawnPoint($spawn);
+			}
+
 			$this->session->getLogger()->debug("Sending items");
 			$this->session->sendSharedDataPacket(StaticPacketCache::getInstance()->getItemRegistry($typeConverter->getItemTypeDictionary()));
 
@@ -169,6 +174,10 @@ class PreSpawnPacketHandler extends PacketHandler{
 		}finally{
 			Timings::$playerNetworkSendPreSpawnGameData->stopTiming();
 		}
+	}
+
+	public function handlePlayerAction(PlayerActionPacket $packet) : bool{
+		return $this->session->handleDimensionChangeAck($packet);
 	}
 
 	public function handleRequestChunkRadius(RequestChunkRadiusPacket $packet) : bool{

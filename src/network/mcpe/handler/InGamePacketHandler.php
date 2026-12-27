@@ -71,6 +71,7 @@ use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
 use pocketmine\network\mcpe\protocol\PlayerHotbarPacket;
 use pocketmine\network\mcpe\protocol\PlayerSkinPacket;
+use pocketmine\network\mcpe\protocol\PlayerToggleCrafterSlotRequestPacket;
 use pocketmine\network\mcpe\protocol\RequestChunkRadiusPacket;
 use pocketmine\network\mcpe\protocol\serializer\BitSet;
 use pocketmine\network\mcpe\protocol\ServerboundDiagnosticsPacket;
@@ -157,7 +158,10 @@ class InGamePacketHandler extends PacketHandler{
 		private Player $player,
 		private NetworkSession $session,
 		private InventoryManager $inventoryManager
-	){}
+	){
+		// During respawn and PlayerJoinEvent the change can start before this handler is installed.
+		$this->forceMoveSync = $session->isAwaitingDimensionChangeAck();
+	}
 
 	public function handleText(TextPacket $packet) : bool{
 		if($packet->type === TextPacket::TYPE_CHAT){
@@ -178,6 +182,10 @@ class InGamePacketHandler extends PacketHandler{
 	}
 
 	public function handlePlayerAuthInput(PlayerAuthInputPacket $packet) : bool{
+		if($this->forceMoveSync && $this->session->isAwaitingDimensionChangeAck()){
+			// Old-world input must not overwrite the destination's position or rotation.
+			return true;
+		}
 		$rawPos = $packet->getPosition();
 		$rawYaw = $packet->getYaw();
 		$rawPitch = $packet->getPitch();
@@ -669,7 +677,8 @@ class InGamePacketHandler extends PacketHandler{
 	}
 
 	public function handlePlayerAction(PlayerActionPacket $packet) : bool{
-		return $this->handlePlayerActionFromData($packet->action, $packet->blockPosition, $packet->face);
+		return $this->session->handleDimensionChangeAck($packet) ||
+			$this->handlePlayerActionFromData($packet->action, $packet->blockPosition, $packet->face);
 	}
 
 	private function handlePlayerActionFromData(int $action, BlockPosition $blockPosition, int $face) : bool{
@@ -740,6 +749,19 @@ class InGamePacketHandler extends PacketHandler{
 		//this spams harder than a firehose on left click if "Improved Input Response" is enabled, and we don't even
 		//use it anyway :<
 		throw new FilterNoisyPacketException();
+	}
+
+	public function handlePlayerToggleCrafterSlotRequest(PlayerToggleCrafterSlotRequestPacket $packet) : bool{
+		$tile = $this->inventoryManager->getOpenCrafter();
+		if($tile === null || !$packet->getPosition()->equals(BlockPosition::fromVector3($tile->getPosition()))){
+			return false;
+		}
+
+		if(!$tile->setSlotDisabled($packet->getSlot(), $packet->isDisabled())){
+			// Correct a rejected client prediction without touching either inventory.
+			$this->session->sendDataPacket($tile->createDisabledSlotsUpdatePacket());
+		}
+		return true;
 	}
 
 	public function handleContainerClose(ContainerClosePacket $packet) : bool{

@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\crafting;
 
+use pocketmine\block\VanillaBlocks;
 use pocketmine\crafting\json\ItemStackData;
 use pocketmine\crafting\json\PotionContainerChangeRecipeData;
 use pocketmine\crafting\json\PotionTypeRecipeData;
@@ -30,6 +31,7 @@ use pocketmine\crafting\json\RecipeIngredientData;
 use pocketmine\crafting\json\ShapedRecipeData;
 use pocketmine\crafting\json\ShapelessRecipeData;
 use pocketmine\data\bedrock\block\BlockStateData;
+use pocketmine\data\bedrock\block\BlockTypeNames;
 use pocketmine\data\bedrock\item\BlockItemIdMap;
 use pocketmine\data\bedrock\item\ItemTypeDeserializeException;
 use pocketmine\data\bedrock\item\SavedItemData;
@@ -40,6 +42,7 @@ use pocketmine\item\Item;
 use pocketmine\nbt\LittleEndianNbtSerializer;
 use pocketmine\utils\Filesystem;
 use pocketmine\utils\Utils;
+use pocketmine\world\format\io\GlobalBlockStateHandlers;
 use pocketmine\world\format\io\GlobalItemDataHandlers;
 use Symfony\Component\Filesystem\Path;
 use function base64_decode;
@@ -111,13 +114,23 @@ final class CraftingManagerFromDataHelper{
 			if($meta !== 0){
 				throw new SavedDataLoadingException("Meta should not be specified for blockitems");
 			}
-			$blockStatesTag = $blockStatesRaw === null ?
-				[] :
-				(new LittleEndianNbtSerializer())
+			if($blockStatesRaw === null){
+				//These creative entries omit the placement properties required by the block palette.
+				$default = match($blockName){
+					BlockTypeNames::ICE_CRYSTAL => VanillaBlocks::ICE_CRYSTAL(),
+					BlockTypeNames::ICICLE => VanillaBlocks::ICICLE(),
+					BlockTypeNames::SHELF_MUSHROOM => VanillaBlocks::SHELF_MUSHROOM(),
+					default => null
+				};
+				$blockStateData = $default === null ? BlockStateData::current($blockName, []) :
+					GlobalBlockStateHandlers::getSerializer()->serialize($default->getStateId());
+			}else{
+				$blockStatesTag = (new LittleEndianNbtSerializer())
 					->read(ErrorToExceptionHandler::trapAndRemoveFalse(fn() => base64_decode($blockStatesRaw, true)))
 					->mustGetCompoundTag()
 					->getValue();
-			$blockStateData = BlockStateData::current($blockName, $blockStatesTag);
+				$blockStateData = BlockStateData::current($blockName, $blockStatesTag);
+			}
 		}else{
 			$blockStateData = null;
 		}

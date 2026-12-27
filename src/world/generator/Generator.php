@@ -26,12 +26,22 @@ declare(strict_types=1);
  */
 namespace pocketmine\world\generator;
 
+use pocketmine\math\Vector3;
 use pocketmine\utils\Random;
 use pocketmine\utils\Utils;
 use pocketmine\world\ChunkManager;
+use pocketmine\world\Dimension;
 use function preg_match;
 
 abstract class Generator{
+
+	public static function getDefaultDimension() : Dimension{
+		return Dimension::OVERWORLD;
+	}
+
+	public static function getDefaultSpawnPosition(int $seed, Dimension $dimension) : ?Vector3{
+		return null;
+	}
 
 	/**
 	 * Converts a string world seed into an integer for use by the generator.

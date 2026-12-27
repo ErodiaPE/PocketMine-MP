@@ -213,6 +213,21 @@ final class EntityFactory{
 	}
 
 	/**
+	 * Returns a factory for a supported vanilla mob identified by its Bedrock network ID.
+	 *
+	 * @internal
+	 * @return (\Closure(Location) : Living)|null
+	 */
+	public static function getVanillaMobFactory(?string $networkTypeId) : ?\Closure{
+		return match($networkTypeId){
+			Zombie::getNetworkTypeId() => static fn(Location $location) : Zombie => new Zombie($location),
+			Squid::getNetworkTypeId() => static fn(Location $location) : Squid => new Squid($location),
+			Villager::getNetworkTypeId() => static fn(Location $location) : Villager => new Villager($location),
+			default => null
+		};
+	}
+
+	/**
 	 * Registers an entity type into the index.
 	 *
 	 * @param string   $className Class that extends Entity

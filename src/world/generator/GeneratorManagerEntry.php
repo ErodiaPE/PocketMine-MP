@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\world\generator;
 
 use pocketmine\math\Vector3;
+use pocketmine\world\Dimension;
 
 final class GeneratorManagerEntry{
 
@@ -53,9 +54,9 @@ final class GeneratorManagerEntry{
 		}
 	}
 
-	public function getSpawnPosition(int $seed) : ?Vector3{
+	public function getSpawnPosition(int $seed, ?Dimension $dimension = null) : ?Vector3{
 		return $this->spawnPositionProvider !== null
 			? ($this->spawnPositionProvider)($seed)
-			: null;
+			: $this->generatorClass::getDefaultSpawnPosition($seed, $dimension ?? $this->generatorClass::getDefaultDimension());
 	}
 }

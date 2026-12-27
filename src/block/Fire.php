@@ -32,7 +32,6 @@ use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\event\block\BlockBurnEvent;
 use pocketmine\math\Facing;
 use pocketmine\world\format\Chunk;
-use pocketmine\world\World;
 use function intdiv;
 use function max;
 use function min;
@@ -219,7 +218,7 @@ class Fire extends BaseFire implements Ageable, HorizontalConnectable{
 
 		for($y = -1; $y <= 4; ++$y){
 			$targetY = $y + (int) $this->position->y;
-			if($targetY < World::Y_MIN || $targetY >= World::Y_MAX){
+			if($targetY < $world->getMinY() || $targetY >= $world->getMaxY()){
 				continue;
 			}
 			//Higher blocks have a lower chance of catching fire

@@ -27,9 +27,13 @@ declare(strict_types=1);
 namespace pocketmine\entity;
 
 use pocketmine\block\Block;
+use pocketmine\block\Hopper;
 use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\tile\Hopper as TileHopper;
+use pocketmine\block\utils\SculkVibration;
 use pocketmine\block\Water;
 use pocketmine\entity\animation\Animation;
+use pocketmine\entity\object\ItemEntity;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\entity\EntityDespawnEvent;
 use pocketmine\event\entity\EntityExtinguishEvent;
@@ -665,7 +669,7 @@ abstract class Entity{
 		}
 		$this->checkBlockIntersectionsNextTick = true;
 
-		if($this->location->y <= World::Y_MIN - 16 && $this->isAlive()){
+		if($this->location->y <= $this->getWorld()->getMinY() - 16 && $this->isAlive()){
 			$ev = new EntityDamageEvent($this, EntityDamageEvent::CAUSE_VOID, 10);
 			$this->attack($ev);
 			$hasUpdate = true;
@@ -786,6 +790,10 @@ abstract class Entity{
 		}
 
 		if($teleport || $diffPosition > 0.0001 || $diffRotation > 1.0 || (!$wasStill && $still)){
+			if(!$teleport && $this instanceof Living && $this->onGround &&
+				($this->location->getFloorX() !== $this->lastLocation->getFloorX() || $this->location->getFloorZ() !== $this->lastLocation->getFloorZ())){
+				SculkVibration::emit($this->location, 1, $this, true);
+			}
 			$this->lastLocation = $this->location->asLocation();
 
 			$this->broadcastMovement($teleport);
@@ -1366,6 +1374,14 @@ abstract class Entity{
 						continue;
 					}
 					$relX = $x & SubChunk::COORD_MASK;
+					// The intake extends above the hopper rim (e.g. through carpet). Use the loaded chunk
+					// when rebuilding an item's collision cache, so idle hoppers need no entity scans.
+					if($this instanceof ItemEntity && $minY > $worldMinY && $minY <= $worldMaxY && $chunk->getTile($relX, $minY - 1, $relZ) instanceof TileHopper){
+						$below = $world->getBlockAt($x, $minY - 1, $z);
+						if($below instanceof Hopper){
+							$this->blocksAround[] = $below;
+						}
+					}
 					for($y = $minY; $y <= $maxY; ++$y){
 						$stateId = $chunk->getSubChunk($y >> SubChunk::COORD_BIT_SIZE)->getBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ);
 						if(isset($hasEntityCollision[$stateId])){

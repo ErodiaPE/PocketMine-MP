@@ -33,4 +33,13 @@ class HopperInventory extends SimpleInventory implements BlockInventory{
 		$this->holder = $holder;
 		parent::__construct($size);
 	}
+
+	public function isEmpty() : bool{
+		for($slot = 0, $size = $this->getSize(); $slot < $size; ++$slot){
+			if(!$this->isSlotEmpty($slot)){
+				return false;
+			}
+		}
+		return true;
+	}
 }

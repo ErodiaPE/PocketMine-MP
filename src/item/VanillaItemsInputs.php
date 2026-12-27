@@ -23,23 +23,21 @@ declare(strict_types=1);
 
 namespace pocketmine\item;
 
+use pocketmine\block\utils\BannerPatternType;
+use pocketmine\block\utils\DyeColor;
 use pocketmine\block\utils\RecordType;
 use pocketmine\block\VanillaBlocks as Blocks;
-use pocketmine\entity\Entity;
-use pocketmine\entity\Location;
-use pocketmine\entity\Squid;
-use pocketmine\entity\Villager;
-use pocketmine\entity\Zombie;
 use pocketmine\inventory\ArmorInventory;
 use pocketmine\item\enchantment\ItemEnchantmentTags as EnchantmentTags;
 use pocketmine\item\ItemIdentifier as IID;
 use pocketmine\item\VanillaArmorMaterials as ArmorMaterials;
-use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\utils\RegistrySource;
-use pocketmine\world\World;
 use function is_int;
 use function mb_strtoupper;
+use function str_replace;
 use function strtolower;
+use function ucwords;
 
 /**
  * @internal
@@ -58,6 +56,8 @@ final class VanillaItemsInputs extends RegistrySource{
 	}
 
 	public function cloneResults() : bool{ return true; }
+
+	public function sortResults() : bool{ return true; }
 
 	private static function makeIID(string $name) : IID{
 		//this sketchy hack allows us to avoid manually writing the constants inline
@@ -238,8 +238,12 @@ final class VanillaItemsInputs extends RegistrySource{
 		self::register("medicine", fn(IID $id) => new Medicine($id, "Medicine"));
 		self::register("melon", fn(IID $id) => new Melon($id, "Melon"));
 		self::register("melon_seeds", fn(IID $id) => new MelonSeeds($id, "Melon Seeds"));
+		self::register("powder_snow_bucket", fn(IID $id) => new PowderSnowBucket($id, "Powder Snow Bucket"));
 		self::register("milk_bucket", fn(IID $id) => new MilkBucket($id, "Milk Bucket"));
 		self::register("minecart", fn(IID $id) => new Minecart($id, "Minecart"));
+		self::register("music_disc_bounce", fn(IID $id) => new Record($id, RecordType::DISK_BOUNCE, "Music Disc Bounce"));
+		self::register("music_disc_flurry", fn(IID $id) => new Record($id, RecordType::DISK_FLURRY, "Music Disc Flurry"));
+		self::register("music_disc_tears", fn(IID $id) => new Record($id, RecordType::DISK_TEARS, "Music Disc Tears"));
 		self::register("mushroom_stew", fn(IID $id) => new MushroomStew($id, "Mushroom Stew"));
 		self::register("name_tag", fn(IID $id) => new NameTag($id, "Name Tag"));
 		self::register("nautilus_shell", fn(IID $id) => new Item($id, "Nautilus Shell"));
@@ -338,26 +342,157 @@ final class VanillaItemsInputs extends RegistrySource{
 
 		foreach(BoatType::cases() as $type){
 			//boat type is static, because different types of wood may have different properties
-			self::register(strtolower($type->name) . "_boat", fn(IID $id) => new Boat($id, $type->getDisplayName() . " Boat", $type));
+			$suffix = $type === BoatType::BAMBOO ? "raft" : "boat";
+			$displaySuffix = ucwords($suffix);
+			self::register(strtolower($type->name) . "_" . $suffix, fn(IID $id) => new Boat($id, $type->getDisplayName() . " " . $displaySuffix, $type));
+			self::register(strtolower($type->name) . "_chest_" . $suffix, fn(IID $id) => new Boat($id, $type->getDisplayName() . " Chest " . $displaySuffix, $type));
+		}
+
+		self::registerVariantItems();
+		self::registerDurableItems();
+		self::registerColoredItems();
+		self::registerEntityBuckets();
+		self::registerMountArmor();
+		self::registerPlainItems();
+	}
+
+	private function registerVariantItems() : void{
+		self::register("balloon", fn(IID $id) => new DyedItem($id, "Balloon"));
+		self::register("blue_egg", fn(IID $id) => new Egg($id, "Blue Egg"));
+		self::register("brown_egg", fn(IID $id) => new Egg($id, "Brown Egg"));
+		self::register("chest_minecart", fn(IID $id) => new Minecart($id, "Minecart with Chest"));
+		self::register("command_block_minecart", fn(IID $id) => new Minecart($id, "Minecart with Command Block"));
+		self::register("empty_map", fn(IID $id) => new EmptyMap($id, "Empty Map"));
+		self::register("glow_stick", fn(IID $id) => new DyedItem($id, "Glow Stick"));
+		self::register("hopper_minecart", fn(IID $id) => new Minecart($id, "Minecart with Hopper"));
+		self::register("ominous_bottle", fn(IID $id) => new OminousBottle($id, "Ominous Bottle"));
+		self::register("sparkler", fn(IID $id) => new DyedItem($id, "Sparkler"));
+		self::register("tnt_minecart", fn(IID $id) => new Minecart($id, "Minecart with TNT"));
+	}
+
+	private function registerDurableItems() : void{
+		self::register("brush", fn(IID $id) => new Brush($id, "Brush", [EnchantmentTags::BRUSH]));
+		self::register("carrot_on_a_stick", fn(IID $id) => new SteeringItem($id, "Carrot on a Stick", EntityIds::PIG, 25, [EnchantmentTags::CARROT_ON_STICK]));
+		self::register("crossbow", fn(IID $id) => new Crossbow($id, "Crossbow", [EnchantmentTags::CROSSBOW]));
+		self::register("elytra", fn(IID $id) => new Elytra($id, "Elytra", [EnchantmentTags::ELYTRA]));
+		self::register("mace", fn(IID $id) => new Mace($id, "Mace"));
+		self::register("shield", fn(IID $id) => new Shield($id, "Shield", [EnchantmentTags::SHIELD]));
+		self::register("warped_fungus_on_a_stick", fn(IID $id) => new SteeringItem($id, "Warped Fungus on a Stick", EntityIds::STRIDER, 100, [EnchantmentTags::CARROT_ON_STICK]));
+		self::register("wolf_armor", fn(IID $id) => new WolfArmor($id, "Wolf Armor"));
+	}
+
+	private function registerColoredItems() : void{
+		self::register("bundle", fn(IID $id) => new Bundle($id, "Bundle"));
+		foreach(DyeColor::cases() as $color){
+			$prefix = strtolower($color->name);
+			$displayPrefix = $color->getDisplayName();
+			self::register($prefix . "_bundle", fn(IID $id) => new Bundle($id, $displayPrefix . " Bundle", $color));
+			self::register($prefix . "_cushion", fn(IID $id) => new Item($id, $displayPrefix . " Cushion"));
+			self::register($prefix . "_harness", fn(IID $id) => new Harness($id, $displayPrefix . " Harness", $color));
+		}
+	}
+
+	private function registerPlainItems() : void{
+		foreach([
+			"armadillo_scute", "armor_stand", "board", "breeze_rod", "camera", "ender_eye", "filled_map", "ice_ball",
+			"lead", "lodestone_compass", "ominous_trial_key", "photo_item", "portfolio", "rapid_fertilizer",
+			"trial_key", "wind_charge"
+		] as $name){
+			self::register($name, fn(IID $id) => new Item($id, self::displayName($name)));
+		}
+
+		foreach([
+			"bordure_indented" => BannerPatternType::CURLY_BORDER,
+			"creeper" => BannerPatternType::CREEPER,
+			"field_masoned" => BannerPatternType::BRICKS,
+			"flow" => BannerPatternType::FLOW,
+			"flower" => BannerPatternType::FLOWER,
+			"globe" => BannerPatternType::GLOBE,
+			"guster" => BannerPatternType::GUSTER,
+			"mojang" => BannerPatternType::MOJANG,
+			"piglin" => BannerPatternType::PIGLIN,
+			"skull" => BannerPatternType::SKULL
+		] as $name => $pattern){
+			self::register($name . "_banner_pattern", fn(IID $id) => new BannerPattern($id, self::displayName($name) . " Banner Pattern", $pattern));
+		}
+
+		foreach([
+			"angler", "archer", "arms_up", "blade", "brewer", "burn", "danger", "explorer", "flow", "friend", "guster",
+			"heart", "heartbreak", "howl", "miner", "mourner", "plenty", "prize", "scrape", "sheaf", "shelter",
+			"skull", "snort"
+		] as $sherd){
+			self::register($sherd . "_pottery_sherd", fn(IID $id) => new Item($id, self::displayName($sherd) . " Pottery Sherd"));
+		}
+
+		self::register("saddle", fn(IID $id) => new class($id, "Saddle") extends Item{
+			public function getMaxStackSize() : int{
+				return 1;
+			}
+		});
+	}
+
+	private static function displayName(string $name) : string{
+		return ucwords(str_replace("_", " ", $name));
+	}
+
+	private function registerEntityBuckets() : void{
+		foreach([
+			"axolotl" => EntityIds::AXOLOTL,
+			"cod" => EntityIds::COD,
+			"pufferfish" => EntityIds::PUFFERFISH,
+			"salmon" => EntityIds::SALMON,
+			"sulfur_cube" => EntityIds::SULFUR_CUBE,
+			"tadpole" => EntityIds::TADPOLE,
+			"tropical_fish" => EntityIds::TROPICALFISH
+		] as $name => $entityTypeId){
+			self::register($name . "_bucket", fn(IID $id) => new EntityBucket($id, self::displayName($name) . " Bucket", $entityTypeId));
+		}
+	}
+
+	private function registerMountArmor() : void{
+		foreach([
+			"leather" => ArmorMaterials::LEATHER(...),
+			"copper" => ArmorMaterials::COPPER(...),
+			"iron" => ArmorMaterials::IRON(...),
+			"golden" => ArmorMaterials::GOLD(...),
+			"diamond" => ArmorMaterials::DIAMOND(...),
+			"netherite" => ArmorMaterials::NETHERITE(...)
+		] as $name => $materialFactory){
+			$displayName = self::displayName($name);
+			$fireProof = $name === "netherite";
+			self::registerDelayed($name . "_horse_armor", fn(string $itemName) : MountArmor => new MountArmor(self::makeIID($itemName), $displayName . " Horse Armor", EntityIds::HORSE, $materialFactory(), $fireProof));
+			if($name !== "leather"){
+				self::registerDelayed($name . "_nautilus_armor", fn(string $itemName) : MountArmor => new MountArmor(self::makeIID($itemName), $displayName . " Nautilus Armor", EntityIds::NAUTILUS, $materialFactory(), $fireProof));
+			}
 		}
 	}
 
 	private function registerSpawnEggs() : void{
-		self::register("zombie_spawn_egg", fn(IID $id) => new class($id, "Zombie Spawn Egg") extends SpawnEgg{
-			protected function createEntity(World $world, Vector3 $pos, float $yaw, float $pitch) : Entity{
-				return new Zombie(Location::fromObject($pos, $world, $yaw, $pitch));
-			}
-		});
-		self::register("squid_spawn_egg", fn(IID $id) => new class($id, "Squid Spawn Egg") extends SpawnEgg{
-			protected function createEntity(World $world, Vector3 $pos, float $yaw, float $pitch) : Entity{
-				return new Squid(Location::fromObject($pos, $world, $yaw, $pitch));
-			}
-		});
-		self::register("villager_spawn_egg", fn(IID $id) => new class($id, "Villager Spawn Egg") extends SpawnEgg{
-			protected function createEntity(World $world, Vector3 $pos, float $yaw, float $pitch) : Entity{
-				return new Villager(Location::fromObject($pos, $world, $yaw, $pitch));
-			}
-		});
+		self::register("zombie_spawn_egg", fn(IID $id) => new VanillaSpawnEgg($id, "Zombie Spawn Egg", EntityIds::ZOMBIE));
+		self::register("squid_spawn_egg", fn(IID $id) => new VanillaSpawnEgg($id, "Squid Spawn Egg", EntityIds::SQUID));
+		self::register("villager_spawn_egg", fn(IID $id) => new VanillaSpawnEgg($id, "Villager Spawn Egg", EntityIds::VILLAGER));
+
+		foreach([
+			"agent", "allay", "armadillo", "axolotl", "bat", "bee", "blaze", "bogged", "breeze", "camel",
+			"camel_husk", "cat", "cave_spider", "chicken", "cod", "copper_golem", "cow", "creaking", "creeper",
+			"dolphin", "donkey", "drowned", "elder_guardian", "ender_dragon", "enderman", "endermite", "evoker",
+			"fox", "frog", "frostbite", "ghast", "glow_squid", "goat", "guardian", "happy_ghast", "hoglin", "horse",
+			"husk", "iron_golem", "llama", "magma_cube", "mooshroom", "mule", "nautilus", "npc", "ocelot", "panda",
+			"parched", "parrot", "phantom", "pig", "piglin", "piglin_brute", "pillager", "polar_bear", "pufferfish",
+			"rabbit", "ravager", "salmon", "sheep", "shulker", "silverfish", "skeleton", "skeleton_horse", "slime",
+			"sniffer", "snow_golem", "spider", "stray", "strider", "sulfur_cube", "tadpole", "trader_llama",
+			"tropical_fish", "turtle", "vex", "vindicator", "wandering_trader", "warden", "witch", "wither",
+			"wither_skeleton", "wolf", "zoglin", "zombie_horse", "zombie_nautilus", "zombie_pigman",
+			"zombie_villager"
+		] as $mob){
+			$entityTypeId = match($mob){
+				"evoker" => EntityIds::EVOCATION_ILLAGER,
+				"tropical_fish" => EntityIds::TROPICALFISH,
+				"zombie_villager" => EntityIds::ZOMBIE_VILLAGER_V2,
+				default => "minecraft:" . $mob
+			};
+			self::register($mob . "_spawn_egg", fn(IID $id) => new VanillaSpawnEgg($id, self::displayName($mob) . " Spawn Egg", $entityTypeId));
+		}
 	}
 
 	private function registerTierToolItems() : void{
@@ -373,6 +508,7 @@ final class VanillaItemsInputs extends RegistrySource{
 			self::register($idPrefix . "_axe", fn(IID $id) => new Axe($id, $namePrefix . " Axe", $tier, [EnchantmentTags::AXE]));
 			self::register($idPrefix . "_hoe", fn(IID $id) => new Hoe($id, $namePrefix . " Hoe", $tier, [EnchantmentTags::HOE]));
 			self::register($idPrefix . "_pickaxe", fn(IID $id) => new Pickaxe($id, $namePrefix . " Pickaxe", $tier, [EnchantmentTags::PICKAXE]));
+			self::register($idPrefix . "_spear", fn(IID $id) => new Spear($id, $namePrefix . " Spear", $tier));
 			self::register($idPrefix . "_shovel", fn(IID $id) => new Shovel($id, $namePrefix . " Shovel", $tier, [EnchantmentTags::SHOVEL]));
 			self::register($idPrefix . "_sword", fn(IID $id) => new Sword($id, $namePrefix . " Sword", $tier, [EnchantmentTags::SWORD]));
 		}
@@ -414,6 +550,8 @@ final class VanillaItemsInputs extends RegistrySource{
 	}
 
 	private function registerSmithingTemplates() : void{
+		self::register("bolt_armor_trim_smithing_template", fn(IID $id) => new Item($id, "Bolt Armor Trim Smithing Template"));
+		self::register("flow_armor_trim_smithing_template", fn(IID $id) => new Item($id, "Flow Armor Trim Smithing Template"));
 		self::register("netherite_upgrade_smithing_template", fn(IID $id) => new Item($id, "Netherite Upgrade Smithing Template"));
 		self::register("coast_armor_trim_smithing_template", fn(IID $id) => new Item($id, "Coast Armor Trim Smithing Template"));
 		self::register("dune_armor_trim_smithing_template", fn(IID $id) => new Item($id, "Dune Armor Trim Smithing Template"));

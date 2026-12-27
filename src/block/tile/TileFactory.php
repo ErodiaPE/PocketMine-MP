@@ -50,51 +50,63 @@ final class TileFactory{
 	private array $saveNames = [];
 
 	public function __construct(){
-		$this->register(Barrel::class, ["Barrel", "minecraft:barrel"]);
 		$this->register(Banner::class, ["Banner", "minecraft:banner"]);
+		$this->register(Barrel::class, ["Barrel", "minecraft:barrel"]);
 		$this->register(Beacon::class, ["Beacon", "minecraft:beacon"]);
 		$this->register(Bed::class, ["Bed", "minecraft:bed"]);
+		$this->register(Beehive::class, ["Beehive", "minecraft:beehive"]);
 		$this->register(Bell::class, ["Bell", "minecraft:bell"]);
 		$this->register(BlastFurnace::class, ["BlastFurnace", "minecraft:blast_furnace"]);
 		$this->register(BrewingStand::class, ["BrewingStand", "minecraft:brewing_stand"]);
+		$this->register(BrushableBlock::class, ["BrushableBlock", "minecraft:brushable_block"]);
+		$this->register(CalibratedSculkSensor::class, ["CalibratedSculkSensor", "minecraft:calibrated_sculk_sensor"]);
 		$this->register(Campfire::class, ["Campfire", "minecraft:campfire"]);
 		$this->register(Cauldron::class, ["Cauldron", "minecraft:cauldron"]);
+		$this->register(Chalkboard::class, ["ChalkboardBlock", "minecraft:chalkboard"]);
+		//TODO: ChemistryTable
 		$this->register(Chest::class, ["Chest", "minecraft:chest"]);
 		$this->register(ChiseledBookshelf::class, ["ChiseledBookshelf", "minecraft:chiseled_bookshelf"]);
+		$this->register(CommandBlock::class, ["CommandBlock", "minecraft:command_block"]);
 		$this->register(Comparator::class, ["Comparator", "minecraft:comparator"]);
+		$this->register(Conduit::class, ["Conduit", "minecraft:conduit"]);
+		$this->register(CopperGolemStatue::class, ["CopperGolemStatue", "minecraft:copper_golem_statue", "CopperGolem"]);
+		$this->register(Crafter::class, ["Crafter", "minecraft:crafter"]);
 		$this->register(DaylightSensor::class, ["DaylightDetector", "minecraft:daylight_detector"]);
+		$this->register(DecoratedPot::class, ["DecoratedPot", "minecraft:decorated_pot"]);
+		$this->register(Dispenser::class, ["Dispenser", "minecraft:dispenser"]);
+		$this->register(Dropper::class, ["Dropper", "minecraft:dropper"]);
 		$this->register(EnchantTable::class, ["EnchantTable", "minecraft:enchanting_table"]);
+		$this->register(EndGateway::class, ["EndGateway", "minecraft:end_gateway"]);
+		$this->register(EndPortal::class, ["EndPortal", "minecraft:end_portal"]);
 		$this->register(EnderChest::class, ["EnderChest", "minecraft:ender_chest"]);
 		$this->register(FlowerPot::class, ["FlowerPot", "minecraft:flower_pot"]);
-		$this->register(NormalFurnace::class, ["Furnace", "minecraft:furnace"]);
+		$this->register(GlowingItemFrame::class, ["GlowItemFrame"]);
+		$this->register(HangingSign::class, ["HangingSign", "minecraft:hanging_sign"]);
 		$this->register(Hopper::class, ["Hopper", "minecraft:hopper"]);
 		$this->register(ItemFrame::class, ["ItemFrame"]); //this is an entity in PC
+		$this->register(Jigsaw::class, ["JigsawBlock", "minecraft:jigsaw"]);
 		$this->register(Jukebox::class, ["Jukebox", "RecordPlayer", "minecraft:jukebox"]);
 		$this->register(Lectern::class, ["Lectern", "minecraft:lectern"]);
+		$this->register(Lodestone::class, ["Lodestone", "minecraft:lodestone"]);
+		$this->register(MobHead::class, ["Skull", "minecraft:skull"]);
 		$this->register(MonsterSpawner::class, ["MobSpawner", "minecraft:mob_spawner"]);
+		$this->register(MovingBlock::class, ["MovingBlock", "minecraft:moving_block"]);
+		//TODO: NetherReactor
+		$this->register(NormalFurnace::class, ["Furnace", "minecraft:furnace"]);
 		$this->register(Note::class, ["Music", "minecraft:noteblock"]);
+		$this->register(PistonArm::class, ["PistonArm", "minecraft:piston_arm"]);
 		$this->register(PotentSulfur::class, ["PotentSulfurBlock", "minecraft:potent_sulfur"]); //what an inconsistent, mojang. potent sulfur has 'Block' suffix in their name...
+		$this->register(SculkCatalyst::class, ["SculkCatalyst", "minecraft:sculk_catalyst"]);
+		$this->register(SculkSensor::class, ["SculkSensor", "minecraft:sculk_sensor"]);
+		$this->register(SculkShrieker::class, ["SculkShrieker", "minecraft:sculk_shrieker"]);
+		$this->register(Shelf::class, ["Shelf", "minecraft:shelf"]);
 		$this->register(ShulkerBox::class, ["ShulkerBox", "minecraft:shulker_box"]);
 		$this->register(Sign::class, ["Sign", "minecraft:sign"]);
 		$this->register(Smoker::class, ["Smoker", "minecraft:smoker"]);
 		$this->register(SporeBlossom::class, ["SporeBlossom", "minecraft:spore_blossom"]);
-		$this->register(MobHead::class, ["Skull", "minecraft:skull"]);
-		$this->register(GlowingItemFrame::class, ["GlowItemFrame"]);
-		$this->register(HangingSign::class, ["HangingSign", "minecraft:hanging_sign"]);
-
-		//TODO: ChalkboardBlock
-		//TODO: ChemistryTable
-		//TODO: CommandBlock
-		//TODO: Conduit
-		//TODO: Dispenser
-		//TODO: Dropper
-		//TODO: EndGateway
-		//TODO: EndPortal
-		//TODO: JigsawBlock
-		//TODO: MovingBlock
-		//TODO: NetherReactor
-		//TODO: PistonArm
-		//TODO: StructureBlock
+		$this->register(StructureBlock::class, ["StructureBlock", "minecraft:structure_block"]);
+		$this->register(TrialSpawner::class, ["TrialSpawner", "minecraft:trial_spawner"]);
+		$this->register(Vault::class, ["Vault", "minecraft:vault"]);
 	}
 
 	/**

@@ -25,6 +25,8 @@ namespace pocketmine\entity;
 
 use pocketmine\block\Block;
 use pocketmine\block\BlockTypeIds;
+use pocketmine\block\SculkCatalyst;
+use pocketmine\block\TrialSpawner;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\block\Water;
 use pocketmine\data\bedrock\EffectIdMap;
@@ -669,12 +671,13 @@ abstract class Living extends Entity{
 	protected function onDeath() : void{
 		$ev = new EntityDeathEvent($this, $this->getDrops(), $this->getXpDropAmount());
 		$ev->call();
+		TrialSpawner::onMobDeath($this);
 		foreach($ev->getDrops() as $item){
 			$this->getWorld()->dropItem($this->location, $item);
 		}
 
 		//TODO: check death conditions (must have been damaged by player < 5 seconds from death)
-		$this->getWorld()->dropExperience($this->location, $ev->getXpDropAmount());
+		$this->getWorld()->dropExperience($this->location, SculkCatalyst::consumeExperience($this->location, $this->getWorld(), $ev->getXpDropAmount()));
 
 		$this->startDeathAnimation();
 	}
