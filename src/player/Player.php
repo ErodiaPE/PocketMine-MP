@@ -27,6 +27,7 @@ use pocketmine\block\BaseSign;
 use pocketmine\block\Bed;
 use pocketmine\block\BlockTypeTags;
 use pocketmine\block\Cobweb;
+use pocketmine\block\inventory\AnvilInventory;
 use pocketmine\block\inventory\GrindstoneInventory;
 use pocketmine\block\RespawnAnchor;
 use pocketmine\block\SculkCatalyst;
@@ -107,6 +108,7 @@ use pocketmine\inventory\transaction\InventoryTransaction;
 use pocketmine\inventory\transaction\TransactionBuilder;
 use pocketmine\inventory\transaction\TransactionCancelledException;
 use pocketmine\inventory\transaction\TransactionValidationException;
+use pocketmine\inventory\transaction\WorkstationTransaction;
 use pocketmine\item\Axe;
 use pocketmine\item\ConsumableItem;
 use pocketmine\item\Crossbow;
@@ -252,6 +254,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	protected PlayerInfo $playerInfo;
 
 	protected ?Inventory $currentWindow = null;
+	private bool $returningWorkstationItems = false;
 	private ?Boat $vehicle = null;
 	/** @var Inventory[] */
 	protected array $permanentWindows = [];
@@ -3221,12 +3224,15 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 
 		$actions = $builder->generateActions();
 		if(count($actions) !== 0){
-			$transaction = new InventoryTransaction($this, $actions);
+			$workstation = $this->currentWindow instanceof AnvilInventory || $this->currentWindow instanceof GrindstoneInventory;
+			$transaction = $workstation ? new WorkstationTransaction($this, $actions) : new InventoryTransaction($this, $actions);
+			$this->returningWorkstationItems = $workstation;
 			try{
 				$transaction->execute();
 				$this->logger->debug("Successfully evacuated items from temporary inventories");
-			}catch(TransactionCancelledException){
-				if($this->currentWindow instanceof GrindstoneInventory){
+			}catch(TransactionCancelledException|TransactionValidationException $e){
+				if($workstation){
+					// A plugin may have changed a slot during the event. Return only the items still present.
 					foreach($inventories as $inventory){
 						$contents = $inventory->getContents();
 						$inventory->clearAll();
@@ -3236,12 +3242,15 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 					}
 					return;
 				}
+				if($e instanceof TransactionValidationException){
+					throw new AssumptionFailedError("This server-generated transaction should never be invalid", 0, $e);
+				}
 				$this->logger->debug("Plugin cancelled transaction evacuating items from temporary inventories; items will be destroyed");
 				foreach($inventories as $inventory){
 					$inventory->clearAll();
 				}
-			}catch(TransactionValidationException $e){
-				throw new AssumptionFailedError("This server-generated transaction should never be invalid", 0, $e);
+			}finally{
+				$this->returningWorkstationItems = false;
 			}
 		}
 	}
@@ -3259,6 +3268,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	public function setCurrentWindow(Inventory $inventory) : bool{
 		if($inventory === $this->currentWindow){
 			return true;
+		}
+		if($this->returningWorkstationItems){
+			return false;
 		}
 		$ev = new InventoryOpenEvent($inventory, $this);
 		$ev->call();
@@ -3279,6 +3291,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	}
 
 	public function removeCurrentWindow() : void{
+		if($this->returningWorkstationItems){
+			return;
+		}
 		$this->doCloseInventory();
 		if($this->currentWindow !== null){
 			$currentWindow = $this->currentWindow;

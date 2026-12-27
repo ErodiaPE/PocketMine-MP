@@ -23,13 +23,16 @@ declare(strict_types=1);
 
 namespace pocketmine\network\mcpe\handler;
 
+use pocketmine\block\inventory\AnvilInventory;
 use pocketmine\block\inventory\EnchantInventory;
 use pocketmine\block\inventory\GrindstoneInventory;
+use pocketmine\crafting\AnvilRecipe;
 use pocketmine\crafting\GrindstoneRecipe;
 use pocketmine\inventory\Inventory;
 use pocketmine\inventory\transaction\action\CreateItemAction;
 use pocketmine\inventory\transaction\action\DestroyItemAction;
 use pocketmine\inventory\transaction\action\DropItemAction;
+use pocketmine\inventory\transaction\AnvilTransaction;
 use pocketmine\inventory\transaction\CraftingTransaction;
 use pocketmine\inventory\transaction\EnchantingTransaction;
 use pocketmine\inventory\transaction\GrindstoneTransaction;
@@ -45,6 +48,7 @@ use pocketmine\network\mcpe\protocol\types\inventory\FullContainerName;
 use pocketmine\network\mcpe\protocol\types\inventory\stackrequest\CraftingConsumeInputStackRequestAction;
 use pocketmine\network\mcpe\protocol\types\inventory\stackrequest\CraftingCreateSpecificResultStackRequestAction;
 use pocketmine\network\mcpe\protocol\types\inventory\stackrequest\CraftRecipeAutoStackRequestAction;
+use pocketmine\network\mcpe\protocol\types\inventory\stackrequest\CraftRecipeOptionalStackRequestAction;
 use pocketmine\network\mcpe\protocol\types\inventory\stackrequest\CraftRecipeStackRequestAction;
 use pocketmine\network\mcpe\protocol\types\inventory\stackrequest\CreativeCreateStackRequestAction;
 use pocketmine\network\mcpe\protocol\types\inventory\stackrequest\DeprecatedCraftingResultsStackRequestAction;
@@ -299,7 +303,7 @@ class ItemStackRequestExecutor{
 	 * @throws ItemStackRequestProcessException
 	 */
 	private function assertDoingCrafting() : void{
-		if(!$this->specialTransaction instanceof CraftingTransaction && !$this->specialTransaction instanceof EnchantingTransaction && !$this->specialTransaction instanceof GrindstoneTransaction){
+		if(!$this->specialTransaction instanceof AnvilTransaction && !$this->specialTransaction instanceof CraftingTransaction && !$this->specialTransaction instanceof EnchantingTransaction && !$this->specialTransaction instanceof GrindstoneTransaction){
 			if($this->specialTransaction === null){
 				throw new ItemStackRequestProcessException("Expected CraftRecipe or CraftRecipeAuto action to precede this action");
 			}else{
@@ -344,6 +348,21 @@ class ItemStackRequestExecutor{
 			}
 
 			$this->setNextCreatedItem($item, true);
+		}elseif($action instanceof CraftRecipeOptionalStackRequestAction || ($action instanceof CraftRecipeStackRequestAction && $this->player->getCurrentWindow() instanceof AnvilInventory)){
+			$window = $this->player->getCurrentWindow();
+			if(!$window instanceof AnvilInventory || $this->specialTransaction !== null || ($action instanceof CraftRecipeStackRequestAction && $action->getRepetitions() !== 1)){
+				throw new ItemStackRequestProcessException("Invalid anvil request");
+			}
+			$name = null;
+			if($action instanceof CraftRecipeOptionalStackRequestAction && $action->getFilterStringIndex() !== -1){
+				$name = $this->request->getFilterStrings()[$action->getFilterStringIndex()] ?? throw new ItemStackRequestProcessException("Missing anvil name");
+			}
+			$recipe = AnvilRecipe::calculate($window->getItem(AnvilInventory::SLOT_INPUT), $window->getItem(AnvilInventory::SLOT_MATERIAL), $name);
+			if($recipe === null){
+				throw new ItemStackRequestProcessException("Invalid anvil inputs");
+			}
+			$this->specialTransaction = new AnvilTransaction($this->player, $window, $name);
+			$this->setNextCreatedItem($recipe->result);
 		}elseif($action instanceof CraftRecipeStackRequestAction){
 			$window = $this->player->getCurrentWindow();
 			if($window instanceof EnchantInventory){

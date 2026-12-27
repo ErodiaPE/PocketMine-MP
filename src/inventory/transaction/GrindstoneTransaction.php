@@ -26,13 +26,11 @@ namespace pocketmine\inventory\transaction;
 use pocketmine\block\Grindstone;
 use pocketmine\block\inventory\GrindstoneInventory;
 use pocketmine\crafting\GrindstoneRecipe;
-use pocketmine\inventory\transaction\action\SlotChangeAction;
 use pocketmine\player\Player;
-use function count;
 use function intdiv;
 use function mt_rand;
 
-final class GrindstoneTransaction extends InventoryTransaction{
+final class GrindstoneTransaction extends TwoInputTransaction{
 
 	private int $experience = 0;
 
@@ -41,23 +39,7 @@ final class GrindstoneTransaction extends InventoryTransaction{
 	}
 
 	public function validate() : void{
-		if($this->source->getCurrentWindow() !== $this->grindstone){
-			throw new TransactionValidationException("Grindstone window is no longer open");
-		}
-
-		$holder = $this->grindstone->getHolder();
-		$world = $this->source->getWorld();
-		if(!$holder->isValid() || $holder->getWorld() !== $world ||
-			!$world->isInLoadedTerrain($holder) ||
-			!($world->getBlock($holder, cached: false, addToCache: false) instanceof Grindstone)){
-			throw new TransactionValidationException("Grindstone block is no longer available");
-		}
-		if($this->source->isSpectator() ||
-			!$this->source->canInteract($holder->add(0.5, 0.5, 0.5), $this->source->isCreative() ? 13 : 7)){
-			throw new TransactionValidationException("Grindstone block is outside interaction range");
-		}
-
-		$this->squashDuplicateSlotChanges();
+		$this->validateWindow($this->grindstone, Grindstone::class);
 		$first = $this->grindstone->getItem(GrindstoneInventory::SLOT_INPUT);
 		$second = $this->grindstone->getItem(GrindstoneInventory::SLOT_ADDITIONAL);
 		$recipe = GrindstoneRecipe::calculate($first, $second);
@@ -73,43 +55,8 @@ final class GrindstoneTransaction extends InventoryTransaction{
 			}
 		}
 
-		$outputActions = [];
-		foreach($this->actions as $action){
-			if(!$action instanceof SlotChangeAction){
-				throw new TransactionValidationException("Grindstone requests may only change inventory slots");
-			}
-			if($action->getInventory() === $this->grindstone){
-				$action->validate($this->source);
-				$slot = $action->getSlot();
-				$remaining = $remainingInputs[$slot] ?? null;
-				$target = $action->getTargetItem();
-				if($remaining === null || ($remaining->isNull() ? !$target->isNull() : !$target->equalsExact($remaining))){
-					throw new TransactionValidationException("Incorrect consumption from grindstone slot $slot");
-				}
-				unset($remainingInputs[$slot]);
-			}else{
-				$outputActions[] = $action;
-			}
-		}
-		if(count($remainingInputs) !== 0){
-			throw new TransactionValidationException("Grindstone inputs were not consumed");
-		}
-
-		$needed = [];
-		$available = [];
-		$this->matchItemsForActions($outputActions, $needed, $available);
-		if(count($available) !== 0 || count($needed) !== 1 || !$needed[0]->equalsExact($result)){
-			throw new TransactionValidationException("Transaction does not deliver exactly the grindstone result");
-		}
+		$this->validateResult($this->grindstone, $remainingInputs, $result);
 		$this->experience = $experience;
-	}
-
-	protected function callExecuteEvent() : bool{
-		if(!parent::callExecuteEvent()){
-			return false;
-		}
-		$this->validate();
-		return true;
 	}
 
 	public function execute() : void{

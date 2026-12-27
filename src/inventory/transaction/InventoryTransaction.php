@@ -313,17 +313,24 @@ class InventoryTransaction{
 			throw new TransactionCancelledException("Transaction event cancelled");
 		}
 
+		$this->prepareActions();
+		$this->executeActions();
+		$this->hasExecuted = true;
+	}
+
+	protected function executeActions() : void{
+		foreach($this->actions as $action){
+			$action->execute($this->source);
+		}
+	}
+
+	/** @throws TransactionException */
+	protected function prepareActions() : void{
 		foreach($this->actions as $action){
 			if(!$action->onPreExecute($this->source)){
 				throw new TransactionCancelledException("One of the actions in this transaction was cancelled");
 			}
 		}
-
-		foreach($this->actions as $action){
-			$action->execute($this->source);
-		}
-
-		$this->hasExecuted = true;
 	}
 
 	public function hasExecuted() : bool{

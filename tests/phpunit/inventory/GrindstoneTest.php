@@ -179,7 +179,9 @@ final class GrindstoneTest extends TestCase{
 		(new \ReflectionProperty(Player::class, "cursorInventory"))->setValue($player, new PlayerCursorInventory($player));
 		(new \ReflectionProperty(Player::class, "craftingGrid"))->setValue($player, new PlayerCraftingInventory($player));
 		$drops = [];
-		$player->method("dropItem")->willReturnCallback(static function(Item $item) use (&$drops) : void{
+		$player->method("dropItem")->willReturnCallback(static function(Item $item) use (&$drops, $grindstone, $inventory, $first) : void{
+			self::assertSame([], $grindstone->getContents());
+			self::assertTrue($first->equalsExact($inventory->getItem(0)));
 			$drops[] = $item;
 		});
 
