@@ -23,9 +23,15 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
+use pocketmine\world\generator\object\HugeMushroom;
+
 class BrownMushroom extends RedMushroom{
 
 	public function getLightLevel() : int{
 		return 1;
+	}
+
+	protected function createHugeMushroom() : HugeMushroom{
+		return new HugeMushroom(VanillaBlocks::BROWN_MUSHROOM_BLOCK(), red: false);
 	}
 }

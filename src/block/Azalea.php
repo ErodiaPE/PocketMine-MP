@@ -85,6 +85,10 @@ class Azalea extends Flowable implements Waterloggable{
 			$supportBlock->hasTypeTag(BlockTypeTags::MUD);
 	}
 
+	public function getFuelTime() : int{
+		return 100;
+	}
+
 	public function getFlameEncouragement() : int{
 		return 15;
 	}
