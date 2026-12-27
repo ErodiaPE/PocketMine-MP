@@ -25,7 +25,11 @@ namespace pocketmine\world\generator\object;
 
 use PHPUnit\Framework\TestCase;
 use pocketmine\block\Block;
+use pocketmine\block\BlockTypeIds;
 use pocketmine\block\MangrovePropagule;
+use pocketmine\block\MushroomStem;
+use pocketmine\block\RedMushroomBlock;
+use pocketmine\block\utils\CompostChance;
 use pocketmine\block\utils\SaplingType;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\block\Wood;
@@ -134,5 +138,87 @@ final class TreeGenerationTest extends TestCase{
 		self::assertCount(1, $drops);
 		self::assertTrue($drops[0]->equalsExact(VanillaBlocks::MANGROVE_PROPAGULE()->asItem()));
 		self::assertTrue(VanillaBlocks::FLOWER_POT()->canAddPlant(VanillaBlocks::MANGROVE_PROPAGULE()));
+	}
+
+	public function testBigOakTreeGeneratesBranchesAndRespectsObstruction() : void{
+		$sawBig = false;
+		$sawSmall = false;
+		for($seed = 0; $seed < 50; ++$seed){
+			$random = new Random($seed);
+			$tree = TreeFactory::get($random, TreeType::OAK);
+			if($tree instanceof BigOakTree){
+				$sawBig = true;
+			}else{
+				$sawSmall = true;
+			}
+		}
+		self::assertTrue($sawBig);
+		self::assertTrue($sawSmall);
+
+		$big = new BigOakTree();
+		$tx = $big->getBlockTransaction($this->world(), 0, 64, 0, new Random(4));
+		self::assertNotNull($tx);
+		$sideLogs = 0;
+		foreach($tx->getBlocks() as [$x, $y, $z, $block]){
+			if($block instanceof Wood && ($x !== 0 || $z !== 0)){
+				++$sideLogs;
+			}
+		}
+		self::assertGreaterThan(0, $sideLogs);
+		self::assertNull($big->getBlockTransaction($this->world(66), 0, 64, 0, new Random(4)));
+	}
+
+	public function testHugeMushroomsGrowWithBoneMealAndRejectStoneOrObstruction() : void{
+		foreach([
+			[VanillaBlocks::RED_MUSHROOM(), BlockTypeIds::RED_MUSHROOM_BLOCK],
+			[VanillaBlocks::BROWN_MUSHROOM(), BlockTypeIds::BROWN_MUSHROOM_BLOCK],
+		] as [$template, $expectedCapId]){
+			$world = self::createStub(World::class);
+			$world->method("isLoaded")->willReturn(true);
+			$world->method("isInWorld")->willReturn(true);
+			$this->blocks = [];
+			$at = function(int $x, int $y, int $z) : Block{
+				return $this->blocks[$x][$y][$z] ?? ($y < 64 ? VanillaBlocks::MYCELIUM() : VanillaBlocks::AIR());
+			};
+			$world->method("getBlock")->willReturnCallback(fn(Vector3 $pos) => $at($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ()));
+			$world->method("getBlockAt")->willReturnCallback($at);
+			$world->method("setBlockAt")->willReturnCallback(function(int $x, int $y, int $z, Block $block) : void{
+				$this->blocks[$x][$y][$z] = $block;
+			});
+
+			$mushroom = clone $template;
+			$mushroom->position($world, 0, 64, 0);
+			$this->blocks[0][64][0] = $mushroom;
+			$meal = VanillaItems::BONE_MEAL();
+			self::assertTrue($mushroom->onInteract($meal, Facing::UP, Vector3::zero()));
+			self::assertTrue($meal->isNull());
+			self::assertInstanceOf(MushroomStem::class, $at(0, 64, 0));
+
+			$capCount = 0;
+			foreach($this->blocks as $col){
+				foreach($col as $layer){
+					foreach($layer as $block){
+						if($block instanceof RedMushroomBlock && $block->getTypeId() === $expectedCapId){
+							++$capCount;
+						}
+					}
+				}
+			}
+			self::assertGreaterThan(0, $capCount);
+		}
+
+		$stoneWorld = self::createStub(ChunkManager::class);
+		$stoneWorld->method("isInWorld")->willReturn(true);
+		$stoneWorld->method("getBlockAt")->willReturnCallback(fn(int $x, int $y, int $z) : Block => $y < 64 ? VanillaBlocks::STONE() : VanillaBlocks::AIR());
+		$hugeRed = new HugeMushroom(VanillaBlocks::RED_MUSHROOM_BLOCK(), red: true);
+		self::assertNull($hugeRed->getBlockTransaction($stoneWorld, 0, 64, 0, new Random(1)));
+		self::assertNull($hugeRed->getBlockTransaction($this->world(66), 0, 64, 0, new Random(1)));
+	}
+
+	public function testAzaleaFuelAndNetherFungusComposting() : void{
+		self::assertSame(100, VanillaBlocks::AZALEA()->getFuelTime());
+		self::assertSame(100, VanillaBlocks::FLOWERING_AZALEA()->getFuelTime());
+		self::assertSame(65, CompostChance::get(VanillaBlocks::CRIMSON_FUNGUS()->asItem()));
+		self::assertSame(65, CompostChance::get(VanillaBlocks::WARPED_FUNGUS()->asItem()));
 	}
 }

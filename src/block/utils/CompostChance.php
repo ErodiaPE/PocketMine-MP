@@ -68,7 +68,7 @@ final class CompostChance{
 			Blocks::AZALEA, Blocks::BIG_DRIPLEAF_HEAD, Blocks::BROWN_MUSHROOM, Blocks::RED_MUSHROOM,
 			Blocks::MUSHROOM_STEM, Blocks::CARVED_PUMPKIN, Blocks::FERN, Blocks::LARGE_FERN, Blocks::LILY_PAD,
 			Blocks::MELON, Blocks::PUMPKIN, Blocks::NETHER_WART, Blocks::SEA_PICKLE, Blocks::SPORE_BLOSSOM,
-			Blocks::CRIMSON_ROOTS, Blocks::WARPED_ROOTS, Blocks::MOSS_BLOCK, Blocks::PALE_MOSS_BLOCK => 65,
+			Blocks::CRIMSON_FUNGUS, Blocks::WARPED_FUNGUS, Blocks::CRIMSON_ROOTS, Blocks::WARPED_ROOTS, Blocks::MOSS_BLOCK, Blocks::PALE_MOSS_BLOCK => 65,
 			Blocks::BROWN_MUSHROOM_BLOCK, Blocks::RED_MUSHROOM_BLOCK, Blocks::FLOWERING_AZALEA, Blocks::HAY_BALE,
 			Blocks::NETHER_WART_BLOCK, Blocks::WARPED_WART_BLOCK => 85,
 			Blocks::CAKE => 100,
