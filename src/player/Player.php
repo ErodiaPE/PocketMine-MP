@@ -51,6 +51,7 @@ use pocketmine\entity\Human;
 use pocketmine\entity\Living;
 use pocketmine\entity\Location;
 use pocketmine\entity\NeverSavedWithChunkEntity;
+use pocketmine\entity\object\FireworkRocket;
 use pocketmine\entity\object\ItemEntity;
 use pocketmine\entity\projectile\Arrow;
 use pocketmine\entity\projectile\RiptideAttack;
@@ -113,6 +114,7 @@ use pocketmine\item\Axe;
 use pocketmine\item\ConsumableItem;
 use pocketmine\item\Crossbow;
 use pocketmine\item\Durable;
+use pocketmine\item\Elytra;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\MeleeWeaponEnchantment;
 use pocketmine\item\Item;
@@ -177,6 +179,7 @@ use function count;
 use function explode;
 use function floor;
 use function get_class;
+use function intdiv;
 use function max;
 use function mb_strlen;
 use function microtime;
@@ -258,6 +261,8 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	private bool $returningWorkstationItems = false;
 	private ?Boat $vehicle = null;
 	private ?float $windChargeLaunchY = null;
+	private int $glideTicks = 0;
+	private ?FireworkRocket $glideRocket = null;
 	/** @var Inventory[] */
 	protected array $permanentWindows = [];
 	protected PlayerCursorInventory $cursorInventory;
@@ -1741,6 +1746,10 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	protected function updateFallState(float $distanceThisTick, bool $onGround) : ?float{
 		// Fall distance can stay positive during a partial ascent. Player motion is reset each tick.
 		$this->ascending = $distanceThisTick > 0;
+		// A shallow glide arrests the fall. A steep dive still accumulates distance.
+		if($this->gliding && $distanceThisTick >= -0.5 && $this->hasUsableElytra()){
+			$this->fallDistance = 0.0;
+		}
 		$result = parent::updateFallState($distanceThisTick, $onGround);
 		if($onGround){
 			$this->windChargeLaunchY = null;
@@ -1806,6 +1815,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		if($this->spawned){
 			Timings::$playerMove->startTiming();
 			$this->processMostRecentMovements();
+			if($this->gliding){
+				$this->tickGliding($tickDiff);
+			}
 			MapManager::tickPlayer($this, $currentTick);
 			RiptideAttack::tick($this, $tickDiff);
 			$active = RiptideAttack::isActive($this);
@@ -2482,13 +2494,72 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		return true;
 	}
 
+	private function hasUsableElytra() : bool{
+		$chest = $this->getArmorInventory()->getChestplate();
+		return $chest instanceof Elytra && $chest->canGlide();
+	}
+
+	public function canGlide() : bool{
+		return $this->isAlive() && !$this->isOnGround() && !$this->isFlying() && !$this->isSpectator() &&
+			!$this->isSwimming() && !$this->isSleeping() && $this->getVehicle() === null &&
+			$this->hasUsableElytra() && !$this->isUnderwater();
+	}
+
+	public function setGliding(bool $value = true) : void{
+		if(!$value){
+			if($this->glideRocket !== null && !$this->glideRocket->isClosed() && !$this->glideRocket->isFlaggedForDespawn()){
+				$this->glideRocket->flagForDespawn();
+			}
+			$this->glideRocket = null;
+			$this->glideTicks = 0;
+		}
+		parent::setGliding($value);
+	}
+
+	/** @internal Only one rocket can propel a player at a time. */
+	public function startGlideBoost(FireworkRocket $rocket) : bool{
+		if(!$this->isGliding() || !$this->canGlide() || $rocket->getWorld() !== $this->getWorld() ||
+			($this->glideRocket !== null && !$this->glideRocket->isClosed() && !$this->glideRocket->isFlaggedForDespawn())){
+			return false;
+		}
+		$rocket->attachToGlider($this);
+		$this->glideRocket = $rocket;
+		return true;
+	}
+
+	private function tickGliding(int $tickDiff) : void{
+		if(!$this->canGlide()){
+			$this->setGliding(false);
+			return;
+		}
+		if(!$this->hasFiniteResources()){
+			return;
+		}
+		$this->glideTicks += $tickDiff;
+		if($this->glideTicks >= 20){
+			$seconds = intdiv($this->glideTicks, 20);
+			$this->glideTicks %= 20;
+			$armor = $this->getArmorInventory();
+			$chest = $armor->getChestplate();
+			if($chest instanceof Elytra && $chest->applyFlightDamage($seconds)){
+				$armor->setChestplate($chest);
+				if(!$this->hasUsableElytra()){
+					$this->setGliding(false);
+				}
+			}
+		}
+	}
+
 	public function toggleGlide(bool $glide) : bool{
+		if($glide && !$this->canGlide()){
+			return false;
+		}
 		if($glide === $this->gliding){
 			return true;
 		}
 		$ev = new PlayerToggleGlideEvent($this, $glide);
 		$ev->call();
-		if($ev->isCancelled()){
+		if($ev->isCancelled() || ($glide && !$this->canGlide())){
 			return false;
 		}
 		$this->setGliding($glide);
@@ -2866,6 +2937,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	}
 
 	protected function onDeath() : void{
+		if($this->gliding){
+			$this->setGliding(false);
+		}
 		$this->vehicle?->removePassenger($this, false);
 		//Crafting grid must always be evacuated even if keep-inventory is true. This dumps the contents into the
 		//main inventory and drops the rest on the ground.
@@ -3151,6 +3225,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 
 	public function teleport(Vector3 $pos, ?float $yaw = null, ?float $pitch = null) : bool{
 		if(parent::teleport($pos, $yaw, $pitch)){
+			if($this->gliding){
+				$this->setGliding(false);
+			}
 			$this->vehicle?->removePassenger($this, false);
 
 			$this->removeCurrentWindow();

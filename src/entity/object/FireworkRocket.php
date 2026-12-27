@@ -29,9 +29,11 @@ use pocketmine\entity\Explosive;
 use pocketmine\entity\Location;
 use pocketmine\entity\NeverSavedWithChunkEntity;
 use pocketmine\item\FireworkRocketExplosion;
+use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
+use pocketmine\player\Player;
 use pocketmine\utils\Utils;
 use pocketmine\world\sound\FireworkLaunchSound;
 
@@ -41,6 +43,13 @@ class FireworkRocket extends Entity implements Explosive, NeverSavedWithChunkEnt
 	public static function getNetworkTypeId() : string{ return EntityIds::FIREWORKS_ROCKET; }
 
 	protected int $maxFlightTimeTicks;
+	private ?Vector3 $boostVelocity = null;
+
+	/** @internal */
+	public function attachToGlider(Player $player) : void{
+		$this->setOwningEntity($player);
+		$this->boostVelocity = Vector3::zero();
+	}
 
 	/** @var FireworkRocketExplosion[] */
 	protected array $explosions = [];
@@ -112,14 +121,24 @@ class FireworkRocket extends Entity implements Explosive, NeverSavedWithChunkEnt
 		$hasUpdate = parent::entityBaseTick($tickDiff);
 
 		if(!$this->isFlaggedForDespawn()){
-			//Don't keep accelerating long-lived fireworks - this gets very rapidly out of control and makes the server
-			//die. Vanilla fireworks will only live for about 52 ticks maximum anyway, so this only makes sure plugin
-			//created fireworks don't murder the server
-			if($this->ticksLived < 60){
+			if($this->boostVelocity !== null){
+				$ownerId = $this->getOwningEntityId();
+				$player = $ownerId !== null ? $this->getWorld()->getEntity($ownerId) : null;
+				if(!$player instanceof Player || !$player->isGliding() || !$player->canGlide() || $player->getWorld() !== $this->getWorld()){
+					$this->flagForDespawn();
+					return false;
+				}
+				$this->setPosition($player->getEyePos());
+				// Player motion is cleared each tick. Keep the bounded steering velocity on the rocket.
+				$this->boostVelocity = $this->boostVelocity->multiply(0.5)->addVector($player->getDirectionVector()->multiply(0.85));
+				$player->setMotion($this->boostVelocity);
+				$hasUpdate = true;
+			}elseif($this->ticksLived < 60){
+				// Limit acceleration of long-lived plugin-created rockets.
 				$this->addMotion($this->motion->x * 0.15, 0.04, $this->motion->z * 0.15);
 			}
 
-			if($this->ticksLived >= $this->maxFlightTimeTicks){
+			if(!$this->isFlaggedForDespawn() && $this->ticksLived >= $this->maxFlightTimeTicks){
 				$this->flagForDespawn();
 				$this->explode();
 			}

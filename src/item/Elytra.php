@@ -23,7 +23,42 @@ declare(strict_types=1);
 
 namespace pocketmine\item;
 
+use pocketmine\inventory\ArmorInventory;
+use pocketmine\inventory\transaction\action\SlotChangeAction;
+use pocketmine\inventory\transaction\TransactionException;
+use pocketmine\inventory\transaction\WorkstationTransaction;
+use pocketmine\math\Vector3;
+use pocketmine\player\Player;
+use function min;
+
 final class Elytra extends Durable{
+
+	public function canGlide() : bool{
+		return !$this->isNull() && $this->getDamage() < $this->getMaxDurability() - 1;
+	}
+
+	/** Leave the last durability point for repair. */
+	public function applyFlightDamage(int $seconds) : bool{
+		return $seconds > 0 && $this->canGlide() && $this->applyDamage(min($seconds, $this->getMaxDurability() - 1 - $this->getDamage()));
+	}
+
+	public function onClickAir(Player $player, Vector3 $directionVector, array &$returnedItems) : ItemUseResult{
+		$hand = $player->getInteractionHand()->getInventory($player);
+		$armor = $player->getArmorInventory();
+		if($this->getCount() !== 1 || $player->isSpectator() || !$hand->getItemInHand()->equalsExact($this)){
+			return ItemUseResult::FAIL;
+		}
+		$chest = $armor->getChestplate();
+		try{
+			(new WorkstationTransaction($player, [
+				new SlotChangeAction($hand, $hand->getHeldItemIndex(), $this, $chest),
+				new SlotChangeAction($armor, ArmorInventory::SLOT_CHEST, $chest, $this)
+			]))->execute();
+		}catch(TransactionException){
+			return ItemUseResult::FAIL;
+		}
+		return ItemUseResult::SUCCESS;
+	}
 
 	public function getMaxDurability() : int{
 		return 432;
