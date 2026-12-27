@@ -29,6 +29,7 @@ use pocketmine\block\utils\Fallable;
 use pocketmine\block\utils\FallableTrait;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\entity\object\FallingBlock;
+use pocketmine\event\block\BlockFormEvent;
 use pocketmine\item\Durable;
 use pocketmine\item\Item;
 use pocketmine\item\ItemTypeIds;
@@ -38,9 +39,6 @@ use pocketmine\player\Player;
 use pocketmine\world\sound\BlockBreakSound;
 use function max;
 
-/**
- * TODO: loot tables aren't supported, only an explicit hidden item is given back
- */
 class SuspiciousSand extends Opaque implements Fallable{
 	use FallableTrait;
 
@@ -101,9 +99,12 @@ class SuspiciousSand extends Opaque implements Fallable{
 	 */
 	public function brush(int $face = Facing::UP) : bool{
 		$world = $this->position->getWorld();
+		if($world->getBlock($this->position)->getStateId() !== $this->getStateId()){
+			return false;
+		}
 		$tile = $this->getOrCreateTile();
 		$tick = $world->getServer()->getTick();
-		if($tick < $tile->getNextBrushTick()){
+		if($tile->isCompletingBrush() || $tick < $tile->getNextBrushTick()){
 			return false;
 		}
 		$tile->setNextBrushTick($tick + self::BRUSH_COOLDOWN_TICKS);
@@ -117,19 +118,38 @@ class SuspiciousSand extends Opaque implements Fallable{
 			return false;
 		}
 
-		//an unreadable item keeps the block as it is, rather than destroying the data
-		$content = $tile->getHiddenItem();
-		if($content === null || !BlockEventHelper::form($this, $this->getBrushedResult(), $this)){
-			return false;
+		$tile->setCompletingBrush(true);
+		try{
+			$content = $tile->resolveHiddenItem();
+			if($content === null){
+				return false;
+			}
+			$result = $this->getBrushedResult();
+			if(BlockFormEvent::hasHandlers()){
+				$event = new BlockFormEvent($this, $result, $this);
+				$event->call();
+				if($event->isCancelled() || $world->getTile($this->position) !== $tile ||
+					$world->getBlock($this->position)->getStateId() !== $this->getStateId()){
+					return false;
+				}
+				$result = $event->getNewState();
+				// A plugin may edit the contents while handling the event.
+				$content = $tile->resolveHiddenItem();
+				if($content === null){
+					return false;
+				}
+			}
+			$world->setBlock($this->position, $result);
+			if($world->getBlock($this->position) instanceof self){
+				return false;
+			}
+			if(!$content->isNull()){
+				$world->dropItem($this->position->getSide($face)->add(0.5, 0.5, 0.5), $content);
+			}
+			return true;
+		}finally{
+			$tile->setCompletingBrush(false);
 		}
-		//a plugin may have replaced the result with a brushable block, which keeps the content
-		if($world->getBlock($this->position) instanceof self){
-			return false;
-		}
-		if(!$content->isNull()){
-			$world->dropItem($this->position->getSide($face)->add(0.5, 0.5, 0.5), $content);
-		}
-		return true;
 	}
 
 	public function ticksRandomly() : bool{
