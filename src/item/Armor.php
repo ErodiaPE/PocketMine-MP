@@ -60,6 +60,10 @@ class Armor extends Durable{
 		return $this->armorInfo->getDefensePoints();
 	}
 
+	public function getToughness() : int{
+		return $this->armorInfo->getToughness();
+	}
+
 	/**
 	 * @see ArmorInventory
 	 */
@@ -126,11 +130,15 @@ class Armor extends Durable{
 	protected function getUnbreakingDamageReduction(int $amount) : int{
 		if(($unbreakingLevel = $this->getEnchantmentLevel(VanillaEnchantments::UNBREAKING())) > 0){
 			$negated = 0;
+			$remaining = $this->getMaxDurability() - $this->getDamage();
 
 			$chance = 1 / ($unbreakingLevel + 1);
 			for($i = 0; $i < $amount; ++$i){
 				if(mt_rand(1, 100) > 60 && Utils::getRandomFloat() > $chance){ //unbreaking only applies to armor 40% of the time at best
 					$negated++;
+				}elseif($i + 1 - $negated >= $remaining){
+					// The piece has already broken. Don't roll for the rest of a high-Strength hit.
+					return $amount - $remaining;
 				}
 			}
 

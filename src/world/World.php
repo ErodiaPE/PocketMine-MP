@@ -132,9 +132,11 @@ use pocketmine\YmlServerProperties;
 use function abs;
 use function array_chunk;
 use function array_key_exists;
+use function array_key_last;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_pop;
 use function array_sum;
 use function array_values;
 use function assert;
@@ -236,6 +238,11 @@ class World implements ChunkManager{
 	 * @phpstan-var array<ChunkPosHash, Chunk>
 	 */
 	private array $unconfirmedChunks = [];
+
+	private int $autoSaveBudgetNs = 0;
+	/** @var array<ChunkPosHash, Chunk> Ordinary terrain awaiting serialization, still dirty and owned by this world. */
+	private array $deferredAutoSave = [];
+
 	/**
 	 * @var array[][] chunkHash => save states of the tiles, only for chunks which had no entities when they were saved
 	 * @phpstan-var array<int, list<array{CompoundTag, ?int}>>
@@ -595,6 +602,9 @@ class World implements ChunkManager{
 				$this->worldId,
 				$cfg->getPropertyBool(YmlServerProperties::CHUNK_GENERATION_RESERVE_WORKER, false)
 			);
+		if($this->generatorExecutor instanceof AsyncGeneratorExecutor){
+			$this->generatorExecutor->setParallelTerrainEnabled($cfg->getPropertyBool(YmlServerProperties::CHUNK_GENERATION_PARALLEL_TERRAIN, true));
+		}
 
 		$this->chunkPopulationRequestQueue = new \SplQueue();
 		$this->addOnUnloadCallback(function() : void{
@@ -627,6 +637,7 @@ class World implements ChunkManager{
 		$this->tickedBlocksPerSubchunkPerTick = $cfg->getPropertyInt(YmlServerProperties::CHUNK_TICKING_BLOCKS_PER_SUBCHUNK_PER_TICK, self::DEFAULT_TICKED_BLOCKS_PER_SUBCHUNK_PER_TICK);
 		$this->maxConcurrentChunkPopulationTasks = $cfg->getPropertyInt(YmlServerProperties::CHUNK_GENERATION_POPULATION_QUEUE_SIZE, 2);
 
+		$this->autoSaveBudgetNs = min(50, max(0, $cfg->getPropertyInt(YmlServerProperties::CHUNK_SAVING_AUTOSAVE_BUDGET_MS, 0))) * 1_000_000;
 		$this->initRandomTickBlocksFromConfig($cfg);
 
 		$this->timings = new WorldTimings($this);
@@ -860,6 +871,9 @@ class World implements ChunkManager{
 
 	public function setAutoSave(bool $value) : void{
 		$this->autoSave = $value;
+		if(!$value){
+			$this->deferredAutoSave = []; //these chunks are still dirty
+		}
 	}
 
 	/**
@@ -1069,10 +1083,12 @@ class World implements ChunkManager{
 		if(count($targets) === 0){
 			return;
 		}
+		// A listener may cancel or modify the time update for just one recipient.
+		$individual = DataPacketSendEvent::hasHandlers();
 		$standardTargets = [];
 		foreach($targets as $player){
 			$session = $player->getNetworkSession();
-			if($session::class !== NetworkSession::class){
+			if($individual || $session::class !== NetworkSession::class){
 				$session->syncWorldTime($this->time);
 			}else{
 				$standardTargets[] = $player;
@@ -1099,6 +1115,9 @@ class World implements ChunkManager{
 		$this->doingTick = true;
 		try{
 			$this->confirmAutoSave();
+			if($this->deferredAutoSave !== [] && $this->unconfirmedChunks === []){
+				$this->internalSaveChunks(false, true);
+			}
 			$this->actuallyDoTick($currentTick);
 		}finally{
 			$this->doingTick = false;
@@ -1648,7 +1667,10 @@ class World implements ChunkManager{
 	 * @internal
 	 */
 	public function autoSave() : void{
-		if($this->getAutoSave()){
+		if(static::class !== self::class){
+			// Custom worlds may implement save() or saveChunks() themselves.
+			$this->save(false);
+		}elseif($this->getAutoSave()){
 			$this->internalSave(false);
 		}
 	}
@@ -1660,7 +1682,11 @@ class World implements ChunkManager{
 		$timings->startTiming();
 
 		$this->provider->getWorldData()->setTime($this->time);
-		$this->internalSaveChunks($waitForDisk);
+		if($waitForDisk){
+			$this->saveChunks();
+		}else{
+			$this->internalSaveChunks(false);
+		}
 		$this->provider->getWorldData()->save();
 
 		$timings->stopTiming();
@@ -1733,7 +1759,23 @@ class World implements ChunkManager{
 		$this->internalSaveChunks(true);
 	}
 
-	private function internalSaveChunks(bool $waitForDisk) : void{
+	/**
+	 * Consume from the end without copying the whole table on every tick.
+	 * @phpstan-return \Generator<ChunkPosHash, Chunk, void, void>
+	 */
+	private function takeDeferredAutoSave() : \Generator{
+		while($this->deferredAutoSave !== []){
+			$hash = array_key_last($this->deferredAutoSave);
+			$chunk = array_pop($this->deferredAutoSave);
+			// A plugin may have replaced this chunk or attached a tile or entity since the save event.
+			// Leave new objects dirty until the next regular save or unload, outside doTick().
+			if(($this->chunks[$hash] ?? null) === $chunk && $chunk->getTiles() === [] && ($this->entitiesByChunk[$hash] ?? []) === []){
+				yield $hash => $chunk;
+			}
+		}
+	}
+
+	private function internalSaveChunks(bool $waitForDisk, bool $resume = false) : void{
 		$this->timings->syncChunkSave->startTiming();
 		try{
 			foreach($this->unconfirmedChunks as $chunk){
@@ -1741,8 +1783,37 @@ class World implements ChunkManager{
 			}
 			$this->unconfirmedChunks = [];
 			$savedChunks = [];
-			foreach($this->chunks as $chunkHash => $chunk){
+			$canSkip = !$waitForDisk && $this::class === self::class && $this->provider::class === LevelDB::class;
+			// A forced save or overlapping full pass takes ownership of all remaining dirty chunks.
+			// Finish an overlapping pass without a deadline to avoid starving the tail of the queue.
+			$budgeted = $canSkip && $this->autoSaveBudgetNs > 0 && ($resume || $this->deferredAutoSave === []);
+			$deadline = $budgeted ? hrtime(true) + $this->autoSaveBudgetNs : 0;
+			if(!$resume){
+				$this->deferredAutoSave = [];
+			}
+			foreach($resume ? $this->takeDeferredAutoSave() : $this->chunks as $chunkHash => $chunk){
+				if($budgeted && ($this->chunks[$chunkHash] ?? null) !== $chunk){
+					continue; // A previous serialization hook changed the loaded chunks during iteration.
+				}
 				self::getXZ($chunkHash, $chunkX, $chunkZ);
+				if($canSkip && $chunk::class === Chunk::class && !$chunk->isTerrainDirty() &&
+					$chunk->getTiles() === [] && ($this->entitiesByChunk[$chunkHash] ?? []) === [] &&
+					($this->savedTileStates[$chunkHash] ?? null) === [] &&
+					$this->provider->canSkipEmptyChunkSave($chunkX, $chunkZ, $chunk->isPopulated())){
+					continue;
+				}
+				if($budgeted && $savedChunks !== [] && hrtime(true) >= $deadline){
+					if($resume){
+						$this->deferredAutoSave[$chunkHash] = $chunk;
+						break;
+					}
+					// Keep entity and tile serialization hooks in the WorldSaveEvent tick.
+					if($chunk::class === Chunk::class && $chunk->isTerrainDirty() &&
+						$chunk->getTiles() === [] && ($this->entitiesByChunk[$chunkHash] ?? []) === []){
+						$this->deferredAutoSave[$chunkHash] = $chunk;
+						continue;
+					}
+				}
 				$revisions = $chunk->getBlockRevisions();
 				$savedChunks[$chunkHash] = [$chunk, $revisions, $this->writeChunk($chunkX, $chunkZ, $chunk)];
 			}
@@ -2043,6 +2114,47 @@ class World implements ChunkManager{
 	}
 
 	/**
+	 * Check the complete one-block margin for shapes extending into the query, even across section boundaries.
+	 * Limit this extra work to small movement queries (at most eight sections).
+	 * @param int[] $collisionInfo
+	 */
+	private function isCollisionAreaEmpty(int $minX, int $minY, int $minZ, int $maxX, int $maxY, int $maxZ, array $collisionInfo) : bool{
+		$startX = ($minX - 1) >> Chunk::COORD_BIT_SIZE;
+		$endX = ($maxX + 1) >> Chunk::COORD_BIT_SIZE;
+		$startZ = ($minZ - 1) >> Chunk::COORD_BIT_SIZE;
+		$endZ = ($maxZ + 1) >> Chunk::COORD_BIT_SIZE;
+		$startY = max($minY - 1, $this->minY) >> SubChunk::COORD_BIT_SIZE;
+		$endY = min($maxY + 1, $this->maxY - 1) >> SubChunk::COORD_BIT_SIZE;
+		if($endX - $startX > 1 || $endZ - $startZ > 1 || $endY - $startY > 1){
+			return false;
+		}
+		for($x = $startX; $x <= $endX; ++$x){
+			for($z = $startZ; $z <= $endZ; ++$z){
+				$hash = morton2d_encode($x, $z);
+				// Direct section replacements do not invalidate cached collision shapes.
+				if(isset($this->blockCollisionBoxCache[$hash])){
+					return false;
+				}
+				$chunk = $this->chunks[$hash] ?? null;
+				if($chunk === null){
+					continue;
+				}
+				if($chunk::class !== Chunk::class){
+					return false;
+				}
+				for($y = $startY; $y <= $endY; ++$y){
+					$section = $chunk->getSubChunk($y);
+					if($section::class !== SubChunk::class || !$section->isEmptyFast() ||
+						$collisionInfo[$section->getEmptyBlockId()] !== RuntimeBlockStateRegistry::COLLISION_NONE){
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * @return AxisAlignedBB[]
 	 * @phpstan-return list<AxisAlignedBB>
 	 */
@@ -2069,6 +2181,10 @@ class World implements ChunkManager{
 			if($subChunk === null || ($subChunk->isEmptyFast() && $collisionInfo[$subChunk->getEmptyBlockId()] === RuntimeBlockStateRegistry::COLLISION_NONE)){
 				return [];
 			}
+		}elseif(!isset($this->blockCollisionBoxCache[morton2d_encode($minX >> Chunk::COORD_BIT_SIZE, $minZ >> Chunk::COORD_BIT_SIZE)]) &&
+			$this::class === self::class && $minY >= $this->minY && $maxY < $this->maxY &&
+			$this->isCollisionAreaEmpty($minX, $minY, $minZ, $maxX, $maxY, $maxZ, $collisionInfo)){
+			return [];
 		}
 
 		for($z = $minZ; $z <= $maxZ; ++$z){
@@ -3150,6 +3266,9 @@ class World implements ChunkManager{
 		}
 
 		$this->chunks[$chunkHash] = $chunk;
+		if($oldChunk !== $chunk){
+			unset($this->deferredAutoSave[$chunkHash]);
+		}
 		unset($this->knownUngeneratedChunks[$chunkHash]);
 		unset($this->randomTickSubChunks[$chunkHash]);
 
@@ -3731,7 +3850,11 @@ class World implements ChunkManager{
 		}
 
 		unset($this->chunks[$chunkHash]);
+		unset($this->deferredAutoSave[$chunkHash]);
 		unset($this->savedTileStates[$chunkHash]);
+		if($this->provider::class === LevelDB::class){
+			$this->provider->forgetEmptyChunkSave($x, $z);
+		}
 		$this->blockCacheSize -= count($this->blockCache[$chunkHash] ?? []);
 		unset($this->blockCache[$chunkHash]);
 		unset($this->blockCollisionBoxCache[$chunkHash]);

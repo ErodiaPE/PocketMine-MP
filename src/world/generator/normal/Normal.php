@@ -43,9 +43,12 @@ use pocketmine\world\generator\populator\GroundCover;
 use pocketmine\world\generator\populator\Ore;
 use pocketmine\world\generator\populator\Populator;
 use pocketmine\world\World;
+use function array_values;
 use function ceil;
+use function fastnoise_normal_terrain;
 use function floor;
 use function fmod;
+use function function_exists;
 use function is_int;
 use function max;
 use function min;
@@ -188,43 +191,70 @@ class Normal extends Generator{
 			z: $chunkZ * Chunk::EDGE_LENGTH
 		);
 
-		$minNoiseSubChunk = (int) floor($noiseMin / SubChunk::EDGE_LENGTH);
-		foreach($chunk->getSubChunks() as $y => $subChunk){
-			if($y >= 0 && $y < $minNoiseSubChunk){
-				//Everything above 0 and below noiseMin is always solid stone, which can be flood-filled instead of
-				//setting the blocks one at a time - this is vastly faster
-				$blocks = [new PalettedBlockArray($stone)];
-			}else{
-				$blocks = [];
+		$packed = null;
+		if($this::class === self::class && $chunk::class === Chunk::class && $noiseMin >= 0 && $noiseMax < World::Y_MAX &&
+			function_exists('fastnoise_normal_terrain')){
+			try{
+				$packed = fastnoise_normal_terrain($noise, array_values($minNoiseHeights), array_values($maxNoiseHeights),
+					$noiseMin, $noiseMax, $this->waterHeight, Block::EMPTY_STATE_ID, $bedrock, $stone, $stillWater);
+			}catch(\ValueError){
+				// Custom biome elevations may fall outside the native generator's supported range.
 			}
-			$chunk->setSubChunk($y, new SubChunk(Block::EMPTY_STATE_ID, $blocks, clone $biomeArray));
 		}
-
-		for($x = 0; $x < Chunk::EDGE_LENGTH; ++$x){
-			for($z = 0; $z < Chunk::EDGE_LENGTH; ++$z){
-				$chunk->setBlockStateId($x, 0, $z, $bedrock);
-
-				$columnIndex = World::chunkHash($x, $z);
-				$minSum = $minNoiseHeights[$columnIndex];
-				$maxSum = $maxNoiseHeights[$columnIndex];
-				$maxBlockY = max($maxSum, $this->waterHeight);
-				$smoothHeight = ($maxSum - $minSum) / 2;
-
-				//Everything below minSum is always solid stone - we already flood-filled the subchunks below though, so
-				//we only need to fill the gap in the column here
-				for($y = $minNoiseSubChunk * SubChunk::EDGE_LENGTH; $y < $minSum; $y++){
-					$chunk->setBlockStateId($x, $y, $z, $stone);
+		if($packed !== null){
+			for($y = Chunk::MIN_SUBCHUNK_INDEX; $y <= Chunk::MAX_SUBCHUNK_INDEX; ++$y){
+				$blocks = isset($packed[$y]) ? [PalettedBlockArray::fromData(...$packed[$y])] : [];
+				$chunk->setSubChunk($y, new SubChunk(Block::EMPTY_STATE_ID, $blocks, clone $biomeArray));
+			}
+		}else{
+			$minNoiseSubChunk = (int) floor($noiseMin / SubChunk::EDGE_LENGTH);
+			foreach($chunk->getSubChunks() as $y => $subChunk){
+				if($y >= 0 && $y < $minNoiseSubChunk){
+					//Everything above 0 and below noiseMin is always solid stone, which can be flood-filled instead of
+					//setting the blocks one at a time - this is vastly faster
+					$blocks = [new PalettedBlockArray($stone)];
+				}else{
+					$blocks = [];
 				}
-				for($y = (int) floor($minSum); $y <= $maxBlockY; ++$y){
-					//noiseValue would anyway be <= 0 above maxSum because the smoothing term is >= 1
-					$noiseValue = $y > $noiseMax ?
-						-1 :
-						$noise[$x][$z][$y - $noiseMin] - 1 / $smoothHeight * ($y - $smoothHeight - $minSum);
+				$chunk->setSubChunk($y, new SubChunk(Block::EMPTY_STATE_ID, $blocks, clone $biomeArray));
+			}
 
-					if($noiseValue > 0){
-						$chunk->setBlockStateId($x, $y, $z, $stone);
-					}elseif($y <= $this->waterHeight){
-						$chunk->setBlockStateId($x, $y, $z, $stillWater);
+			// All sections have just been replaced and marked dirty. Keep virtual setters for custom chunks.
+			$sections = $chunk::class === Chunk::class ? $chunk->getSubChunks() : null;
+			for($x = 0; $x < Chunk::EDGE_LENGTH; ++$x){
+				for($z = 0; $z < Chunk::EDGE_LENGTH; ++$z){
+					($sections[0] ?? $chunk)->setBlockStateId($x, 0, $z, $bedrock);
+
+					$columnIndex = World::chunkHash($x, $z);
+					$minSum = $minNoiseHeights[$columnIndex];
+					$maxSum = $maxNoiseHeights[$columnIndex];
+					$maxBlockY = max($maxSum, $this->waterHeight);
+					$smoothHeight = ($maxSum - $minSum) / 2;
+
+					//Everything below minSum is always solid stone - we already flood-filled the subchunks below though, so
+					//we only need to fill the gap in the column here
+					for($y = $minNoiseSubChunk * SubChunk::EDGE_LENGTH; $y < $minSum; $y++){
+						if(isset($sections[$y >> SubChunk::COORD_BIT_SIZE])){
+							$sections[$y >> SubChunk::COORD_BIT_SIZE]->setBlockStateId($x, $y & SubChunk::COORD_MASK, $z, $stone);
+						}else{
+							$chunk->setBlockStateId($x, $y, $z, $stone);
+						}
+					}
+					for($y = (int) floor($minSum); $y <= $maxBlockY; ++$y){
+						//noiseValue would anyway be <= 0 above maxSum because the smoothing term is >= 1
+						$noiseValue = $y > $noiseMax ?
+							-1 :
+							$noise[$x][$z][$y - $noiseMin] - 1 / $smoothHeight * ($y - $smoothHeight - $minSum);
+
+						if($noiseValue <= 0 && $y > $this->waterHeight){
+							continue;
+						}
+						$state = $noiseValue > 0 ? $stone : $stillWater;
+						if(isset($sections[$y >> SubChunk::COORD_BIT_SIZE])){
+							$sections[$y >> SubChunk::COORD_BIT_SIZE]->setBlockStateId($x, $y & SubChunk::COORD_MASK, $z, $state);
+						}else{
+							$chunk->setBlockStateId($x, $y, $z, $state);
+						}
 					}
 				}
 			}

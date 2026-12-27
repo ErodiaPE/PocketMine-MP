@@ -32,6 +32,9 @@ use pocketmine\world\ChunkListener;
 use pocketmine\world\ChunkListenerNoOpTrait;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\World;
+use function func_get_arg;
+use function func_num_args;
+use function is_bool;
 use function is_string;
 use function spl_object_id;
 use function strlen;
@@ -44,11 +47,19 @@ class ChunkCache implements ChunkListener{
 	private static array $instances = [];
 
 	/**
-	 * Fetches the ChunkCache instance for the given world. This lazily creates cache systems as needed.
-	 *
-	 * @param bool $clientCache true to get chunks for clients which cache blobs, see {@link ClientChunkBlobs}
+	 * Keep the two-parameter declaration required by Axolotl plugin overrides.
+	 * Erodia callers passing a third positional argument still get a separate blob cache.
 	 */
-	public static function getInstance(World $world, Compressor $compressor, bool $clientCache = false) : self{
+	public static function getInstance(World $world, Compressor $compressor) : self{
+		$clientCache = func_num_args() > 2 ? func_get_arg(2) : false;
+		if(!is_bool($clientCache)){
+			throw new \TypeError("Expected a boolean for the client cache flag");
+		}
+		return self::getInstanceForClient($world, $compressor, $clientCache);
+	}
+
+	/** @internal */
+	public static function getInstanceForClient(World $world, Compressor $compressor, bool $clientCache) : self{
 		$worldId = spl_object_id($world);
 		$compressorId = spl_object_id($compressor);
 		$cacheId = $compressorId . ($clientCache ? ":blobs" : "");

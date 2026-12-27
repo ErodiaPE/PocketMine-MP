@@ -200,6 +200,8 @@ class NetworkSession{
 	 * @phpstan-var list<string>
 	 */
 	private array $sendBuffer = [];
+	private int $measuredSendBufferPackets = 0;
+	private int $measuredSendBufferLength = 0;
 	/**
 	 * @var PromiseResolver[]
 	 * @phpstan-var list<PromiseResolver<true>>
@@ -789,6 +791,8 @@ class NetworkSession{
 					$batch = $stream->getData();
 				}
 				$this->sendBuffer = [];
+				$this->measuredSendBufferPackets = 0;
+				$this->measuredSendBufferLength = 0;
 				$ackPromises = $this->sendBufferAckPromises;
 				$this->sendBufferAckPromises = [];
 				//these packets were already potentially buffered for up to 50ms - make sure the transport layer doesn't
@@ -804,15 +808,20 @@ class NetworkSession{
 	 * Returns the maximum length the send buffer could have once the packets are put together in a batch.
 	 */
 	private function getSendBufferLength() : int{
-		$length = 0;
-		foreach($this->sendBuffer as $buffer){
-			$length += strlen($buffer) + 5; //5 = max length of a varint length prefix
+		// Only the async compression threshold uses this. Callbacks can append packets between eligibility
+		// checks, so count just the new suffix and avoid extra work when enqueuing packets.
+		$count = count($this->sendBuffer);
+		$length = $this->measuredSendBufferLength;
+		for($i = $this->measuredSendBufferPackets; $i < $count; ++$i){
+			$length += strlen($this->sendBuffer[$i]) + 5; //5 = max length of a varint length prefix
 		}
-		return $length;
+		$this->measuredSendBufferPackets = $count;
+		return $this->measuredSendBufferLength = $length;
 	}
 
 	private function canUseNativeBatchFlush() : bool{
-		return $this->compressor instanceof ZlibCompressor &&
+		return $this->encodedPayload === null &&
+			$this->compressor instanceof ZlibCompressor &&
 			$this->enableCompression &&
 			!$this->forceAsyncCompression &&
 			(!$this->server->isNetworkCompressionAsync() || $this->getSendBufferLength() < $this->server->getNetworkCompressionAsyncThreshold()) &&
@@ -831,10 +840,15 @@ class NetworkSession{
 	public static function flushSendBuffers(array $sessions) : void{
 		// Flush ineligible sessions first so callbacks cannot invalidate snapshotted batches.
 		foreach($sessions as $session){
-			if(!$session->connected || $session->info === null || count($session->sendBuffer) === 0){
+			if(!$session->connected || $session->info === null){
 				continue;
 			}
-			if(!$session->canUseNativeBatchFlush()){
+			// A pending send may append to another session's buffer. Finish those callbacks before
+			// capturing the first batch, otherwise the callback's packets can be lost when we clear it.
+			if($session->encodedPayload !== null){
+				$session->sendEncodedPayload();
+			}
+			if($session->connected && $session->info !== null && count($session->sendBuffer) > 0 && !$session->canUseNativeBatchFlush()){
 				$session->flushGamePacketQueue();
 			}
 		}
@@ -862,43 +876,50 @@ class NetworkSession{
 			$compressor = $compressors[$compressorId];
 			$compressorBatches = [];
 			$compressorEncryptors = [];
+			$fallback = [];
 			foreach($sessionIds as $id){
 				$session = $sessions[$id];
-				$session->sendEncodedPayload();
 				if(!$session->connected || $session->info === null || count($session->sendBuffer) === 0){
 					continue;
 				}
 				if($session->compressor !== $compressor || !$session->canUseNativeBatchFlush()){
-					$session->flushGamePacketQueue();
+					// No transport callbacks between capturing the first buffer and installing the results.
+					$fallback[] = $session;
 					continue;
 				}
 				$compressorBatches[$id] = $session->sendBuffer;
 				$compressorEncryptors[$id] = $session->cipher?->getNativeEncryptor();
 			}
-			if(count($compressorBatches) === 0){
-				continue;
-			}
-			Timings::$playerNetworkSend->startTiming();
-			try{
-				Timings::$playerNetworkSendCompressSessionBuffer->startTiming();
+			if($compressorBatches !== []){
+				Timings::$playerNetworkSend->startTiming();
 				try{
-					$payloads = $compressor->encodeBatches($compressorBatches, $compressorEncryptors);
+					Timings::$playerNetworkSendCompressSessionBuffer->startTiming();
+					try{
+						$payloads = $compressor->encodeBatches($compressorBatches, $compressorEncryptors);
+					}finally{
+						Timings::$playerNetworkSendCompressSessionBuffer->stopTiming();
+					}
+					//Sending to one session may cause packets to be sent to another one. All the payloads must be registered
+					//first, because the encrypted payloads have to arrive in the order they were encrypted.
+					foreach($payloads as $id => $payload){
+						$session = $sessions[$id];
+						$session->encodedPayload = [$payload, $session->sendBufferAckPromises];
+						$session->sendBuffer = [];
+						$session->measuredSendBufferPackets = 0;
+						$session->measuredSendBufferLength = 0;
+						$session->sendBufferAckPromises = [];
+					}
+					foreach($payloads as $id => $_){
+						$sessions[$id]->sendEncodedPayload();
+					}
 				}finally{
-					Timings::$playerNetworkSendCompressSessionBuffer->stopTiming();
+					Timings::$playerNetworkSend->stopTiming();
 				}
-				//Sending to one session may cause packets to be sent to another one. All the payloads must be registered
-				//first, because the encrypted payloads have to arrive in the order they were encrypted.
-				foreach($payloads as $id => $payload){
-					$session = $sessions[$id];
-					$session->encodedPayload = [$payload, $session->sendBufferAckPromises];
-					$session->sendBuffer = [];
-					$session->sendBufferAckPromises = [];
+			}
+			foreach($fallback as $session){
+				if($session->connected && $session->info !== null){
+					$session->flushGamePacketQueue();
 				}
-				foreach($payloads as $id => $_){
-					$sessions[$id]->sendEncodedPayload();
-				}
-			}finally{
-				Timings::$playerNetworkSend->stopTiming();
 			}
 		}
 	}
@@ -1560,7 +1581,7 @@ class NetworkSession{
 	public function startUsingChunk(int $chunkX, int $chunkZ, \Closure $onCompletion) : void{
 		$world = $this->player->getLocation()->getWorld();
 		$blobs = $this->clientChunkBlobs?->isFull() === false ? $this->clientChunkBlobs : null;
-		$promiseOrPacket = ChunkCache::getInstance($world, $this->compressor, $blobs !== null)->request($chunkX, $chunkZ);
+		$promiseOrPacket = ChunkCache::getInstanceForClient($world, $this->compressor, $blobs !== null)->request($chunkX, $chunkZ);
 		if(is_string($promiseOrPacket)){
 			$this->sendChunkPacket($blobs?->add($promiseOrPacket) ?? $promiseOrPacket, $onCompletion, $world);
 			return;

@@ -29,8 +29,14 @@ use pocketmine\scheduler\AsyncPoolWorkerEntry;
 use pocketmine\snooze\SleeperHandler;
 use pocketmine\thread\ThreadSafeClassLoader;
 use pocketmine\utils\MainLogger;
+use pocketmine\world\format\Chunk;
+use pocketmine\world\format\io\FastChunkSerializer;
 use pocketmine\world\generator\Flat;
+use pocketmine\world\generator\hell\Nether;
+use pocketmine\world\generator\normal\Normal;
 use pocketmine\world\World;
+use function array_filter;
+use function array_map;
 use function define;
 use function defined;
 use function dirname;
@@ -97,6 +103,81 @@ final class AsyncGeneratorExecutorTest extends TestCase{
 			self::assertSame(4, $populated);
 		}finally{
 			$pool->shutdown();
+		}
+	}
+
+	public function testParallelTerrainMatchesSingleWorkerAndCompletesOnce() : void{
+		if(!defined('pocketmine\\COMPOSER_AUTOLOADER_PATH')){
+			define('pocketmine\\COMPOSER_AUTOLOADER_PATH', dirname(__DIR__, 5) . '/vendor/autoload.php');
+		}
+		$logger = new MainLogger(null, false, "Main", new \DateTimeZone('UTC'));
+		$pool = new AsyncPool(4, 1024, new ThreadSafeClassLoader(), $logger, new SleeperHandler());
+		$serial = new AsyncPool(1, 1024, new ThreadSafeClassLoader(), $logger, new SleeperHandler());
+		try{
+			$drain = static function() use ($pool, $serial) : void{
+				$timeout = microtime(true) + 30;
+				do{
+					$busy = $pool->collectTasks();
+					$busy = $serial->collectTasks() || $busy;
+					if(microtime(true) > $timeout){
+						self::fail("Timed out waiting for population");
+					}
+					usleep(1000);
+				}while($busy);
+			};
+			foreach([Normal::class, Nether::class] as $class){
+				$setup = new GeneratorExecutorSetupParameters(World::Y_MIN, World::Y_MAX, -18449, $class, "");
+				$parallel = new AsyncGeneratorExecutor($logger, $pool, $setup, reserveWorker: true);
+				$single = new AsyncGeneratorExecutor($logger, $serial, $setup);
+				$adjacent = [];
+				for($x = -1; $x <= 1; ++$x){
+					for($z = -1; $z <= 1; ++$z){
+						if($x !== 0 || $z !== 0){
+							$adjacent[World::chunkHash($x, $z)] = null;
+						}
+					}
+				}
+				$parallel->populate(-16, 1, null, $adjacent, static function(Chunk $chunk, array $neighbours) : void{
+					self::assertTrue($chunk->isPopulated());
+					self::assertCount(8, $neighbours);
+				});
+				self::assertCount(1, array_filter($pool->getTaskQueueSizes(), static fn(int $size) => $size > 0));
+				$drain();
+				$parallel->setParallelTerrainEnabled(true);
+
+				$results = [];
+				$center = null;
+				for($i = 0; $i < 3; ++$i){
+					if($i === 1){
+						$center = new Chunk([], false);
+						$adjacent[World::chunkHash(-1, -1)] = new Chunk([], true);
+					}
+					foreach([$parallel, $single] as $j => $executor){
+						$executor->populate(-16 + $i, 1, $center, $adjacent, static function(Chunk $chunk, array $neighbours) use (&$results, $i, $j) : void{
+							self::assertTrue($chunk->isPopulated());
+							self::assertArrayNotHasKey($j, $results[$i] ?? [], "Duplicate completion");
+							$results[$i][$j] = array_map(FastChunkSerializer::serializeTerrain(...), [0 => $chunk] + $neighbours);
+						});
+					}
+					if($i === 0){
+						self::assertSame([0, 1, 2], $pool->getRunningWorkers());
+						$drain(); // Also split the next request, which includes existing terrain.
+					}
+				}
+				// Unregistration must be ordered after even the last publishing task on each worker.
+				$parallel->shutdown();
+				$single->shutdown();
+				$drain();
+				self::assertCount(3, $results);
+				foreach($results as $pair){
+					self::assertArrayHasKey(0, $pair);
+					self::assertArrayHasKey(1, $pair);
+					self::assertSame($pair[1], $pair[0]);
+				}
+			}
+		}finally{
+			$pool->shutdown();
+			$serial->shutdown();
 		}
 	}
 }
