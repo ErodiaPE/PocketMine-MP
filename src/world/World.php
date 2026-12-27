@@ -3080,6 +3080,10 @@ class World implements ChunkManager{
 
 			$ev->call();
 			if(!$ev->isCancelled()){
+				if($ev->useBlock() && $blockClicked instanceof \pocketmine\block\Lodestone && $blockClicked->bindCompass($item, $player, $returnedItems)){
+					SculkVibration::emit($blockClicked->getPosition(), 10, $player);
+					return true;
+				}
 				if($ev->useBlock() && $blockClicked->onInteract($item, $face, $clickVector, $player, $returnedItems)){
 					$closing = ($blockClicked instanceof Door || $blockClicked instanceof Trapdoor || $blockClicked instanceof FenceGate) && !$blockClicked->isOpen();
 					SculkVibration::emit($blockClicked->getPosition(), $closing ? 9 : 10, $player);

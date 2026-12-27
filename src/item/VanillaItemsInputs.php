@@ -394,7 +394,7 @@ final class VanillaItemsInputs extends RegistrySource{
 	}
 
 	private function registerPlainItems() : void{
-		self::register("lodestone_compass", fn(IID $id) => new Item($id, "Lodestone Compass", [EnchantmentTags::COMPASS]));
+		self::register("lodestone_compass", fn(IID $id) => new LodestoneCompass($id, "Lodestone Compass", [EnchantmentTags::COMPASS]));
 		foreach([
 			"armadillo_scute", "board", "breeze_rod", "camera", "ender_eye", "filled_map", "ice_ball",
 			"lead", "ominous_trial_key", "photo_item", "portfolio", "rapid_fertilizer",

@@ -28,6 +28,7 @@ namespace pocketmine\block;
 
 use pmmp\encoding\BE;
 use pmmp\encoding\LE;
+use pocketmine\block\tile\Lodestone as LodestoneTile;
 use pocketmine\block\tile\Spawnable;
 use pocketmine\block\tile\Tile;
 use pocketmine\block\utils\SupportType;
@@ -392,6 +393,9 @@ class Block{
 		$oldTile = $world->getTile($this->position);
 		if($oldTile !== null){
 			if($tileType === null || !($oldTile instanceof $tileType)){
+				if($oldTile instanceof LodestoneTile && $oldTile->getTrackingHandle() > 0){
+					\pocketmine\world\LodestoneTracking::forServer($world->getServer())->destroy($oldTile);
+				}
 				$oldTile->close();
 				$oldTile = null;
 			}elseif($oldTile instanceof Spawnable){

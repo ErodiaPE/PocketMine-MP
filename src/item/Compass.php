@@ -25,4 +25,23 @@ namespace pocketmine\item;
 
 class Compass extends Item{
 
+	/**
+	 * @param Item[] &$returnedItems
+	 */
+	public static function bindToLodestone(Compass &$item, int $handle, bool $finiteResources, array &$returnedItems) : void{
+		if($item instanceof LodestoneCompass && $item->getTrackingHandle() === $handle){
+			return;
+		}
+
+		$linked = VanillaItems::LODESTONE_COMPASS();
+		$linked->setNamedTag((clone $item->getNamedTag())->setInt(LodestoneCompass::TAG_TRACKING_HANDLE, $handle));
+		if($item->getCount() === 1){
+			$item = $linked;
+		}else{
+			if($finiteResources){
+				$item->setCount($item->getCount() - 1);
+			}
+			$returnedItems[] = $linked;
+		}
+	}
 }

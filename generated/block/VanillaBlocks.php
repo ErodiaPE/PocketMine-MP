@@ -593,7 +593,7 @@ final class VanillaBlocks{
 	private static Flower $_mLILY_OF_THE_VALLEY;
 	private static WaterLily $_mLILY_PAD;
 	private static LitPumpkin $_mLIT_PUMPKIN;
-	private static Opaque $_mLODESTONE;
+	private static Lodestone $_mLODESTONE;
 	private static Loom $_mLOOM;
 	private static Magma $_mMAGMA;
 	private static WoodenButton $_mMANGROVE_BUTTON;
@@ -1596,7 +1596,7 @@ final class VanillaBlocks{
 			"lily_of_the_valley" => fn(Flower $v) => self::$_mLILY_OF_THE_VALLEY = $v,
 			"lily_pad" => fn(WaterLily $v) => self::$_mLILY_PAD = $v,
 			"lit_pumpkin" => fn(LitPumpkin $v) => self::$_mLIT_PUMPKIN = $v,
-			"lodestone" => fn(Opaque $v) => self::$_mLODESTONE = $v,
+			"lodestone" => fn(Lodestone $v) => self::$_mLODESTONE = $v,
 			"loom" => fn(Loom $v) => self::$_mLOOM = $v,
 			"magma" => fn(Magma $v) => self::$_mMAGMA = $v,
 			"mangrove_button" => fn(WoodenButton $v) => self::$_mMANGROVE_BUTTON = $v,
@@ -4816,7 +4816,7 @@ final class VanillaBlocks{
 		return clone self::$_mLIT_PUMPKIN;
 	}
 
-	public static function LODESTONE() : Opaque{
+	public static function LODESTONE() : Lodestone{
 		if(!isset(self::$_mLODESTONE)){ self::init(); }
 		return clone self::$_mLODESTONE;
 	}

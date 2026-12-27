@@ -24,13 +24,38 @@ declare(strict_types=1);
 namespace pocketmine\block\tile;
 
 use pocketmine\nbt\tag\CompoundTag;
+use pocketmine\nbt\tag\IntTag;
 
 class Lodestone extends Spawnable{
-	use PreservedTagsTrait;
+	use PreservedTagsTrait{
+		readSaveData as private readPreservedSaveData;
+	}
 
-	private const PRESERVED_TAGS = ["trackingHandle"];
+	private const TAG_TRACKING_HANDLE = "trackingHandle";
+	private const PRESERVED_TAGS = [self::TAG_TRACKING_HANDLE];
+
+	// Handles belong to a position. Placing an item must never restore a previous binding.
+	public function getCleanedNBT() : ?CompoundTag{ return null; }
+
+	public function copyDataFromItem(\pocketmine\item\Item $item) : void{}
+
+	public function readSaveData(CompoundTag $nbt) : void{
+		$this->readPreservedSaveData($nbt);
+		$this->clearSpawnCompoundCache();
+	}
+
+	public function getTrackingHandle() : int{
+		$tag = $this->preserved?->getTag(self::TAG_TRACKING_HANDLE);
+		return $tag instanceof IntTag ? $tag->getValue() : 0;
+	}
+
+	public function setTrackingHandle(int $handle) : void{
+		$this->preserved ??= new CompoundTag();
+		$this->preserved->setInt(self::TAG_TRACKING_HANDLE, $handle);
+		$this->clearSpawnCompoundCache();
+	}
 
 	protected function addAdditionalSpawnData(CompoundTag $nbt) : void{
-		//NOOP
+		$nbt->setInt(self::TAG_TRACKING_HANDLE, $this->getTrackingHandle());
 	}
 }
