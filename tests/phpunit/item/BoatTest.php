@@ -140,6 +140,22 @@ final class BoatTest extends TestCase{
 		self::assertSame(120.0, $entity->getLocation()->yaw);
 	}
 
+	public function testCustomItemDataSurvivesPlacementAndReload() : void{
+		$this->setBlock(VanillaBlocks::WATER(), 8, 63, 8);
+		$original = BoatType::OAK->asItem()->setCustomName("Ferry")->setLore(["Item data survives placement"]);
+		$original->getNamedTag()->setString("testPluginData", "marker");
+		$returnedItems = [];
+		self::assertSame(ItemUseResult::SUCCESS, (clone $original)->onClickAir($this->createPlayer(new Vector3(8.5, 66, 8.5)), new Vector3(0, -1, 0), $returnedItems));
+		$boat = $this->spawned[0];
+		self::assertInstanceOf(BoatEntity::class, $boat);
+		self::assertTrue($boat->getBoatItem()->equalsExact($original));
+
+		$loaded = new BoatEntity($boat->getLocation(), $boat->saveNBT());
+		self::assertTrue($loaded->getBoatItem()->equalsExact($original));
+		$loaded->setNameTag("");
+		self::assertFalse($loaded->getBoatItem()->hasCustomName());
+	}
+
 	public function testBlockUsePlacesBoatOnGround() : void{
 		$ground = $this->setBlock(VanillaBlocks::STONE(), 8, 63, 8);
 		$above = $this->setBlock(VanillaBlocks::AIR(), 8, 64, 8);

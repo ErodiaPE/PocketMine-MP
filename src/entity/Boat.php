@@ -68,10 +68,12 @@ class Boat extends Entity{
 	/** Bedrock reports the hull anchor, while Entity uses the bottom of the collision box. */
 	public const NETWORK_OFFSET = 0.375;
 	private const TAG_VARIANT = "Variant"; // TAG_Int
+	private const TAG_ITEM_DATA = "PMMP_BoatItemData"; // TAG_Compound
 
 	/** @var list<Player> */
 	private array $passengers = [];
 	private ?BoatMovement $controls = null;
+	private ?CompoundTag $itemData = null;
 	private bool $resting = false;
 	private bool $ejecting = false;
 
@@ -99,13 +101,19 @@ class Boat extends Entity{
 		if($variant instanceof IntTag){
 			$this->boatType = BoatTypeIdMap::getInstance()->fromId($variant->getValue()) ?? BoatType::OAK;
 		}
+		$itemData = $nbt->getTag(self::TAG_ITEM_DATA);
+		$this->itemData = $itemData instanceof CompoundTag ? clone $itemData : null;
 		$this->setMaxHealth(4);
 		$this->setHealth(4);
 		$this->networkPropertiesDirty = true;
 	}
 
 	public function saveNBT() : CompoundTag{
-		return parent::saveNBT()->setInt(self::TAG_VARIANT, BoatTypeIdMap::getInstance()->toId($this->boatType));
+		$nbt = parent::saveNBT()->setInt(self::TAG_VARIANT, BoatTypeIdMap::getInstance()->toId($this->boatType));
+		if($this->itemData !== null){
+			$nbt->setTag(self::TAG_ITEM_DATA, clone $this->itemData);
+		}
+		return $nbt;
 	}
 
 	public function canSaveWithChunk() : bool{
@@ -118,12 +126,19 @@ class Boat extends Entity{
 		return $this->getBoatItem();
 	}
 
+	/** @internal Remembers the custom name, lore and other data of the item used to place this boat. */
+	public function setItemData(BoatItem $item) : void{
+		$data = $item->getNamedTag();
+		$this->itemData = $data->getCount() > 0 ? clone $data : null;
+		$this->setNameTag($item->getCustomName());
+	}
+
 	public function getBoatItem() : BoatItem{
 		$item = $this->boatType->asItem($this instanceof ChestBoat);
-		if($this->getNameTag() !== ""){
-			$item->setCustomName($this->getNameTag());
+		if($this->itemData !== null){
+			$item->setNamedTag(clone $this->itemData);
 		}
-		return $item;
+		return $item->setCustomName($this->getNameTag());
 	}
 
 	/** @return list<Player> */

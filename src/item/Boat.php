@@ -188,9 +188,7 @@ class Boat extends Item{
 
 		$location = new Location($x, $y, $z, $world, $player->getLocation()->yaw + 90, 0);
 		$boat = $this->hasChest ? new ChestBoat($location, null, $this->boatType) : new BoatEntity($location, null, $this->boatType);
-		if($this->hasCustomName()){
-			$boat->setNameTag($this->getCustomName());
-		}
+		$boat->setItemData($this);
 		$boat->spawnToAll();
 		$this->pop();
 		return ItemUseResult::SUCCESS;
