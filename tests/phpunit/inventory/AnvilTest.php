@@ -77,6 +77,12 @@ final class AnvilTest extends TestCase{
 		return $item;
 	}
 
+	public function testImpalingUsesBedrockCost() : void{
+		$enchantment = new EnchantmentInstance(VanillaEnchantments::IMPALING(), 5);
+		self::assertSame(5, AnvilRecipe::calculate(VanillaItems::TRIDENT(), VanillaItems::ENCHANTED_BOOK()->addEnchantment($enchantment), null)?->levelCost);
+		self::assertSame(10, AnvilRecipe::calculate(VanillaItems::TRIDENT(), VanillaItems::TRIDENT()->addEnchantment($enchantment), null)?->levelCost);
+	}
+
 	/** @return iterable<string, array{Durable, Item, Item}> */
 	public static function repairMaterials() : iterable{
 		yield "iron tools" => [VanillaItems::IRON_SWORD(), VanillaItems::IRON_INGOT(), VanillaItems::GOLD_INGOT()];
