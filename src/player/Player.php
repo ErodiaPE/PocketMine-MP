@@ -257,6 +257,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	protected ?Inventory $currentWindow = null;
 	private bool $returningWorkstationItems = false;
 	private ?Boat $vehicle = null;
+	private ?float $windChargeLaunchY = null;
 	/** @var Inventory[] */
 	protected array $permanentWindows = [];
 	protected PlayerCursorInventory $cursorInventory;
@@ -673,7 +674,13 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		return !$this->isSpectator() && parent::canBeCollidedWith();
 	}
 
+	/** @internal Only the drop below the launch point contributes to landing damage. */
+	public function setWindChargeFallProtection(float $launchY) : void{
+		$this->windChargeLaunchY = $launchY;
+	}
+
 	public function resetFallDistance() : void{
+		$this->windChargeLaunchY = null;
 		parent::resetFallDistance();
 		$this->inAirTicks = 0;
 	}
@@ -1734,10 +1741,17 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	protected function updateFallState(float $distanceThisTick, bool $onGround) : ?float{
 		// Fall distance can stay positive during a partial ascent. Player motion is reset each tick.
 		$this->ascending = $distanceThisTick > 0;
-		return parent::updateFallState($distanceThisTick, $onGround);
+		$result = parent::updateFallState($distanceThisTick, $onGround);
+		if($onGround){
+			$this->windChargeLaunchY = null;
+		}
+		return $result;
 	}
 
 	protected function calculateFallDamage(float $fallDistance) : float{
+		if($this->windChargeLaunchY !== null){
+			$fallDistance = min($fallDistance, max(0.0, $this->windChargeLaunchY - $this->location->y));
+		}
 		return $this->flying ? 0 : parent::calculateFallDamage($fallDistance);
 	}
 
