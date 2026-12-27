@@ -53,7 +53,7 @@ final class VanillaItems{
 	private static Item $_mARCHER_POTTERY_SHERD;
 	private static Item $_mARMADILLO_SCUTE;
 	private static VanillaSpawnEgg $_mARMADILLO_SPAWN_EGG;
-	private static Item $_mARMOR_STAND;
+	private static ArmorStand $_mARMOR_STAND;
 	private static Item $_mARMS_UP_POTTERY_SHERD;
 	private static Arrow $_mARROW;
 	private static EntityBucket $_mAXOLOTL_BUCKET;
@@ -665,7 +665,7 @@ final class VanillaItems{
 			"archer_pottery_sherd" => fn(Item $v) => self::$_mARCHER_POTTERY_SHERD = $v,
 			"armadillo_scute" => fn(Item $v) => self::$_mARMADILLO_SCUTE = $v,
 			"armadillo_spawn_egg" => fn(VanillaSpawnEgg $v) => self::$_mARMADILLO_SPAWN_EGG = $v,
-			"armor_stand" => fn(Item $v) => self::$_mARMOR_STAND = $v,
+			"armor_stand" => fn(ArmorStand $v) => self::$_mARMOR_STAND = $v,
 			"arms_up_pottery_sherd" => fn(Item $v) => self::$_mARMS_UP_POTTERY_SHERD = $v,
 			"arrow" => fn(Arrow $v) => self::$_mARROW = $v,
 			"axolotl_bucket" => fn(EntityBucket $v) => self::$_mAXOLOTL_BUCKET = $v,
@@ -1334,7 +1334,7 @@ final class VanillaItems{
 		return clone self::$_mARMADILLO_SPAWN_EGG;
 	}
 
-	public static function ARMOR_STAND() : Item{
+	public static function ARMOR_STAND() : ArmorStand{
 		if(!isset(self::$_mARMOR_STAND)){ self::init(); }
 		return clone self::$_mARMOR_STAND;
 	}
