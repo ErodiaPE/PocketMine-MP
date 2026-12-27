@@ -30,6 +30,7 @@ use pocketmine\item\Durable;
 use pocketmine\item\enchantment\AvailableEnchantmentRegistry;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\Rarity;
+use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\item\Item;
 use pocketmine\item\ItemTypeIds;
 use pocketmine\item\TieredTool;
@@ -113,10 +114,11 @@ final class AnvilRecipe{
 			if($new <= $old){
 				continue;
 			}
-			$multiplier = match($type->getRarity()){
-				Rarity::UNCOMMON => 2,
-				Rarity::RARE => 4,
-				Rarity::MYTHIC => 8,
+			$multiplier = match(true){
+				$type === VanillaEnchantments::IMPALING() => 2, //Bedrock charges half of what its rarity suggests
+				$type->getRarity() === Rarity::UNCOMMON => 2,
+				$type->getRarity() === Rarity::RARE => 4,
+				$type->getRarity() === Rarity::MYTHIC => 8,
 				default => 1
 			};
 			// Bedrock charges only for the levels gained by the target.
