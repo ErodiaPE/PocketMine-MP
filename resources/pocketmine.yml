@@ -230,9 +230,9 @@ chunk-generation:
   #This can reduce generation throughput. Has no effect with only one worker.
   reserve-worker: false
   #Split one Normal or Nether terrain request across up to three idle workers.
-  #Enable only when built-in biomes behave identically on all workers.
+  #Disable this if plugins configure built-in biomes differently across workers.
   #Custom generators always process each request on one worker.
-  parallel-terrain: false
+  parallel-terrain: true
 
 chunk-saving:
   #Optional soft budget (1-50 ms per world per tick) for LevelDB autosave terrain serialization.
