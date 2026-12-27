@@ -268,7 +268,7 @@ final class Crossbow extends Tool implements Releasable{
 			}else{
 				$arrow = new ArrowEntity($spawnLocation, $player, true);
 				if($item instanceof Arrow){
-					$arrow->setPotionType($item->getPotionType());
+					$arrow->setPickupItem($item);
 				}
 				$arrow->setPiercingLevel($piercing);
 				if($angle !== 0 || !$player->hasFiniteResources()){
