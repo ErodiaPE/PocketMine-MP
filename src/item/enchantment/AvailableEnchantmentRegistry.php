@@ -60,9 +60,9 @@ final class AvailableEnchantmentRegistry{
 		$this->register(Enchantments::DEPTH_STRIDER(), [Tags::BOOTS], []);
 		$this->register(Enchantments::AQUA_AFFINITY(), [Tags::HELMET], []);
 		$this->register(Enchantments::FROST_WALKER(), [/* no primary items */], [Tags::BOOTS]);
-		$this->register(Enchantments::SHARPNESS(), [Tags::SWORD, Tags::SPEAR], [Tags::AXE]);
-		$this->register(Enchantments::SMITE(), [Tags::SWORD, Tags::SPEAR, Tags::MACE], [Tags::AXE]);
-		$this->register(Enchantments::BANE_OF_ARTHROPODS(), [Tags::SWORD, Tags::SPEAR, Tags::MACE], [Tags::AXE]);
+		$this->register(Enchantments::SHARPNESS(), [Tags::SWORD, Tags::AXE, Tags::SPEAR], []);
+		$this->register(Enchantments::SMITE(), [Tags::SWORD, Tags::AXE, Tags::SPEAR, Tags::MACE], []);
+		$this->register(Enchantments::BANE_OF_ARTHROPODS(), [Tags::SWORD, Tags::AXE, Tags::SPEAR, Tags::MACE], []);
 		$this->register(Enchantments::KNOCKBACK(), [Tags::SWORD, Tags::SPEAR], []);
 		$this->register(Enchantments::FIRE_ASPECT(), [Tags::SWORD, Tags::SPEAR, Tags::MACE], []);
 		$this->register(Enchantments::LOOTING(), [Tags::SWORD, Tags::SPEAR], []);

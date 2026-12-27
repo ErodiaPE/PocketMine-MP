@@ -309,7 +309,7 @@ final class VanillaItemsInputs extends RegistrySource{
 		self::register("record_strad", fn(IID $id) => new Record($id, RecordType::DISK_STRAD, "Record Strad"));
 		self::register("record_wait", fn(IID $id) => new Record($id, RecordType::DISK_WAIT, "Record Wait"));
 		self::register("record_ward", fn(IID $id) => new Record($id, RecordType::DISK_WARD, "Record Ward"));
-		self::register("recovery_compass", fn(IID $id) => new Item($id, "Recovery Compass"));
+		self::register("recovery_compass", fn(IID $id) => new Item($id, "Recovery Compass", [EnchantmentTags::COMPASS]));
 		self::register("redstone_dust", fn(IID $id) => new Redstone($id, "Redstone"));
 		self::register("resin_brick", fn(IID $id) => new Item($id, "Resin Brick"));
 		self::register("rotten_flesh", fn(IID $id) => new RottenFlesh($id, "Rotten Flesh"));
@@ -393,9 +393,10 @@ final class VanillaItemsInputs extends RegistrySource{
 	}
 
 	private function registerPlainItems() : void{
+		self::register("lodestone_compass", fn(IID $id) => new Item($id, "Lodestone Compass", [EnchantmentTags::COMPASS]));
 		foreach([
 			"armadillo_scute", "armor_stand", "board", "breeze_rod", "camera", "ender_eye", "filled_map", "ice_ball",
-			"lead", "lodestone_compass", "ominous_trial_key", "photo_item", "portfolio", "rapid_fertilizer",
+			"lead", "ominous_trial_key", "photo_item", "portfolio", "rapid_fertilizer",
 			"trial_key", "wind_charge"
 		] as $name){
 			self::register($name, fn(IID $id) => new Item($id, self::displayName($name)));

@@ -42,6 +42,6 @@ class ExperienceBottle extends Throwable{
 		$this->getWorld()->addParticle($this->location, new PotionSplashParticle(PotionSplashParticle::DEFAULT_COLOR()));
 		$this->broadcastSound(new PotionSplashSound());
 
-		$this->getWorld()->dropExperience($this->location, mt_rand(3, 11));
+		$this->getWorld()->dropExperience($this->location, mt_rand(3, 10));
 	}
 }

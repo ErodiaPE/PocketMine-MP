@@ -37,8 +37,8 @@ final class ItemEnchantmentTags{
 	public const BOOTS = "boots";
 	public const SHIELD = "shield";
 	public const SWORD = "sword";
-	public const MACE = "mace";
 	public const SPEAR = "spear";
+	public const MACE = "mace";
 	public const TRIDENT = "trident";
 	public const BOW = "bow";
 	public const CROSSBOW = "crossbow";

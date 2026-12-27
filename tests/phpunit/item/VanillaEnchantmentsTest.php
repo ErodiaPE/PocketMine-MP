@@ -135,6 +135,10 @@ final class VanillaEnchantmentsTest extends TestCase{
 	public static function itemCompatibility() : iterable{
 		yield "sword smite" => [VanillaItems::DIAMOND_SWORD(), Enchantments::SMITE(), true, true];
 		yield "sword looting" => [VanillaItems::DIAMOND_SWORD(), Enchantments::LOOTING(), true, true];
+		yield "axe sharpness" => [VanillaItems::DIAMOND_AXE(), Enchantments::SHARPNESS(), true, true];
+		yield "axe smite" => [VanillaItems::DIAMOND_AXE(), Enchantments::SMITE(), true, true];
+		yield "axe bane" => [VanillaItems::DIAMOND_AXE(), Enchantments::BANE_OF_ARTHROPODS(), true, true];
+		yield "axe looting" => [VanillaItems::DIAMOND_AXE(), Enchantments::LOOTING(), false, false];
 		yield "pickaxe loot" => [VanillaItems::DIAMOND_PICKAXE(), Enchantments::LOOTING(), false, false];
 		yield "boots thorns" => [VanillaItems::IRON_BOOTS(), Enchantments::THORNS(), true, true];
 		yield "mace smite" => [VanillaItems::MACE(), Enchantments::SMITE(), true, true];
