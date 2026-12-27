@@ -38,6 +38,7 @@ use pocketmine\event\EventPriority;
 use pocketmine\event\HandlerListManager;
 use pocketmine\event\RegisteredListener;
 use pocketmine\inventory\CallbackInventoryListener;
+use pocketmine\inventory\Hand;
 use pocketmine\inventory\PlayerInventory;
 use pocketmine\inventory\PlayerOffHandInventory;
 use pocketmine\item\enchantment\EnchantmentInstance;
@@ -45,6 +46,7 @@ use pocketmine\item\enchantment\ItemEnchantmentTags;
 use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\BedrockExperiments;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\player\GameMode;
 use pocketmine\player\Player;
@@ -62,7 +64,9 @@ final class CrossbowTest extends TestCase{
 
 	protected function setUp() : void{
 		$world = self::createStub(World::class);
-		$world->method("getServer")->willReturn(self::createStub(Server::class));
+		$server = self::createStub(Server::class);
+		$server->method("getExperiments")->willReturn(new BedrockExperiments(["offhand_parity" => true], self::createStub(\Logger::class)));
+		$world->method("getServer")->willReturn($server);
 		$world->method("isLoaded")->willReturn(true);
 		$world->method("getBlockAt")->willReturn(VanillaBlocks::AIR());
 		$this->world = $world;
@@ -74,8 +78,10 @@ final class CrossbowTest extends TestCase{
 		}
 	}
 
-	private function player(int $useTicks) : Player{
+	private function player(int $useTicks, Hand $hand = Hand::MAINHAND) : Player{
 		$player = self::createStub(Player::class);
+		$player->method("getServer")->willReturn($this->world->getServer());
+		$player->method("getInteractionHand")->willReturn($hand);
 		$location = new Location(0, 64, 0, $this->world, 0, 0);
 		$player->method("getLocation")->willReturn($location);
 		$player->method("getWorld")->willReturn($this->world);
@@ -196,6 +202,29 @@ final class CrossbowTest extends TestCase{
 		self::assertLessThan(0, $left->getMotion()->x);
 		self::assertGreaterThan(0, $right->getMotion()->x);
 		self::assertEqualsWithDelta($left->getMotion()->x, -$right->getMotion()->x, 0.00001);
+	}
+
+	public function testOffHandShotOnlyDischargesTheFiringCrossbow() : void{
+		$player = $this->player(25, Hand::OFFHAND);
+		$loaded = VanillaItems::CROSSBOW()->setChargedItem(VanillaItems::ARROW());
+		$player->getInventory()->setItemInHand($loaded);
+		$player->getOffHandInventory()->setItemInHand($loaded);
+		$hands = [];
+		$handler = static function(EntityShootBowEvent $event) use (&$hands) : void{
+			$hands[] = $event->getHand();
+		};
+		$list = HandlerListManager::global()->getListFor(EntityShootBowEvent::class);
+		$listener = new RegisteredListener($handler, EventPriority::NORMAL, self::createStub(Plugin::class), false, new TimingsHandler("off-hand crossbow test"));
+		$list->register($listener);
+		try{
+			$returnedItems = [];
+			self::assertSame(ItemUseResult::SUCCESS, $loaded->onClickAir($player, new Vector3(0, 0, 1), $returnedItems));
+			self::assertSame([Hand::OFFHAND], $hands);
+			self::assertTrue($loaded->equalsExact($player->getInventory()->getItemInHand()));
+			self::assertTrue(VanillaItems::CROSSBOW()->equalsExact($player->getOffHandInventory()->getItemInHand()));
+		}finally{
+			$list->unregister($listener);
+		}
 	}
 
 	public function testCancelledShotKeepsTheCrossbowLoaded() : void{
@@ -369,7 +398,7 @@ final class CrossbowTest extends TestCase{
 
 		self::assertSame(ItemUseResult::SUCCESS, $actionItem->onClickAir($player, new Vector3(0, 0, 1), $returnedItems));
 		self::assertSame(1, $inventory->getHeldItemIndex());
-		(new \ReflectionMethod(Player::class, "returnItemsFromAction"))->invoke($player, $loaded, $actionItem, $returnedItems);
+		(new \ReflectionMethod(Player::class, "returnItemsFromAction"))->invoke($player, Hand::MAINHAND, $loaded, $actionItem, $returnedItems);
 
 		self::assertTrue(VanillaItems::CROSSBOW()->equalsExact($inventory->getItem(0)));
 		self::assertTrue($loaded->equalsExact($inventory->getItem(1)));

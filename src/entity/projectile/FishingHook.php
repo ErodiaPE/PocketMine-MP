@@ -31,6 +31,7 @@ use pocketmine\entity\Living;
 use pocketmine\entity\Location;
 use pocketmine\entity\NeverSavedWithChunkEntity;
 use pocketmine\event\player\PlayerFishEvent;
+use pocketmine\inventory\Hand;
 use pocketmine\item\fishing\FishingLoot;
 use pocketmine\item\FishingRod;
 use pocketmine\item\Item;
@@ -67,6 +68,7 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 	private bool $launched = false;
 	private bool $reeling = false;
 	private Random $random;
+	private Hand $hand = Hand::MAINHAND;
 
 	public function __construct(
 		Location $location,
@@ -74,6 +76,7 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 		private int $lureLevel,
 		private int $luckLevel
 	){
+		$this->hand = $owner->getInteractionHand();
 		parent::__construct($location, $owner);
 		$this->random = new Random(mt_rand());
 	}
@@ -100,7 +103,7 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 			$this->getOwningEntityId() === $player->getId() &&
 			$this->getWorld() === $player->getWorld() &&
 			$this->location->distanceSquared($player->getPosition()) <= 32 ** 2 &&
-			$player->getInventory()->getItemInHand() instanceof FishingRod;
+			$this->hand->getInventory($player)->getItemInHand() instanceof FishingRod;
 	}
 
 	public function hasMovementUpdate() : bool{
@@ -287,7 +290,7 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 	 * @internal Returns rod durability consumed, or null if reeling in was cancelled.
 	 */
 	public function reel(Player $player) : ?int{
-		if(!$this->launched || $this->reeling || !$this->isUsableBy($player)){
+		if(!$this->launched || $this->reeling || $player->getInteractionHand() !== $this->hand || !$this->isUsableBy($player)){
 			return null;
 		}
 		$this->reeling = true;
@@ -317,7 +320,7 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 			$wear = 5;
 		}
 
-		$inventory = $player->getInventory();
+		$inventory = $this->hand->getInventory($player);
 		$slot = $inventory->getHeldItemIndex();
 		$rod = $inventory->getItemInHand();
 		$event = new PlayerFishEvent($player, $this, $caughtItem, $xp);

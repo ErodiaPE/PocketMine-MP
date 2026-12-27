@@ -64,7 +64,7 @@ final class ProjectileTest extends Test{
 			$arrow->close();
 		}
 
-		foreach(["cancel", "zero", "accept", "strongerDuringCooldown"] as $case){
+		foreach(["cancel", "shield", "zero", "accept", "strongerDuringCooldown"] as $case){
 			$restored = EntityFactory::getInstance()->createFromData($world, $nbt);
 			if(!$restored instanceof Arrow){
 				throw new TestFailedException("Failed to restore arrow");
@@ -160,6 +160,7 @@ final class ProjectileTest extends Test{
 		$before = new Vector3(0.6, 0.2, 0.4);
 		$target->setMotion($before);
 		$arrow->setCritical($case === "cancel");
+		$arrow->setPotionType(PotionType::SLOWNESS);
 		$listener = $this->plugin->getServer()->getPluginManager()->registerEvent(EntityDamageByEntityEvent::class, function(EntityDamageByEntityEvent $event) use ($case, $target, $arrow) : void{
 			if($event->getEntity() !== $target){
 				return;
@@ -173,6 +174,8 @@ final class ProjectileTest extends Test{
 			}
 			if($case === "cancel"){
 				$event->cancel();
+			}elseif($case === "shield"){
+				$event->setModifier(-$event->getFinalDamage(), EntityDamageEvent::MODIFIER_SHIELD);
 			}elseif($case === "zero"){
 				$event->setKnockBack(0);
 			}
@@ -186,7 +189,11 @@ final class ProjectileTest extends Test{
 		if(!$this->damageSeen || !$arrow->isFlaggedForDespawn() || $arrow->isCritical()){
 			throw new TestFailedException("Unexpected collision state for $case");
 		}
-		if($target->getHealth() !== ($case === "cancel" ? 20.0 : 9.0) || $target->isOnFire() !== ($case !== "cancel")){
+		$blocked = $case === "cancel" || $case === "shield";
+		if($target->getEffects()->has(VanillaEffects::SLOWNESS()) === $blocked){
+			throw new TestFailedException("Unexpected tipped arrow effect for $case");
+		}
+		if($target->getHealth() !== ($blocked ? 20.0 : 9.0) || $target->isOnFire() === $blocked){
 			throw new TestFailedException("Unexpected damage or fire for $case");
 		}
 		$expected = $case === "accept" ? new Vector3(0.3, 0.4, 1.2) : $before;

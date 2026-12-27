@@ -36,6 +36,7 @@ use pocketmine\event\EventPriority;
 use pocketmine\event\HandlerListManager;
 use pocketmine\event\RegisteredListener;
 use pocketmine\inventory\ArmorInventory;
+use pocketmine\inventory\Hand;
 use pocketmine\inventory\PlayerInventory;
 use pocketmine\inventory\PlayerOffHandInventory;
 use pocketmine\item\Armor;
@@ -47,6 +48,7 @@ use pocketmine\item\ItemTypeIds;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\BedrockExperiments;
 use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
 use pocketmine\player\GameMode;
@@ -68,6 +70,7 @@ final class CombatDamageTest extends TestCase{
 
 	protected function setUp() : void{
 		$server = self::createStub(Server::class);
+		$server->method("getExperiments")->willReturn(new BedrockExperiments([], self::createStub(\Logger::class)));
 		$manager = self::createStub(WorldManager::class);
 		$manager->method("findEntity")->willReturnCallback(fn() => $this->damager);
 		$server->method("getWorldManager")->willReturn($manager);
@@ -104,17 +107,22 @@ final class CombatDamageTest extends TestCase{
 	}
 
 	public function testSharpnessAndStrengthAreIncludedInCritical() : void{
-		$player = CombatDamagePlayer::create($this->world);
-		$sword = VanillaItems::DIAMOND_SWORD();
-		$sword->addEnchantment(new EnchantmentInstance(VanillaEnchantments::SHARPNESS(), 5));
-		$player->getInventory()->setItemInHand($sword);
-		$player->getEffects()->add(new EffectInstance(VanillaEffects::STRENGTH(), amplifier: 1));
+		foreach(Hand::cases() as $hand){
+			$player = CombatDamagePlayer::create($this->world);
+			$sword = VanillaItems::DIAMOND_SWORD();
+			$sword->addEnchantment(new EnchantmentInstance(VanillaEnchantments::SHARPNESS(), 5));
+			$hand->getInventory($player)->setItemInHand($sword);
+			$player->getEffects()->add(new EffectInstance(VanillaEffects::STRENGTH(), amplifier: 1));
 
-		foreach([[false, 25.96], [true, 38.94]] as [$falling, $damage]){
-			$player->setFalling($falling);
-			$target = CombatDamageTarget::create($this->world);
-			self::assertTrue($player->attackEntity($target));
-			self::assertEqualsWithDelta($damage, 100 - $target->getHealth(), self::DELTA);
+			foreach([[false, 25.96], [true, 38.94]] as [$falling, $damage]){
+				$player->setFalling($falling);
+				$target = CombatDamageTarget::create($this->world);
+				self::assertTrue($player->withInteractionHand($hand, fn() => $player->attackEntity($target)));
+				self::assertEqualsWithDelta($damage, 100 - $target->getHealth(), self::DELTA);
+				$event = $target->getLastDamageCause();
+				self::assertInstanceOf(EntityDamageByEntityEvent::class, $event);
+				self::assertSame($hand, $event->getHand());
+			}
 		}
 	}
 
@@ -166,6 +174,19 @@ final class CombatDamageTest extends TestCase{
 			self::assertSame(ItemTypeIds::ROTTEN_FLESH, $drop->getTypeId());
 			self::assertLessThanOrEqual(2, $drop->getCount());
 		}
+	}
+
+	public function testLootingUsesTheAttackingHandForDelayedKills() : void{
+		$player = $this->damager = CombatDamagePlayer::create($this->world);
+		$target = CombatDamageTarget::create($this->world);
+		$sword = VanillaItems::DIAMOND_SWORD();
+		$sword->addEnchantment(new EnchantmentInstance(VanillaEnchantments::LOOTING(), 2));
+		$player->getOffHandInventory()->setItemInHand($sword);
+		self::assertTrue($player->withInteractionHand(Hand::OFFHAND, fn() => $player->attackEntity($target)));
+		$target->setLastDamageCause(new EntityDamageEvent($target, EntityDamageEvent::CAUSE_FIRE_TICK, 1));
+		self::assertSame(2, $target->getLootingLevel());
+		$player->getOffHandInventory()->clear(0);
+		self::assertSame(0, $target->getLootingLevel());
 	}
 
 	public function testCancelledHitsDoNotCreditLooting() : void{
@@ -615,6 +636,7 @@ trait CombatDamageFixture{
 
 	public static function create(World $world) : self{
 		$entity = (new \ReflectionClass(self::class))->newInstanceWithoutConstructor();
+		$entity->server = $world->getServer();
 		$entity->location = new Location(0, 64, 0, $world, 0, 0);
 		$entity->size = $entity->getInitialSizeInfo();
 		$entity->boundingBox = new AxisAlignedBB(-0.3, 64, -0.3, 0.3, 65.8, 0.3);

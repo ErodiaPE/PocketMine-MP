@@ -25,12 +25,12 @@ namespace pocketmine\world\particle;
 
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\LevelEventPacket;
-use pocketmine\network\mcpe\protocol\types\LevelEvent;
 
 enum CopperTreatmentParticle : int implements Particle{
-	case WAX_ON = LevelEvent::COPPER_WAX_ON;
-	case WAX_OFF = LevelEvent::COPPER_WAX_OFF;
-	case SCRAPE = LevelEvent::COPPER_SCRAPE;
+	// PHP 8.1 requires literal enum values. Keep these in sync with LevelEvent::COPPER_*.
+	case WAX_ON = 2030;
+	case WAX_OFF = 2031;
+	case SCRAPE = 2032;
 
 	public function encode(Vector3 $pos) : array{
 		//Bedrock's copper treatment events play the sound together with the particles.

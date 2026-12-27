@@ -32,13 +32,16 @@ use pocketmine\entity\projectile\RiptideAttack;
 use pocketmine\entity\projectile\Trident as TridentProjectile;
 use pocketmine\entity\Zombie;
 use pocketmine\event\entity\EntityDamageEvent;
+use pocketmine\inventory\Hand;
 use pocketmine\inventory\PlayerInventory;
+use pocketmine\inventory\PlayerOffHandInventory;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 use pocketmine\math\RayTraceResult;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\BedrockExperiments;
 use pocketmine\player\Player;
 use pocketmine\Server;
 use pocketmine\ServerConfigGroup;
@@ -63,7 +66,7 @@ final class TridentTest extends TestCase{
 		$this->world->method("getBlockAt")->willReturn(VanillaBlocks::AIR());
 	}
 
-	private function makePlayer(bool $wet = false, bool $creative = false) : Player&MockObject{
+	private function makePlayer(bool $wet = false, bool $creative = false, Hand $hand = Hand::MAINHAND) : Player&MockObject{
 		$location = new Location(0, 64, 0, $this->world, 0, 0);
 		$player = self::createMock(TridentTestPlayer::class);
 		$inventory = new PlayerInventory($player);
@@ -72,6 +75,9 @@ final class TridentTest extends TestCase{
 		$player->method("getUniqueId")->willReturn(Uuid::uuid4());
 		$player->method("getWorld")->willReturn($this->world);
 		$player->method("getServer")->willReturn($this->server);
+		$this->server->method("getExperiments")->willReturn(new BedrockExperiments(["offhand_parity" => $hand === Hand::OFFHAND], self::createStub(\Logger::class)));
+		$player->method("getInteractionHand")->willReturn($hand);
+		$player->method("getOffHandInventory")->willReturn(new PlayerOffHandInventory($player));
 		$player->method("getLocation")->willReturn($location);
 		$player->method("getPosition")->willReturn($location);
 		$player->method("getEyePos")->willReturn(new Vector3(0, 65.62, 0));
@@ -214,6 +220,24 @@ final class TridentTest extends TestCase{
 		self::assertTrue($projectile->isFlaggedForDespawn());
 		self::assertTrue($player->getInventory()->contains($trident));
 		$projectile->close();
+	}
+
+	public function testLoyaltyReturnsToEmptyOffHandAndPreservesAnOccupiedHand() : void{
+		$player = $this->makePlayer(hand: Hand::OFFHAND);
+		$trident = VanillaItems::TRIDENT();
+		$trident->addEnchantment(new EnchantmentInstance(VanillaEnchantments::LOYALTY(), 1));
+		$target = self::createMock(TridentTestTarget::class);
+		$target->method("isAlive")->willReturn(true);
+		foreach([VanillaItems::AIR(), VanillaItems::SHIELD()] as $offHand){
+			$player->getOffHandInventory()->setItemInHand($offHand);
+			$projectile = new TridentTestProjectile(new Location(0, 65.62, 0, $this->world, 0, 0), $trident, $player);
+			$projectile->hitEntity($target);
+			$projectile->onUpdate(1);
+			self::assertTrue($projectile->isFlaggedForDespawn());
+			self::assertTrue(($offHand->isNull() ? $trident : $offHand)->equalsExact($player->getOffHandInventory()->getItemInHand()));
+			self::assertSame(!$offHand->isNull(), $player->getInventory()->contains($trident));
+			$projectile->close();
+		}
 	}
 
 	public function testLoyaltyRestoresTheOriginalSlotAfterReload() : void{

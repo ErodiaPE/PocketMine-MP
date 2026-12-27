@@ -51,7 +51,7 @@ class Trident extends Tool implements Releasable{
 		}
 
 		$location = $player->getLocation();
-		$inventory = $player->getInventory();
+		$inventory = $player->getInteractionHand()->getInventory($player);
 		$slot = $inventory->getHeldItemIndex();
 		$original = $inventory->getItem($slot);
 		$consumesItem = $player->hasFiniteResources();

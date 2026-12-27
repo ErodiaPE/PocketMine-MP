@@ -27,6 +27,7 @@ use pocketmine\block\Block;
 use pocketmine\event\Cancellable;
 use pocketmine\event\CancellableTrait;
 use pocketmine\event\Event;
+use pocketmine\inventory\Hand;
 use pocketmine\item\Item;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
@@ -42,7 +43,8 @@ class BlockPlaceEvent extends Event implements Cancellable{
 		protected Player $player,
 		protected BlockTransaction $transaction,
 		protected Block $blockAgainst,
-		protected Item $item
+		protected Item $item,
+		private Hand $hand = Hand::MAINHAND
 	){
 		$world = $this->blockAgainst->getPosition()->getWorld();
 		foreach($this->transaction->getBlocks() as [$x, $y, $z, $block]){
@@ -62,6 +64,10 @@ class BlockPlaceEvent extends Event implements Cancellable{
 	 */
 	public function getItem() : Item{
 		return clone $this->item;
+	}
+
+	public function getHand() : Hand{
+		return $this->hand;
 	}
 
 	/**

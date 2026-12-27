@@ -44,6 +44,7 @@ use pocketmine\event\entity\EntityDeathEvent;
 use pocketmine\event\entity\EntityFrostWalkerEvent;
 use pocketmine\inventory\ArmorInventory;
 use pocketmine\inventory\CallbackInventoryListener;
+use pocketmine\inventory\Hand;
 use pocketmine\inventory\Inventory;
 use pocketmine\item\Armor;
 use pocketmine\item\Durable;
@@ -147,6 +148,7 @@ abstract class Living extends Entity{
 	/** @var \WeakReference<Player>|null */
 	private ?\WeakReference $lastPlayerHit = null;
 	private int $lastPlayerHitTick = 0;
+	private Hand $lastPlayerHitHand = Hand::MAINHAND;
 
 	protected function getInitialDragMultiplier() : float{ return 0.02; }
 
@@ -657,7 +659,7 @@ abstract class Living extends Entity{
 
 		parent::attack($source);
 
-		if($source->isCancelled()){
+		if($source->isCancelled() || $source->isBlockedByShield()){
 			return;
 		}
 
@@ -727,6 +729,7 @@ abstract class Living extends Entity{
 		if(!$this instanceof Human && $type instanceof EntityDamageByEntityEvent && ($damager = $type->getDamager()) instanceof Player){
 			$this->lastPlayerHit = \WeakReference::create($damager);
 			$this->lastPlayerHitTick = $this->ticksLived;
+			$this->lastPlayerHitHand = $type->getHand();
 		}
 	}
 
@@ -739,9 +742,10 @@ abstract class Living extends Entity{
 		return $attacker !== null && !$attacker->isClosed() ? $attacker : null;
 	}
 
-	/** Read the main hand at death, including for delayed or projectile kills. */
+	/** Read the attacking hand at death. Projectile kills default to the main hand. */
 	public function getLootingLevel() : int{
-		return max(0, $this->getLastAttackingPlayer()?->getInventory()->getItemInHand()->getEnchantmentLevel(VanillaEnchantments::LOOTING()) ?? 0);
+		$attacker = $this->getLastAttackingPlayer();
+		return $attacker === null ? 0 : max(0, $this->lastPlayerHitHand->getInventory($attacker)->getItemInHand()->getEnchantmentLevel(VanillaEnchantments::LOOTING()));
 	}
 
 	/** The vanilla looting_enchant function rounds a continuous roll, so the two endpoints have half the weight. */

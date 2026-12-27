@@ -43,7 +43,7 @@ class PowderSnowBucket extends Item{
 			return ItemUseResult::NONE;
 		}
 
-		$ev = new PlayerBucketEmptyEvent($player, $blockReplace, $face, $this, VanillaItems::BUCKET());
+		$ev = new PlayerBucketEmptyEvent($player, $blockReplace, $face, $this, VanillaItems::BUCKET(), $player->getInteractionHand());
 		$ev->call();
 		if($ev->isCancelled()){
 			return ItemUseResult::FAIL;

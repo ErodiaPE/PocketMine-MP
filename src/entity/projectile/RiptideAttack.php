@@ -29,6 +29,7 @@ use pocketmine\entity\Location;
 use pocketmine\entity\object\EndCrystal;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
+use pocketmine\inventory\Hand;
 use pocketmine\item\Trident as TridentItem;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Vector3;
@@ -51,19 +52,21 @@ final class RiptideAttack{
 	private function __construct(
 		private World $world,
 		private TridentItem $trident,
+		private Hand $hand,
 		private int $slot
 	){}
 
 	public static function start(Player $player, TridentItem $trident, int $level) : bool{
 		$world = $player->getWorld();
-		$slot = $player->getInventory()->getHeldItemIndex();
+		$hand = $player->getInteractionHand();
+		$slot = $hand->getInventory($player)->getHeldItemIndex();
 		$motion = $player->getDirectionVector()->multiply(0.75 * ($level + 1));
 		if(!$player->setMotion($motion) || !$player->isAlive() || $player->getWorld() !== $world){
 			return false;
 		}
 
 		self::$active ??= new \WeakMap();
-		self::$active[$player] = new self($world, clone $trident, $slot);
+		self::$active[$player] = new self($world, clone $trident, $hand, $slot);
 		$world->addSound($player->getPosition(), new TridentRiptideSound($level));
 		return true;
 	}
@@ -86,7 +89,7 @@ final class RiptideAttack{
 			return;
 		}
 
-		if($player->hasFiniteResources() && !$player->getInventory()->getItem($attack->slot)->equalsExact($attack->trident)){
+		if($player->hasFiniteResources() && !$attack->hand->getInventory($player)->getItem($attack->slot)->equalsExact($attack->trident)){
 			unset(self::$active[$player]);
 			return;
 		}
@@ -119,7 +122,7 @@ final class RiptideAttack{
 			$bonus = TridentItem::getImpalingDamage($attack->trident, $target);
 			$event = new EntityDamageByEntityEvent($player, $target, EntityDamageEvent::CAUSE_PROJECTILE, Trident::THROW_DAMAGE, [
 				EntityDamageEvent::MODIFIER_WEAPON_ENCHANTMENTS => $bonus
-			]);
+			], hand: $attack->hand);
 			if($critical){
 				$event->setModifier((Trident::THROW_DAMAGE + $bonus) / 2, EntityDamageEvent::MODIFIER_CRITICAL);
 			}
@@ -131,7 +134,7 @@ final class RiptideAttack{
 		}
 
 		if($damaged && $player->hasFiniteResources()){
-			$inventory = $player->getInventory();
+			$inventory = $attack->hand->getInventory($player);
 			$item = $inventory->getItem($attack->slot);
 			if($item instanceof TridentItem && $item->equalsExact($attack->trident)){
 				$item->applyDamage(1);

@@ -25,13 +25,48 @@ namespace pocketmine\item;
 
 use PHPUnit\Framework\TestCase;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\event\EventPriority;
+use pocketmine\event\HandlerListManager;
+use pocketmine\event\player\PlayerBucketEvent;
+use pocketmine\event\RegisteredListener;
+use pocketmine\inventory\Hand;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\PlayerStubTrait;
+use pocketmine\plugin\Plugin;
+use pocketmine\timings\TimingsHandler;
 use pocketmine\world\World;
 
 class PowderSnowBucketTest extends TestCase{
 	use PlayerStubTrait;
+
+	public function testOffHandFillAndEmptyEvents() : void{
+		$world = self::createStub(World::class);
+		$world->method("isLoaded")->willReturn(true);
+		$world->method("isInWorld")->willReturn(true);
+		$player = self::createPlayerStub();
+		$player->method("getWorld")->willReturn($world);
+		$player->method("getInteractionHand")->willReturn(Hand::OFFHAND);
+		$air = VanillaBlocks::AIR();
+		$air->position($world, 0, 0, 0);
+		$snow = VanillaBlocks::POWDER_SNOW();
+		$snow->position($world, 0, 1, 0);
+		$list = HandlerListManager::global()->getListFor(PlayerBucketEvent::class);
+		$hands = [];
+		$listener = new RegisteredListener(static function(PlayerBucketEvent $event) use (&$hands) : void{
+			$hands[] = $event->getHand();
+		}, EventPriority::NORMAL, self::createStub(Plugin::class), false, new TimingsHandler("bucket hand"));
+		$list->register($listener);
+		try{
+			$filled = [];
+			self::assertSame(ItemUseResult::SUCCESS, VanillaItems::BUCKET()->onInteractBlock($player, $air, $snow, Facing::UP, Vector3::zero(), $filled));
+			$empty = [];
+			self::assertSame(ItemUseResult::SUCCESS, $filled[0]->onInteractBlock($player, $air, $air, Facing::UP, Vector3::zero(), $empty));
+			self::assertSame([Hand::OFFHAND, Hand::OFFHAND], $hands);
+		}finally{
+			$list->unregister($listener);
+		}
+	}
 
 	/**
 	 * @phpstan-return iterable<array{bool, ItemUseResult}>
@@ -51,6 +86,7 @@ class PowderSnowBucketTest extends TestCase{
 		$world->expects($inWorld ? self::once() : self::never())->method("setBlock");
 		$player = self::createPlayerStub();
 		$player->method("getWorld")->willReturn($world);
+		$player->method("getInteractionHand")->willReturn(Hand::MAINHAND);
 
 		$block = VanillaBlocks::AIR();
 		$block->position($world, 0, 0, 0);

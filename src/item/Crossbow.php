@@ -168,7 +168,8 @@ final class Crossbow extends Tool implements Releasable{
 	}
 
 	private function fire(Player $player, Vector3 $directionVector, Item $item) : ItemUseResult{
-		$inventory = $player->getInventory();
+		$hand = $player->getInteractionHand();
+		$inventory = $hand->getInventory($player);
 		$slot = $inventory->getHeldItemIndex();
 		$initialItem = $inventory->getItem($slot);
 		if(!$initialItem->equalsExact($this)){
@@ -188,7 +189,7 @@ final class Crossbow extends Tool implements Releasable{
 			foreach($this->createVolley($player, $directionVector, $item, $location) as [$projectile, $force]){
 				$id = $projectile->getId();
 				$projectiles[$id] = $projectile;
-				$shoot = new EntityShootBowEvent($player, $firedBow, $projectile, $force);
+				$shoot = new EntityShootBowEvent($player, $firedBow, $projectile, $force, $hand);
 				try{
 					$shoot->call();
 				}finally{

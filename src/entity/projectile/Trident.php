@@ -30,12 +30,14 @@ use pocketmine\entity\EntitySizeInfo;
 use pocketmine\entity\Location;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\entity\EntityItemPickupEvent;
+use pocketmine\inventory\Hand;
 use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\item\Item;
 use pocketmine\item\Trident as TridentItem;
 use pocketmine\math\RayTraceResult;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\CompoundTag;
+use pocketmine\network\mcpe\BedrockExperiments;
 use pocketmine\network\mcpe\EntityEventBroadcaster;
 use pocketmine\network\mcpe\NetworkBroadcastUtils;
 use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
@@ -59,6 +61,7 @@ class Trident extends Projectile{
 	private const TAG_CAN_COLLIDE = "CanCollideWithEntities"; //TAG_Byte
 	private const TAG_RETURNING = "ReturningWithLoyalty"; //TAG_Byte
 	private const TAG_FAVORED_SLOT = "favoredSlot"; //TAG_Int
+	private const OFFHAND_SLOT = -2;
 	private const RETURN_DELAY_TICKS = 5;
 	private const PICKUP_RETRY_TICKS = 10;
 
@@ -92,7 +95,7 @@ class Trident extends Projectile{
 		parent::__construct($location, $shootingEntity, $nbt);
 		if($shootingEntity instanceof Player){
 			$this->spawnedInCreative = !$shootingEntity->hasFiniteResources();
-			$this->favoredSlot = $shootingEntity->getInventory()->getHeldItemIndex();
+			$this->favoredSlot = $shootingEntity->getInteractionHand() === Hand::OFFHAND ? self::OFFHAND_SLOT : $shootingEntity->getInventory()->getHeldItemIndex();
 		}
 	}
 
@@ -315,8 +318,11 @@ class Trident extends Projectile{
 		}
 		$this->pickingUp = true;
 		$playerInventory = $player->getInventory();
-		$ev = new EntityItemPickupEvent($player, $this, $this->getItem(), $playerInventory);
-		if($this->spawnedInCreative || !$playerInventory->canAddItem($ev->getItem())){
+		$destination = $this->returning && $this->favoredSlot === self::OFFHAND_SLOT &&
+			$player->getServer()->getExperiments()->isEnabled(BedrockExperiments::OFFHAND_PARITY) &&
+			$player->getOffHandInventory()->isSlotEmpty(0) ? $player->getOffHandInventory() : $playerInventory;
+		$ev = new EntityItemPickupEvent($player, $this, $this->getItem(), $destination);
+		if($this->spawnedInCreative || !$destination->canAddItem($ev->getItem())){
 			$ev->cancel();
 		}
 		try{

@@ -63,7 +63,7 @@ class Bucket extends Item{
 			$sound = $liquid->getBucketFillSound();
 		}
 
-		$ev = new PlayerBucketFillEvent($player, $blockReplace, $face, $this, $resultItem);
+		$ev = new PlayerBucketFillEvent($player, $blockReplace, $face, $this, $resultItem, $player->getInteractionHand());
 		$ev->call();
 		if($ev->isCancelled()){
 			return ItemUseResult::FAIL;

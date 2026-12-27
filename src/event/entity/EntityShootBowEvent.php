@@ -28,6 +28,7 @@ use pocketmine\entity\Living;
 use pocketmine\entity\projectile\Projectile;
 use pocketmine\event\Cancellable;
 use pocketmine\event\CancellableTrait;
+use pocketmine\inventory\Hand;
 use pocketmine\item\Item;
 use function count;
 
@@ -43,7 +44,8 @@ class EntityShootBowEvent extends EntityEvent implements Cancellable{
 		Living $shooter,
 		private Item $bow,
 		Projectile $projectile,
-		private float $force
+		private float $force,
+		private Hand $hand = Hand::MAINHAND
 	){
 		$this->entity = $shooter;
 		$this->projectile = $projectile;
@@ -58,6 +60,10 @@ class EntityShootBowEvent extends EntityEvent implements Cancellable{
 
 	public function getBow() : Item{
 		return $this->bow;
+	}
+
+	public function getHand() : Hand{
+		return $this->hand;
 	}
 
 	/**

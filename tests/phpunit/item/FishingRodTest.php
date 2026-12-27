@@ -33,6 +33,7 @@ use pocketmine\event\EventPriority;
 use pocketmine\event\HandlerListManager;
 use pocketmine\event\player\PlayerFishEvent;
 use pocketmine\event\RegisteredListener;
+use pocketmine\inventory\Hand;
 use pocketmine\inventory\PlayerInventory;
 use pocketmine\item\enchantment\AvailableEnchantmentRegistry;
 use pocketmine\item\enchantment\VanillaEnchantments as Enchantments;
@@ -114,6 +115,7 @@ final class FishingRodTest extends TestCase{
 		$inventory->method("getItemInHand")->willReturn(VanillaItems::FISHING_ROD());
 		$player = self::createStub(Player::class);
 		$player->method("getId")->willReturn(1);
+		$player->method("getInteractionHand")->willReturn(Hand::MAINHAND);
 		$player->method("isConnected")->willReturn(true);
 		$player->method("isAlive")->willReturn(true);
 		$player->method("getInventory")->willReturn($inventory);
