@@ -75,6 +75,12 @@ use function spl_object_id;
  * @method static PotionType WATER_BREATHING()
  * @method static PotionType WEAKNESS()
  * @method static PotionType WITHER()
+ * @method static PotionType WIND_CHARGED()
+ * @method static PotionType WEAVING()
+ * @method static PotionType OOZING()
+ * @method static PotionType INFESTED()
+ * @method static PotionType FREEZING()
+ * @method static PotionType LONG_FREEZING()
  *
  * @phpstan-type TMetadata array{0: string, 1: \Closure() : list<EffectInstance>}
  */
@@ -124,6 +130,12 @@ enum PotionType{
 	case SLOW_FALLING;
 	case LONG_SLOW_FALLING;
 	case STRONG_SLOWNESS;
+	case WIND_CHARGED;
+	case WEAVING;
+	case OOZING;
+	case INFESTED;
+	case FREEZING;
+	case LONG_FREEZING;
 
 	/**
 	 * @phpstan-return TMetadata
@@ -254,7 +266,14 @@ enum PotionType{
 			]],
 			self::STRONG_SLOWNESS => ["Strong Slowness", fn() => [
 				new EffectInstance(VanillaEffects::SLOWNESS(), 20 * 20, 3)
-			]]
+			]],
+			//TODO: these effects don't exist in the engine yet
+			self::WIND_CHARGED => ["Wind Charging", fn() => []],
+			self::WEAVING => ["Weaving", fn() => []],
+			self::OOZING => ["Oozing", fn() => []],
+			self::INFESTED => ["Infestation", fn() => []],
+			self::FREEZING => ["Freezing", fn() => []],
+			self::LONG_FREEZING => ["Long Freezing", fn() => []]
 		};
 	}
 

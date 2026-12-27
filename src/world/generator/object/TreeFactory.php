@@ -29,19 +29,28 @@ use pocketmine\utils\Random;
 final class TreeFactory{
 
 	/**
-	 * @param TreeType|null $type default oak
+	 * @param TreeType|null $type  default oak
+	 * @param bool          $large 2x2 variant of spruce and jungle; dark oak and pale oak are always 2x2
 	 */
-	public static function get(Random $random, ?TreeType $type = null) : ?Tree{
+	public static function get(Random $random, ?TreeType $type = null, bool $large = false) : Tree{
 		return match($type){
 			null, TreeType::OAK => new OakTree(), //TODO: big oak has a 1/10 chance
-			TreeType::SPRUCE => new SpruceTree(),
-			TreeType::JUNGLE => new JungleTree(),
+			TreeType::SPRUCE => $large ? new MegaSpruceTree() : new SpruceTree(),
+			TreeType::JUNGLE => $large ? new MegaJungleTree() : new JungleTree(),
 			TreeType::ACACIA => new AcaciaTree(),
+			TreeType::DARK_OAK => new DarkOakTree(VanillaBlocks::DARK_OAK_LOG(), VanillaBlocks::DARK_OAK_LEAVES()),
+			TreeType::PALE_OAK => new DarkOakTree(VanillaBlocks::PALE_OAK_LOG(), VanillaBlocks::PALE_OAK_LEAVES()),
+			TreeType::CHERRY => new CherryTree(),
+			TreeType::POPLAR => new PoplarTree(match($random->nextBoundedInt(3)){
+				0 => VanillaBlocks::RED_POPLAR_LEAVES(),
+				1 => VanillaBlocks::ORANGE_POPLAR_LEAVES(),
+				default => VanillaBlocks::YELLOW_POPLAR_LEAVES()
+			}),
+			TreeType::MANGROVE => new MangroveTree(),
 			TreeType::BIRCH => new BirchTree($random->nextBoundedInt(39) === 0),
 			TreeType::AZALEA => new AzaleaTree(),
 			TreeType::CRIMSON => new NetherTree(VanillaBlocks::CRIMSON_STEM(), VanillaBlocks::NETHER_WART_BLOCK(), VanillaBlocks::SHROOMLIGHT(), ($random->nextBoundedInt(9) + 4) * ($random->nextBoundedInt(12) === 0 ? 2 : 1), hasVines: true, huge: $random->nextFloat() < 0.06),
 			TreeType::WARPED => new NetherTree(VanillaBlocks::WARPED_STEM(), VanillaBlocks::WARPED_WART_BLOCK(), VanillaBlocks::SHROOMLIGHT(), ($random->nextBoundedInt(9) + 4) * ($random->nextBoundedInt(12) === 0 ? 2 : 1), hasVines: false, huge: $random->nextFloat() < 0.06),
-			default => null,
 		};
 	}
 }

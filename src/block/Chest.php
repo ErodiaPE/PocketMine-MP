@@ -53,7 +53,7 @@ class Chest extends Transparent implements HorizontalFacing{
 			foreach([false, true] as $clockwise){
 				$side = Facing::rotateY($this->facing, $clockwise);
 				$c = $this->getSide($side);
-				if($c instanceof Chest && $c->hasSameTypeId($this) && $c->facing === $this->facing){
+				if($c instanceof Chest && $this->canPairWith($c)){
 					$pair = $world->getTile($c->position);
 					if($pair instanceof TileChest && !$pair->isPaired()){
 						[$left, $right] = $clockwise ? [$c, $this] : [$this, $c];
@@ -68,6 +68,10 @@ class Chest extends Transparent implements HorizontalFacing{
 				}
 			}
 		}
+	}
+
+	protected function canPairWith(Chest $other) : bool{
+		return $other->hasSameTypeId($this) && $other->facing === $this->facing;
 	}
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{

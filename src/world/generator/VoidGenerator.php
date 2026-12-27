@@ -26,14 +26,16 @@ namespace pocketmine\world\generator;
 use pocketmine\block\Block;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\data\bedrock\BiomeIds;
+use pocketmine\math\Vector3;
 use pocketmine\world\ChunkManager;
+use pocketmine\world\Dimension;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\PalettedBlockArray;
 use pocketmine\world\format\SubChunk;
 
 class VoidGenerator extends Generator{
-	public function __construct(int $seed, string $preset){
-		parent::__construct($seed, $preset);
+	public static function getDefaultSpawnPosition(int $seed, Dimension $dimension) : Vector3{
+		return new Vector3(0, $dimension->getMinY() + 1, 0);
 	}
 
 	public function generateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{
@@ -46,6 +48,7 @@ class VoidGenerator extends Generator{
 
 		$stoneState = VanillaBlocks::STONE()->getStateId();
 		$cobbleState = VanillaBlocks::COBBLESTONE()->getStateId();
+		$platformY = $world->getMinY();
 
 		for($x = 0; $x < Chunk::EDGE_LENGTH; $x++){
 			for($z = 0; $z < Chunk::EDGE_LENGTH; $z++){
@@ -53,7 +56,7 @@ class VoidGenerator extends Generator{
 				$worldZ = ($chunkZ * Chunk::EDGE_LENGTH) + $z;
 
 				if($worldX >= -16 && $worldX <= 16 && $worldZ >= -16 && $worldZ <= 16){
-					$chunk->setBlockStateId($x, -64, $z, ($worldX === 0 && $worldZ === 0) ? $cobbleState : $stoneState);
+					$chunk->setBlockStateId($x, $platformY, $z, ($worldX === 0 && $worldZ === 0) ? $cobbleState : $stoneState);
 				}
 			}
 		}

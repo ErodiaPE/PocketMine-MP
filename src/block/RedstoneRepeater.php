@@ -27,6 +27,7 @@ use pocketmine\block\utils\HorizontalFacing;
 use pocketmine\block\utils\HorizontalFacingTrait;
 use pocketmine\block\utils\PoweredByRedstone;
 use pocketmine\block\utils\PoweredByRedstoneTrait;
+use pocketmine\block\utils\RedstonePower;
 use pocketmine\block\utils\RedstoneSignalEmitter;
 use pocketmine\block\utils\StaticSupportTrait;
 use pocketmine\block\utils\SupportType;
@@ -99,5 +100,39 @@ class RedstoneRepeater extends Flowable implements PoweredByRedstone, Horizontal
 		return $block->getAdjacentSupportType(Facing::DOWN) !== SupportType::NONE;
 	}
 
-	//TODO: redstone functionality
+	private function hasLockingInput() : bool{
+		foreach([true, false] as $clockwise){
+			$face = Facing::rotateY($this->facing, $clockwise);
+			$side = $this->getSide($face);
+			if(($side instanceof self || $side instanceof RedstoneComparator) && RedstonePower::getOutput($side, Facing::opposite($face)) > 0){
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public function onNearbyBlockChange() : void{
+		$world = $this->position->getWorld();
+		if(!$this->canBeSupportedAt($this)){
+			$world->useBreakOn($this->position);
+			return;
+		}
+		$locked = $this->hasLockingInput();
+		if($locked !== $this->locked){
+			$world->setBlock($this->position, $this->setLocked($locked));
+		}
+		if(!$locked && $this->powered !== (RedstonePower::getInputFrom($this, $this->facing) > 0)){
+			$world->scheduleDelayedBlockUpdate($this->position, $this->delay * 2);
+		}
+	}
+
+	public function onScheduledUpdate() : void{
+		if($this->hasLockingInput()){
+			return;
+		}
+		// A pulse shorter than the repeater delay still produces a full-length output pulse.
+		if(!$this->powered || RedstonePower::getInputFrom($this, $this->facing) === 0){
+			$this->position->getWorld()->setBlock($this->position, $this->setPowered(!$this->powered));
+		}
+	}
 }

@@ -27,6 +27,7 @@ use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\EmoteListPacket;
 use pocketmine\network\mcpe\protocol\InteractPacket;
 use pocketmine\network\mcpe\protocol\MobEquipmentPacket;
+use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
 use pocketmine\network\mcpe\protocol\ServerboundLoadingScreenPacket;
 use pocketmine\network\mcpe\protocol\SetLocalPlayerAsInitializedPacket;
@@ -45,6 +46,7 @@ final class SpawnResponsePacketHandler extends PacketHandler{
 
 	/**
 	 * Accept both Axolotl's callback-only form and Erodia's (session, callback), including named arguments.
+	 * Pass the session to handle chunk cache reports and dimension acknowledgements during spawn.
 	 * @phpstan-param NetworkSession|(\Closure() : void)|null $session
 	 * @phpstan-param (\Closure() : void)|null $responseCallback
 	 */
@@ -58,6 +60,10 @@ final class SpawnResponsePacketHandler extends PacketHandler{
 		}
 		$this->session = $session;
 		$this->responseCallback = $responseCallback ?? throw new \TypeError("A response callback is required");
+	}
+
+	public function handlePlayerAction(PlayerActionPacket $packet) : bool{
+		return $this->session?->handleDimensionChangeAck($packet) ?? false;
 	}
 
 	public function handleSetLocalPlayerAsInitialized(SetLocalPlayerAsInitializedPacket $packet) : bool{

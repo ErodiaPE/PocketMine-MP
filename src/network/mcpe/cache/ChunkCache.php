@@ -27,7 +27,6 @@ use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\ChunkRequestTask;
 use pocketmine\network\mcpe\compression\CompressBatchPromise;
 use pocketmine\network\mcpe\compression\Compressor;
-use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use pocketmine\world\ChunkListener;
 use pocketmine\world\ChunkListenerNoOpTrait;
 use pocketmine\world\format\Chunk;
@@ -76,7 +75,7 @@ class ChunkCache implements ChunkListener{
 		}
 		if(!isset(self::$instances[$worldId][$cacheId])){
 			\GlobalLogger::get()->debug("Created new chunk packet cache (world#$worldId, compressor#$cacheId)");
-			self::$instances[$worldId][$cacheId] = new self($world, $compressor, clientCache: $clientCache);
+			self::$instances[$worldId][$cacheId] = new self($world, $compressor, $clientCache);
 		}
 		return self::$instances[$worldId][$cacheId];
 	}
@@ -106,14 +105,10 @@ class ChunkCache implements ChunkListener{
 	private int $hits = 0;
 	private int $misses = 0;
 
-	/**
-	 * @phpstan-param DimensionIds::* $dimensionId
-	 */
 	private function __construct(
 		private World $world,
 		private Compressor $compressor,
-		private int $dimensionId = DimensionIds::OVERWORLD,
-		private bool $clientCache = false
+		private bool $clientCache
 	){}
 
 	private function prepareChunkAsync(int $chunkX, int $chunkZ, int $chunkHash, ?CompressBatchPromise $promise = null) : CompressBatchPromise{
@@ -140,7 +135,7 @@ class ChunkCache implements ChunkListener{
 				new ChunkRequestTask(
 					$chunkX,
 					$chunkZ,
-					$this->dimensionId,
+					$this->world->getDimension()->value,
 					$chunk,
 					$promise,
 					$this->compressor,

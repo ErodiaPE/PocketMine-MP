@@ -65,7 +65,6 @@ use pocketmine\world\particle\SporeParticle;
 use pocketmine\world\particle\TerrainParticle;
 use pocketmine\world\particle\WaterDripParticle;
 use pocketmine\world\particle\WaterParticle;
-use pocketmine\world\World;
 use function count;
 use function explode;
 use function max;
@@ -94,7 +93,7 @@ class ParticleCommand extends VanillaCommand{
 			$world = $senderPos->getWorld();
 			$pos = new Vector3(
 				$this->getRelativeDouble($senderPos->getX(), $sender, $args[1]),
-				$this->getRelativeDouble($senderPos->getY(), $sender, $args[2], World::Y_MIN, World::Y_MAX),
+				$this->getRelativeDouble($senderPos->getY(), $sender, $args[2], $world->getMinY(), $world->getMaxY()),
 				$this->getRelativeDouble($senderPos->getZ(), $sender, $args[3])
 			);
 		}else{

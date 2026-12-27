@@ -71,7 +71,7 @@ class DeathPacketHandler extends PacketHandler{
 			return true;
 		}
 
-		return false;
+		return $this->session->handleDimensionChangeAck($packet);
 	}
 
 	public function handleContainerClose(ContainerClosePacket $packet) : bool{

@@ -92,6 +92,7 @@ class BedrockWorldData extends BaseNbtWorldData{
 			//TODO: add support for limited worlds
 		}
 
+		$spawn = $options->getSpawnPosition();
 		$worldData = CompoundTag::create()
 			//Vanilla fields
 			->setInt(self::TAG_DAY_CYCLE_STOP_TIME, -1)
@@ -104,9 +105,9 @@ class BedrockWorldData extends BaseNbtWorldData{
 			->setInt(self::TAG_NETWORK_VERSION, self::CURRENT_STORAGE_NETWORK_VERSION)
 			//->setInt("Platform", 2) //TODO: find out what the possible values are for
 			->setLong(self::TAG_RANDOM_SEED, $options->getSeed())
-			->setInt(self::TAG_SPAWN_X, $options->getSpawnPosition()->getFloorX())
-			->setInt(self::TAG_SPAWN_Y, $options->getSpawnPosition()->getFloorY())
-			->setInt(self::TAG_SPAWN_Z, $options->getSpawnPosition()->getFloorZ())
+			->setInt(self::TAG_SPAWN_X, $spawn->getFloorX())
+			->setInt(self::TAG_SPAWN_Y, $spawn->getFloorY())
+			->setInt(self::TAG_SPAWN_Z, $spawn->getFloorZ())
 			->setInt(self::TAG_STORAGE_VERSION, self::CURRENT_STORAGE_VERSION)
 			->setLong(self::TAG_TIME, 0)
 			->setByte(self::TAG_IS_EDU, 0)
@@ -125,6 +126,7 @@ class BedrockWorldData extends BaseNbtWorldData{
 			->setTag(self::TAG_LAST_OPENED_WITH_VERSION, new ListTag(array_map(fn(int $v) => new IntTag($v), self::CURRENT_CLIENT_VERSION_TARGET)))
 
 			//Additional PocketMine-MP fields
+			->setInt(self::TAG_DIMENSION, $options->getDimension()->value)
 			->setString(self::TAG_GENERATOR_NAME, GeneratorManager::getInstance()->getGeneratorName($options->getGeneratorClass()))
 			->setString(self::TAG_GENERATOR_OPTIONS, $options->getGeneratorOptions());
 
