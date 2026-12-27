@@ -216,8 +216,4 @@ class Leaves extends Transparent implements Waterloggable{
 	public function getSupportType(int $facing) : SupportType{
 		return SupportType::NONE;
 	}
-
-	public function blocksWaterFlow(int $face) : bool{
-		return true;
-	}
 }

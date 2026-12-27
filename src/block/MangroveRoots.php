@@ -28,8 +28,4 @@ final class MangroveRoots extends Transparent implements Waterloggable{
 	public function getFlammability() : int{ return 5; }
 
 	public function getFlameEncouragement() : int{ return 5; }
-
-	public function blocksWaterFlow(int $face) : bool{
-		return true;
-	}
 }

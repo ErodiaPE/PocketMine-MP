@@ -29,17 +29,21 @@ namespace pocketmine\world;
 use pocketmine\block\Air;
 use pocketmine\block\Block;
 use pocketmine\block\BlockTypeIds;
+use pocketmine\block\CakeWithCandle;
 use pocketmine\block\Campfire;
 use pocketmine\block\Candle;
 use pocketmine\block\Door;
 use pocketmine\block\FenceGate;
+use pocketmine\block\FloorCoralFan;
 use pocketmine\block\FlowingWaterloggable;
 use pocketmine\block\inventory\DoubleChestInventory;
+use pocketmine\block\Kelp;
 use pocketmine\block\Observer;
 use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\SculkCatalyst;
 use pocketmine\block\SculkSensor;
 use pocketmine\block\SculkShrieker;
+use pocketmine\block\Seagrass;
 use pocketmine\block\SeaPickle;
 use pocketmine\block\tile as tiles;
 use pocketmine\block\tile\Container;
@@ -54,6 +58,7 @@ use pocketmine\block\utils\RedstoneSignalEmitter;
 use pocketmine\block\utils\SculkVibration;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\block\Vault;
+use pocketmine\block\WallCoralFan;
 use pocketmine\block\Water;
 use pocketmine\data\bedrock\BiomeIds;
 use pocketmine\data\bedrock\block\BlockStateData;
@@ -1462,7 +1467,8 @@ class World implements ChunkManager{
 			);
 
 			$chunkHash = World::chunkHash($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE);
-			if($fullBlock->canBeWaterlogged() || isset($this->changedExtraBlocks[$chunkHash][World::chunkBlockHash($x, $y, $z)])){
+			// A rejected placement in open water may have left a predicted liquid layer on the client.
+			if(($fullBlock instanceof Water && $fullBlock->isSource()) || $fullBlock->canBeWaterlogged() || isset($this->changedExtraBlocks[$chunkHash][World::chunkBlockHash($x, $y, $z)])){
 				$water = $this->getWaterloggingAt($x, $y, $z);
 				$packets[] = UpdateBlockPacket::create(
 					$blockPosition,
@@ -2774,6 +2780,12 @@ class World implements ChunkManager{
 				$oldWater = $this->blockStateRegistry->fromStateId($oldStateId);
 				if($oldWater instanceof Water && $oldWater->isSource()){
 					$waterState = $oldStateId;
+				}elseif($oldWater instanceof Water && $oldWater->isFalling() && (
+					$block instanceof Kelp || $block instanceof Seagrass || $block instanceof SeaPickle ||
+					$block instanceof FloorCoralFan || $block instanceof WallCoralFan
+				)){
+					// These plants turn a falling column into a source at the occupied cell.
+					$waterState = VanillaBlocks::WATER()->setStill()->getStateId();
 				}
 			}elseif(($oldExtra >> Block::INTERNAL_STATE_DATA_BITS) === BlockTypeIds::WATER && !$block instanceof FlowingWaterloggable){
 				$oldWater = $this->blockStateRegistry->fromStateId($oldExtra);
@@ -2788,7 +2800,7 @@ class World implements ChunkManager{
 		$wet = ($waterState >> Block::INTERNAL_STATE_DATA_BITS) === BlockTypeIds::WATER;
 		if($block instanceof SeaPickle){
 			$block->setUnderwater($wet);
-		}elseif($wet && ($block instanceof Campfire || $block instanceof Candle)){
+		}elseif($wet && ($block instanceof Campfire || $block instanceof Candle || $block instanceof CakeWithCandle)){
 			$block->setLit(false);
 		}
 
@@ -3026,12 +3038,15 @@ class World implements ChunkManager{
 			);
 		}
 
-		if(!$this->isInWorld($blockReplace->getPosition()->x, $blockReplace->getPosition()->y, $blockReplace->getPosition()->z)){
+		// Buckets can act on the clicked cell even if the adjacent cell is outside the world.
+		$target = ($item instanceof Bucket || ($item instanceof LiquidBucket && $item->canWaterlog($blockClicked))) ?
+			$blockClicked->getPosition() : $blockReplace->getPosition();
+		if(!$this->isInWorld($target->x, $target->y, $target->z)){
 			//TODO: build height limit messages for custom world heights and mcregion cap
 			return false;
 		}
-		$chunkX = $blockReplace->getPosition()->getFloorX() >> Chunk::COORD_BIT_SIZE;
-		$chunkZ = $blockReplace->getPosition()->getFloorZ() >> Chunk::COORD_BIT_SIZE;
+		$chunkX = $target->getFloorX() >> Chunk::COORD_BIT_SIZE;
+		$chunkZ = $target->getFloorZ() >> Chunk::COORD_BIT_SIZE;
 		if(!$this->isChunkLoaded($chunkX, $chunkZ) || $this->isChunkLocked($chunkX, $chunkZ)){
 			return false;
 		}

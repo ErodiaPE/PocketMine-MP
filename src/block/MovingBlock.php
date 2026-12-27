@@ -27,7 +27,7 @@ use pocketmine\item\Item;
 use pocketmine\item\VanillaItems;
 
 /** Block in the middle of a piston movement. Only kept so that existing worlds don't lose its contents. */
-class MovingBlock extends Transparent{
+class MovingBlock extends Transparent implements Waterloggable{
 
 	public function getDrops(Item $item) : array{
 		return [];

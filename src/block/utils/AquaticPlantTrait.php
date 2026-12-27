@@ -27,13 +27,13 @@ use pocketmine\block\Block;
 use pocketmine\block\Water;
 use pocketmine\math\Vector3;
 
-/** Plants which can only be placed in a water source. */
+/** Plants which turn falling water into a source and need a source to survive. */
 trait AquaticPlantTrait{
 
 	abstract private function canBeSupportedAt(Block $block) : bool;
 
 	public function canBePlacedAt(Block $blockReplace, Vector3 $clickVector, int $face, bool $isClickedBlock) : bool{
-		return $blockReplace instanceof Water && $blockReplace->isSource() &&
+		return $blockReplace instanceof Water && $blockReplace->canSupportAquaticPlants() &&
 			$this->canBeSupportedAt($blockReplace) &&
 			parent::canBePlacedAt($blockReplace, $clickVector, $face, $isClickedBlock);
 	}
@@ -44,12 +44,12 @@ trait AquaticPlantTrait{
 		}
 	}
 
-	public function isSolid() : bool{
-		return false;
+	public function canBeFlowedInto() : bool{
+		return true;
 	}
 
-	public function getLightFilter() : int{
-		return 2;
+	public function isSolid() : bool{
+		return false;
 	}
 
 	protected function recalculateCollisionBoxes() : array{

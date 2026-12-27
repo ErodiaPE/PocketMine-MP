@@ -44,6 +44,8 @@ class LightPopulationTask extends AsyncTask{
 
 	public string $chunk;
 
+	private bool $hasExtraBlockLayers = false;
+
 	private string $resultHeightMap;
 	private string $resultSkyLightArrays;
 	private string $resultBlockLightArrays;
@@ -53,12 +55,18 @@ class LightPopulationTask extends AsyncTask{
 	 */
 	public function __construct(Chunk $chunk, \Closure $onCompletion){
 		$this->chunk = FastChunkSerializer::serializeTerrain($chunk);
+		foreach($chunk->getSubChunks() as $section){
+			if(isset($section->getBlockLayersReadOnly()[1])){
+				$this->hasExtraBlockLayers = true;
+				break;
+			}
+		}
 		$this->storeLocal(self::TLS_KEY_COMPLETION_CALLBACK, $onCompletion);
 	}
 
 	public function onRun() : void{
 		$blockFactory = RuntimeBlockStateRegistry::getInstance();
-		if(function_exists('chunklight_calculate')){
+		if(!$this->hasExtraBlockLayers && function_exists('chunklight_calculate')){
 			$result = chunklight_calculate(
 				$this->chunk,
 				Chunk::MIN_SUBCHUNK_INDEX,

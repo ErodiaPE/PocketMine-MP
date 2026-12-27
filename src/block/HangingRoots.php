@@ -41,4 +41,8 @@ final class HangingRoots extends Flowable implements Waterloggable{
 		}
 		return [];
 	}
+
+	public function canBeFlowedInto() : bool{
+		return false;
+	}
 }

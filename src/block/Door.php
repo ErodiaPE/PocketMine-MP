@@ -177,8 +177,4 @@ class Door extends Transparent implements HorizontalFacing, Waterloggable{
 	private function canBeSupportedAt(Block $block) : bool{
 		return $block->getAdjacentSupportType(Facing::DOWN)->hasEdgeSupport();
 	}
-
-	public function blocksWaterFlow(int $face) : bool{
-		return $face === Facing::opposite($this->open ? Facing::rotateY($this->facing, !$this->hingeRight) : $this->facing);
-	}
 }

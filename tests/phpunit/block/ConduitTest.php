@@ -97,6 +97,13 @@ final class ConduitTest extends TestCase{
 
 		$conduit = VanillaBlocks::CONDUIT();
 		$conduit->position($world, 0, 10, 0);
+		$this->frame["0:10:0"] = $conduit;
+		$fence = VanillaBlocks::OAK_FENCE();
+		$fence->position($world, 1, 10, 0);
+		$this->frame["1:10:0"] = $fence;
+		$world->method("getWaterloggingAt")->willReturnCallback(static fn(int $x, int $y, int $z) : ?Water =>
+			$x === 1 && $y === 10 && $z === 0 ? VanillaBlocks::WATER() : null
+		);
 		$this->frame["2:12:2"] = VanillaBlocks::PRISMARINE();
 		foreach(array_keys($ring) as $index => $key){
 			$this->frame[$key] = VanillaBlocks::SEA_LANTERN();

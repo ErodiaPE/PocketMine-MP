@@ -93,8 +93,4 @@ class Trapdoor extends Transparent implements HorizontalFacing, Waterloggable{
 		$world->addSound($this->position, new DoorSound());
 		return true;
 	}
-
-	public function blocksWaterFlow(int $face) : bool{
-		return $face === ($this->open ? Facing::opposite($this->facing) : ($this->top ? Facing::UP : Facing::DOWN));
-	}
 }

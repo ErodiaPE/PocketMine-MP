@@ -358,6 +358,31 @@ final class PartialSaveTest extends TestCase{
 		self::assertSame(VanillaBlocks::AIR()->getStateId(), $loaded->getExtraBlockStateId(2, 0, 0));
 	}
 
+	public function testLegacyAquaticPlantsRegainTheirSourcesInAnExistingWaterLayer() : void{
+		$source = VanillaBlocks::WATER()->getStateId();
+		$current = VanillaBlocks::WATER()->setDecay(3)->getStateId();
+		$chunk = new Chunk([], true);
+		$chunk->setBlockStateId(0, 0, 0, VanillaBlocks::KELP()->getStateId());
+		$chunk->setBlockStateId(1, 0, 0, VanillaBlocks::SEAGRASS()->getStateId());
+		$chunk->setBlockStateId(2, 0, 0, VanillaBlocks::END_ROD()->getStateId());
+		$chunk->setExtraBlockStateId(1, 0, 0, $source);
+		$chunk->setExtraBlockStateId(2, 0, 0, $current);
+		$this->save($chunk);
+
+		$loaded = $this->provider->loadChunk(0, 0);
+		self::assertNotNull($loaded);
+		self::assertTrue($loaded->isUpgraded());
+		$section = $loaded->getData()->getSubChunks()[0];
+		self::assertSame(VanillaBlocks::WATER()->setStill()->getStateId(), $section->getExtraBlockStateId(0, 0, 0));
+		self::assertSame($source, $section->getExtraBlockStateId(1, 0, 0));
+		self::assertSame($current, $section->getExtraBlockStateId(2, 0, 0));
+
+		$this->provider->saveChunk(0, 0, $loaded->getData(), Chunk::DIRTY_FLAG_BLOCKS);
+		$reloaded = $this->provider->loadChunk(0, 0);
+		self::assertNotNull($reloaded);
+		self::assertFalse($reloaded->isUpgraded());
+	}
+
 	public function testStateCheckFollowsChanges() : void{
 		$subChunk = new SubChunk(0, [], new PalettedBlockArray(0));
 		self::assertFalse($subChunk->mayContainStates([5 => true], 1));

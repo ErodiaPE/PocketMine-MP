@@ -55,9 +55,14 @@ class LiquidBucket extends Item{
 		return VanillaItems::BUCKET();
 	}
 
+	/** @internal The clicked cell takes priority over the adjacent placement target. */
+	public function canWaterlog(Block $block) : bool{
+		return $this->liquid instanceof Water && $block->canBeWaterlogged() && $block->getWater()?->isSource() !== true;
+	}
+
 	public function onInteractBlock(Player $player, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, array &$returnedItems) : ItemUseResult{
 		$resultBlock = clone $this->liquid;
-		if($resultBlock instanceof Water && $blockClicked->canBeWaterlogged() && $blockClicked->getWater()?->isSource() !== true){
+		if($this->canWaterlog($blockClicked)){
 			$blockReplace = $blockClicked;
 		}
 		$waterlog = $resultBlock instanceof Water && $blockReplace->canBeWaterlogged();

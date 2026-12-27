@@ -28,10 +28,16 @@ use pocketmine\block\utils\CoralMaterial;
 use pocketmine\block\utils\CoralTypeTrait;
 use pocketmine\block\utils\SupportType;
 use pocketmine\item\Item;
+use pocketmine\math\Vector3;
 use function mt_rand;
 
 abstract class BaseCoral extends Transparent implements CoralMaterial, Waterloggable{
 	use CoralTypeTrait;
+
+	public function canBePlacedAt(Block $blockReplace, Vector3 $clickVector, int $face, bool $isClickedBlock) : bool{
+		return (!$blockReplace instanceof Water || $blockReplace->canSupportAquaticPlants()) &&
+			parent::canBePlacedAt($blockReplace, $clickVector, $face, $isClickedBlock);
+	}
 
 	public function onNearbyBlockChange() : void{
 		if(!$this->dead){
@@ -73,5 +79,9 @@ abstract class BaseCoral extends Transparent implements CoralMaterial, Waterlogg
 
 	public function getSupportType(int $facing) : SupportType{
 		return SupportType::NONE;
+	}
+
+	public function canBeFlowedInto() : bool{
+		return true;
 	}
 }

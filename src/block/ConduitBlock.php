@@ -109,10 +109,11 @@ class ConduitBlock extends Transparent implements Waterloggable{
 			return 0;
 		}
 
+		// Bedrock checks all 26 neighbours. The conduit itself can be dry.
 		for($dx = -1; $dx <= 1; ++$dx){
 			for($dy = -1; $dy <= 1; ++$dy){
 				for($dz = -1; $dz <= 1; ++$dz){
-					if(!self::isWaterBlock($world->getBlockAt($x + $dx, $y + $dy, $z + $dz))){
+					if(($dx !== 0 || $dy !== 0 || $dz !== 0) && !self::isWaterBlock($world->getBlockAt($x + $dx, $y + $dy, $z + $dz))){
 						return 0;
 					}
 				}

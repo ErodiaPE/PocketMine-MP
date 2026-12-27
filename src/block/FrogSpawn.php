@@ -32,7 +32,7 @@ use pocketmine\math\Facing;
  * Floats on top of a water source.
  * shortcut: never hatches, as there is no tadpole entity; add hatching when there is one.
  */
-class FrogSpawn extends Flowable{
+class FrogSpawn extends Flowable implements FlowingWaterloggable{
 	use StaticSupportTrait;
 
 	private function canBeSupportedAt(Block $block) : bool{

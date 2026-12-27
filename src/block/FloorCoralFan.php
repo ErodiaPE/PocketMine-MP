@@ -68,7 +68,7 @@ final class FloorCoralFan extends BaseCoral{
 			}
 		}
 
-		$this->dead = !$this->isCoveredWithWater();
+		$this->dead = $this->dead || (!$blockReplace instanceof Water && !$this->isCoveredWithWater());
 
 		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
 	}

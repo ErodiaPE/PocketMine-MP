@@ -40,7 +40,7 @@ use pocketmine\world\World;
 use function count;
 use function in_array;
 
-class Piston extends Transparent implements AnyFacing{
+class Piston extends Transparent implements AnyFacing, Waterloggable{
 	use AnyFacingTrait;
 	use PlayerLookFacingTrait;
 

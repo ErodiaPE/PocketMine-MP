@@ -61,7 +61,7 @@ class Kelp extends Transparent implements Ageable, Waterloggable{
 			return false;
 		}
 		$above = $world->getBlock($up);
-		if(!($above instanceof Water) || !$above->isSource()){
+		if(!$above instanceof Water || !$above->canSupportAquaticPlants()){
 			return false;
 		}
 		return BlockEventHelper::grow($above, (clone $this)->setAge($this->age + 1), $player);

@@ -34,6 +34,7 @@ use pocketmine\event\HandlerListManager;
 use pocketmine\event\player\PlayerBucketEvent;
 use pocketmine\event\RegisteredListener;
 use pocketmine\inventory\Hand;
+use pocketmine\item\FlintSteel;
 use pocketmine\item\ItemUseResult;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\Facing;
@@ -160,6 +161,117 @@ final class WaterloggingTest extends TestCase{
 		self::assertSame($trapdoor->getStateId(), $this->world->getBlock($pos)->getStateId());
 	}
 
+	public function testBucketsValidateTheClickedCellAtWorldAndChunkBoundaries() : void{
+		$player = self::createPlayerStub();
+		$player->method("getWorld")->willReturn($this->world);
+		$player->method("getInteractionHand")->willReturn(Hand::MAINHAND);
+		$pos = new Vector3(15, $this->world->getMaxY() - 1, 8);
+		$this->world->setBlock($pos, VanillaBlocks::OAK_SLAB());
+		$bucket = VanillaItems::WATER_BUCKET();
+		self::assertTrue($this->world->useItemOn($pos, $bucket, Facing::UP, player: $player));
+		self::assertTrue($this->world->getBlock($pos)->getWater()?->isSource());
+
+		$bucket = VanillaItems::WATER_BUCKET();
+		self::assertFalse($this->world->useItemOn($pos, $bucket, Facing::UP, player: $player));
+		$bucket = VanillaItems::BUCKET();
+		self::assertTrue($this->world->useItemOn($pos, $bucket, Facing::EAST, player: $player));
+		self::assertNull($this->world->getBlock($pos)->getWater());
+		$this->world->lockChunk(0, 0, $lock = new ChunkLockId());
+		$bucket = VanillaItems::WATER_BUCKET();
+		self::assertFalse($this->world->useItemOn($pos, $bucket, Facing::UP, player: $player));
+		self::assertTrue($this->world->unlockChunk(0, 0, $lock));
+	}
+
+	public function testPlacementIntoWaterDiffersFromFillingAnExistingBlock() : void{
+		$pos = new Vector3(8, 64, 8);
+		$this->world->setBlock($pos->down(), VanillaBlocks::STONE());
+		$this->world->setBlock($pos, VanillaBlocks::WATER());
+		$item = VanillaBlocks::CANDLE()->asItem();
+		self::assertFalse($this->world->useItemOn($pos->down(), $item, Facing::UP));
+		self::assertSame(1, $item->getCount());
+		self::assertInstanceOf(Water::class, $this->world->getBlock($pos));
+
+		foreach([VanillaBlocks::KELP(), VanillaBlocks::SEAGRASS(), VanillaBlocks::SEA_PICKLE(), VanillaBlocks::CORAL_FAN()] as $plant){
+			$this->world->setBlock($pos, VanillaBlocks::WATER()->setDecay(2));
+			$item = $plant->asItem();
+			self::assertFalse($this->world->useItemOn($pos->down(), $item, Facing::UP), $plant->getName());
+			$this->world->setBlock($pos, VanillaBlocks::WATER()->setFalling(true));
+			self::assertTrue($this->world->useItemOn($pos->down(), $item, Facing::UP), $plant->getName());
+			$placed = $this->world->getBlock($pos);
+			self::assertTrue($placed->hasSameTypeId($plant));
+			self::assertTrue($placed->getWater()?->isSource());
+		}
+		foreach([false, true] as $dead){
+			$this->world->setBlock($pos, VanillaBlocks::WATER());
+			$fan = VanillaBlocks::CORAL_FAN()->setDead($dead);
+			$item = $fan->asItem();
+			self::assertTrue($this->world->useItemOn($pos->down(), $item, Facing::UP));
+			self::assertSame($fan->getStateId(), $this->world->getBlock($pos)->getStateId());
+		}
+	}
+
+	public function testWetCandlesCannotConsumeIgnitionItems() : void{
+		$pos = new Vector3(8, 64, 8);
+		$this->world->setBlock($pos, VanillaBlocks::WATER());
+		foreach([VanillaBlocks::CANDLE(), VanillaBlocks::CAKE_WITH_CANDLE()] as $candle){
+			$this->world->setBlock($pos, $candle->setLit());
+			$charge = VanillaItems::FIRE_CHARGE();
+			$flint = VanillaItems::FLINT_AND_STEEL();
+			self::assertTrue($this->world->useItemOn($pos, $charge, Facing::UP));
+			self::assertTrue($this->world->useItemOn($pos, $flint, Facing::UP));
+			self::assertSame(1, $charge->getCount());
+			self::assertInstanceOf(FlintSteel::class, $flint);
+			self::assertSame(0, $flint->getDamage());
+			self::assertSame(0, $this->world->getBlock($pos)->getLightLevel());
+		}
+	}
+
+	public function testWaterloggedHostsWithOpenFlowInBedrock() : void{
+		$pos = new Vector3(8, 64, 8);
+		foreach([VanillaBlocks::OAK_LEAVES(), VanillaBlocks::MANGROVE_ROOTS(), VanillaBlocks::OAK_TRAPDOOR(), VanillaBlocks::OAK_DOOR()] as $host){
+			$this->world->setBlock($pos, VanillaBlocks::WATER());
+			$this->world->setBlock($pos, $host);
+			$water = $this->world->getBlock($pos)->getWater();
+			self::assertNotNull($water);
+			$water->onScheduledUpdate();
+			foreach([...Facing::HORIZONTAL, Facing::DOWN] as $face){
+				$side = $pos->getSide($face);
+				self::assertNotNull($this->world->getBlock($side)->getWater(), $host->getName());
+				$this->world->setBlock($side, VanillaBlocks::AIR());
+			}
+		}
+	}
+
+	public function testFallingLiquidAboveSourceDoesNotSpreadSideways() : void{
+		$pos = new Vector3(8, 64, 8);
+		foreach([VanillaBlocks::WATER(), VanillaBlocks::LAVA()] as $liquid){
+			$this->world->setBlock($pos->up(), $liquid);
+			$this->world->setBlock($pos->down(), $liquid);
+			$this->world->setBlock($pos, $liquid->setFalling(true));
+			$this->world->getBlock($pos)->onScheduledUpdate();
+			foreach(Facing::HORIZONTAL as $face){
+				self::assertSame(VanillaBlocks::AIR()->getStateId(), $this->world->getBlock($pos->getSide($face))->getStateId());
+			}
+		}
+	}
+
+	public function testBedrockBlocksDistinguishSourcesFromIncomingWater() : void{
+		$pos = new Vector3(8, 64, 8);
+		foreach([VanillaBlocks::OAK_BUTTON(), VanillaBlocks::STONE_BUTTON(), VanillaBlocks::CAKE(), VanillaBlocks::BARRIER(), VanillaBlocks::HANGING_ROOTS()] as $host){
+			$this->world->setBlock($pos, $host);
+			$this->world->setBlock($pos->up(), VanillaBlocks::WATER());
+			$this->world->getBlock($pos->up())->onScheduledUpdate();
+			self::assertSame($host->getStateId(), $this->world->getBlock($pos)->getStateId());
+			self::assertNull($this->world->getBlock($pos)->getWater());
+			self::assertTrue($this->world->setWaterloggingAt(8, 64, 8, VanillaBlocks::WATER()));
+			self::assertTrue($this->world->setWaterloggingAt(8, 64, 8, null));
+		}
+		$this->world->setBlock($pos, VanillaBlocks::REDSTONE_REPEATER());
+		$this->world->getBlock($pos->up())->onScheduledUpdate();
+		self::assertTrue($this->world->getBlock($pos)->getWater()?->isFalling());
+		self::assertSame(VanillaBlocks::REDSTONE_REPEATER()->getTypeId(), $this->world->getBlock($pos)->getTypeId());
+	}
+
 	public function testSolidReplacementClearsWaterOnClientAndServer() : void{
 		$pos = new Vector3(8, 64, 8);
 		$this->world->setBlock($pos, VanillaBlocks::WATER());
@@ -209,6 +321,16 @@ final class WaterloggingTest extends TestCase{
 		self::assertSame($slab->setSlabType(SlabType::DOUBLE)->getStateId(), $this->world->getBlock($position)->getStateId());
 		self::assertNull($this->world->getWaterloggingAt(self::X, self::Y, self::Z));
 		self::assertFalse($this->world->setWaterloggingAt(self::X, self::Y, self::Z, VanillaBlocks::WATER()));
+	}
+
+	public function testResyncClearsPredictedWaterloggingOverOpenWater() : void{
+		$pos = new Vector3(8, 64, 8);
+		$this->world->setBlock($pos, VanillaBlocks::WATER());
+		$translator = TypeConverter::getInstance()->getBlockTranslator();
+		self::assertSame([
+			UpdateBlockPacket::DATA_LAYER_NORMAL => $translator->internalIdToNetworkId(VanillaBlocks::WATER()->getStateId()),
+			UpdateBlockPacket::DATA_LAYER_LIQUID => $translator->internalIdToNetworkId(VanillaBlocks::AIR()->getStateId()),
+		], $this->getUpdatedBlockIds($pos));
 	}
 
 	public function testUpdatePacketsSendWaterAndClearItsLayer() : void{

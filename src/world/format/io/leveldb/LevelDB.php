@@ -734,12 +734,12 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 
 	/** Older PocketMine worlds stored kelp and seagrass in place of their water source. */
 	private static function restoreAquaticPlantWater(SubChunk $section) : bool{
-		$layers = $section->getBlockLayersReadOnly();
-		if(count($layers) !== 1){
+		$baseLayer = $section->getBlockLayersReadOnly()[0] ?? null;
+		if($baseLayer === null){
 			return false;
 		}
 		$plants = [];
-		foreach($layers[0]->getPalette() as $state){
+		foreach($baseLayer->getPalette() as $state){
 			$type = $state >> Block::INTERNAL_STATE_DATA_BITS;
 			if($type === BlockTypeIds::KELP || $type === BlockTypeIds::SEAGRASS){
 				$plants[$state] = true;
@@ -749,16 +749,19 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 			return false;
 		}
 		$water = VanillaBlocks::WATER()->setStill()->getStateId();
+		$empty = $section->getEmptyBlockId();
+		$restored = false;
 		for($x = 0; $x < SubChunk::EDGE_LENGTH; ++$x){
 			for($z = 0; $z < SubChunk::EDGE_LENGTH; ++$z){
 				for($y = 0; $y < SubChunk::EDGE_LENGTH; ++$y){
-					if(isset($plants[$layers[0]->get($x, $y, $z)])){
+					if(isset($plants[$baseLayer->get($x, $y, $z)]) && $section->getExtraBlockStateId($x, $y, $z) === $empty){
 						$section->setExtraBlockStateId($x, $y, $z, $water);
+						$restored = true;
 					}
 				}
 			}
 		}
-		return true;
+		return $restored;
 	}
 
 	/**

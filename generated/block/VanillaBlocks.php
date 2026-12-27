@@ -98,7 +98,7 @@ final class VanillaBlocks{
 	private static WallSign $_mBAMBOO_WALL_SIGN;
 	private static FloorBanner $_mBANNER;
 	private static Barrel $_mBARREL;
-	private static Transparent $_mBARRIER;
+	private static Transparent&Waterloggable $_mBARRIER;
 	private static SimplePillar $_mBASALT;
 	private static Beacon $_mBEACON;
 	private static Bed $_mBED;
@@ -161,7 +161,7 @@ final class VanillaBlocks{
 	private static Stair $_mCALCITE_STAIRS;
 	private static Wall $_mCALCITE_WALL;
 	private static CalibratedSculkSensor $_mCALIBRATED_SCULK_SENSOR;
-	private static Opaque $_mCAMERA;
+	private static Opaque&Waterloggable $_mCAMERA;
 	private static Campfire $_mCAMPFIRE;
 	private static Candle $_mCANDLE;
 	private static Carpet $_mCARPET;
@@ -1101,7 +1101,7 @@ final class VanillaBlocks{
 			"bamboo_wall_sign" => fn(WallSign $v) => self::$_mBAMBOO_WALL_SIGN = $v,
 			"banner" => fn(FloorBanner $v) => self::$_mBANNER = $v,
 			"barrel" => fn(Barrel $v) => self::$_mBARREL = $v,
-			"barrier" => fn(Transparent $v) => self::$_mBARRIER = $v,
+			"barrier" => fn(Transparent&Waterloggable $v) => self::$_mBARRIER = $v,
 			"basalt" => fn(SimplePillar $v) => self::$_mBASALT = $v,
 			"beacon" => fn(Beacon $v) => self::$_mBEACON = $v,
 			"bed" => fn(Bed $v) => self::$_mBED = $v,
@@ -1164,7 +1164,7 @@ final class VanillaBlocks{
 			"calcite_stairs" => fn(Stair $v) => self::$_mCALCITE_STAIRS = $v,
 			"calcite_wall" => fn(Wall $v) => self::$_mCALCITE_WALL = $v,
 			"calibrated_sculk_sensor" => fn(CalibratedSculkSensor $v) => self::$_mCALIBRATED_SCULK_SENSOR = $v,
-			"camera" => fn(Opaque $v) => self::$_mCAMERA = $v,
+			"camera" => fn(Opaque&Waterloggable $v) => self::$_mCAMERA = $v,
 			"campfire" => fn(Campfire $v) => self::$_mCAMPFIRE = $v,
 			"candle" => fn(Candle $v) => self::$_mCANDLE = $v,
 			"carpet" => fn(Carpet $v) => self::$_mCARPET = $v,
@@ -2341,7 +2341,7 @@ final class VanillaBlocks{
 		return clone self::$_mBARREL;
 	}
 
-	public static function BARRIER() : Transparent{
+	public static function BARRIER() : Transparent&Waterloggable{
 		if(!isset(self::$_mBARRIER)){ self::init(); }
 		return clone self::$_mBARRIER;
 	}
@@ -2656,7 +2656,7 @@ final class VanillaBlocks{
 		return clone self::$_mCALIBRATED_SCULK_SENSOR;
 	}
 
-	public static function CAMERA() : Opaque{
+	public static function CAMERA() : Opaque&Waterloggable{
 		if(!isset(self::$_mCAMERA)){ self::init(); }
 		return clone self::$_mCAMERA;
 	}

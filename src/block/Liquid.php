@@ -177,7 +177,11 @@ abstract class Liquid extends Transparent{
 
 		$world = $this->position->getWorld();
 
+		$host = $this instanceof Water ? $world->getBlockAt($x, $y, $z) : null;
 		foreach(Facing::HORIZONTAL as $j){
+			if($host?->blocksWaterFlow($j) === true){
+				continue;
+			}
 			[$dx, $dy, $dz] = Facing::OFFSET[$j];
 
 			$sideX = $x + $dx;
@@ -325,7 +329,7 @@ abstract class Liquid extends Transparent{
 			$this->flowIntoBlock($bottomBlock, 0, true);
 		}
 
-		if($this->isSource() || $blockedBelow || !$this->canFlowInto($bottomBlock)){
+		if($this->isSource() || $blockedBelow || !($bottomBlock instanceof Liquid || $this->canFlowInto($bottomBlock))){
 			if($this->falling){
 				$adjacentDecay = 1; //falling liquid behaves like source block
 			}else{
@@ -421,7 +425,7 @@ abstract class Liquid extends Transparent{
 			return false;
 		}
 		if($block->canBeWaterlogged()){
-			if($block->getWater()?->isSource() === true){
+			if(($water = $block->getWater()) !== null && (!$this instanceof Water || $water->isSource())){
 				return false;
 			}
 			return ($this instanceof Water && $block instanceof FlowingWaterloggable) || $block->canBeFlowedInto();

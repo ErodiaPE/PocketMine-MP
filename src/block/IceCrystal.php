@@ -34,7 +34,7 @@ use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 
 /** Thin crystal growing on the face of a solid block. */
-class IceCrystal extends Transparent implements AnyFacing{
+class IceCrystal extends Transparent implements AnyFacing, Waterloggable{
 	use AnyFacingTrait;
 
 	protected function describeBlockOnlyState(RuntimeDataDescriber $w) : void{

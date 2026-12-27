@@ -72,19 +72,24 @@ class SkyLightUpdate extends LightUpdate{
 		if($this->subChunkExplorer->moveTo($x, $y, $z) === SubChunkExplorerStatus::INVALID){
 			return;
 		}
-		$chunk = $this->subChunkExplorer->currentChunk;
+		$chunk = $this->subChunkExplorer->currentChunk ?? throw new AssumptionFailedError("A chunk must be selected");
+		$section = $this->subChunkExplorer->currentSubChunk ?? throw new AssumptionFailedError("A subchunk must be selected");
+		$lx = $x & SubChunk::COORD_MASK;
+		$ly = $y & SubChunk::COORD_MASK;
+		$lz = $z & SubChunk::COORD_MASK;
 
-		$oldHeightMap = $chunk->getHeightMap($x & Chunk::COORD_MASK, $z & Chunk::COORD_MASK);
-		$source = $this->subChunkExplorer->currentSubChunk->getBlockStateId($x & SubChunk::COORD_MASK, $y & SubChunk::COORD_MASK, $z & SubChunk::COORD_MASK);
+		// In Bedrock, water in layer 1 ends direct sunlight. Propagated light still uses the host's filter.
+		$oldHeightMap = $chunk->getHeightMap($lx, $lz);
 
 		$yPlusOne = $y + 1;
 
 		if($yPlusOne === $oldHeightMap){ //Block changed directly beneath the heightmap. Check if a block was removed or changed to a different light-filter.
-			$newHeightMap = self::recalculateHeightMapColumn($chunk, $x & Chunk::COORD_MASK, $z & Chunk::COORD_MASK, $this->directSkyLightBlockers);
-			$chunk->setHeightMap($x & Chunk::COORD_MASK, $z & Chunk::COORD_MASK, $newHeightMap);
+			$newHeightMap = $this->recalculateHeightMapColumn($chunk, $lx, $lz, $y >> SubChunk::COORD_BIT_SIZE);
+			$chunk->setHeightMap($lx, $lz, $newHeightMap);
 		}elseif($yPlusOne > $oldHeightMap){ //Block changed above the heightmap.
-			if(isset($this->directSkyLightBlockers[$source])){
-				$chunk->setHeightMap($x & Chunk::COORD_MASK, $z & Chunk::COORD_MASK, $yPlusOne);
+			if(isset($this->directSkyLightBlockers[$section->getBlockStateId($lx, $ly, $lz)]) ||
+				isset($this->directSkyLightBlockers[$section->getExtraBlockStateId($lx, $ly, $lz)])){
+				$chunk->setHeightMap($lx, $lz, $yPlusOne);
 				$newHeightMap = $yPlusOne;
 			}else{ //Block changed which has no effect on direct sky light, for example placing or removing glass.
 				return;
@@ -99,7 +104,7 @@ class SkyLightUpdate extends LightUpdate{
 			}
 
 			//recalculate light for the placed block from its surroundings - this avoids having to check effective light during propagation
-			$this->setAndUpdateLight($x, $y, $z, max(0, $this->getHighestAdjacentLight($x, $y, $z) - ($this->lightFilters[$source] ?? self::BASE_LIGHT_FILTER)));
+			$this->setAndUpdateLight($x, $y, $z, max(0, $this->getHighestAdjacentLight($x, $y, $z) - ($this->lightFilters[$section->getBlockStateId($lx, $ly, $lz)] ?? self::BASE_LIGHT_FILTER)));
 		}else{ //Heightmap decrease, block changed or removed, add sky light
 			for($i = $y; $i >= $newHeightMap; --$i){
 				$this->setAndUpdateLight($x, $i, $z, 15);
@@ -111,9 +116,9 @@ class SkyLightUpdate extends LightUpdate{
 		if($this->subChunkExplorer->moveToChunk($chunkX, 0, $chunkZ) === SubChunkExplorerStatus::INVALID){
 			throw new \InvalidArgumentException("Chunk $chunkX $chunkZ does not exist");
 		}
-		$chunk = $this->subChunkExplorer->currentChunk;
+		$chunk = $this->subChunkExplorer->currentChunk ?? throw new AssumptionFailedError("A chunk must be selected");
 
-		$newHeightMap = self::recalculateHeightMap($chunk, $this->directSkyLightBlockers);
+		$newHeightMap = $this->recalculateHeightMap($chunk);
 		$chunk->setHeightMapArray($newHeightMap->getValues());
 
 		//setAndUpdateLight() won't bother propagating from nodes that are already what we want to change them to, so we
@@ -140,8 +145,9 @@ class SkyLightUpdate extends LightUpdate{
 					//light from above the world bounds will not be checked during propagation
 					$y = $currentHeight - 1;
 					if($this->subChunkExplorer->moveTo($x + $baseX, $y, $z + $baseZ) !== SubChunkExplorerStatus::INVALID){
-						$block = $this->subChunkExplorer->currentSubChunk->getBlockStateId($x, $y & SubChunk::COORD_MASK, $z);
-						$this->setAndUpdateLight($x + $baseX, $y, $z + $baseZ, max(0, 15 - ($this->lightFilters[$block] ?? self::BASE_LIGHT_FILTER)));
+						$section = $this->subChunkExplorer->currentSubChunk ?? throw new AssumptionFailedError("A subchunk must be selected");
+						$filter = $this->lightFilters[$section->getBlockStateId($x, $y & SubChunk::COORD_MASK, $z)] ?? self::BASE_LIGHT_FILTER;
+						$this->setAndUpdateLight($x + $baseX, $y, $z + $baseZ, max(0, 15 - $filter));
 					}
 				}else{
 					$maxAdjacentHeight = World::Y_MIN;
@@ -181,13 +187,7 @@ class SkyLightUpdate extends LightUpdate{
 		return $lightSources;
 	}
 
-	/**
-	 * Recalculates the heightmap for the whole chunk.
-	 *
-	 * @param true[] $directSkyLightBlockers
-	 * @phpstan-param array<int, true> $directSkyLightBlockers
-	 */
-	private static function recalculateHeightMap(Chunk $chunk, array $directSkyLightBlockers) : HeightArray{
+	private function recalculateHeightMap(Chunk $chunk) : HeightArray{
 		$maxSubChunkY = Chunk::MAX_SUBCHUNK_INDEX;
 		for(; $maxSubChunkY >= Chunk::MIN_SUBCHUNK_INDEX; $maxSubChunkY--){
 			if(!$chunk->getSubChunk($maxSubChunkY)->isEmptyFast()){
@@ -201,51 +201,28 @@ class SkyLightUpdate extends LightUpdate{
 
 		for($z = 0; $z < Chunk::EDGE_LENGTH; ++$z){
 			for($x = 0; $x < Chunk::EDGE_LENGTH; ++$x){
-				$y = null;
-				for($subChunkY = $maxSubChunkY; $subChunkY >= Chunk::MIN_SUBCHUNK_INDEX; $subChunkY--){
-					$subHighestBlockY = $chunk->getSubChunk($subChunkY)->getHighestBlockAt($x, $z);
-					if($subHighestBlockY !== null){
-						$y = ($subChunkY * SubChunk::EDGE_LENGTH) + $subHighestBlockY;
-						break;
-					}
-				}
-
-				if($y === null){ //no blocks in the column
-					$result->set($x, $z, World::Y_MIN);
-				}else{
-					for(; $y >= World::Y_MIN; --$y){
-						if(isset($directSkyLightBlockers[$chunk->getBlockStateId($x, $y, $z)])){
-							$result->set($x, $z, $y + 1);
-							break;
-						}
-					}
-				}
+				$result->set($x, $z, $this->recalculateHeightMapColumn($chunk, $x, $z, $maxSubChunkY));
 			}
 		}
 		return $result;
 	}
 
-	/**
-	 * Recalculates the heightmap for the block column at the specified X/Z chunk coordinates
-	 *
-	 * @param int    $x                      0-15
-	 * @param int    $z                      0-15
-	 * @param true[] $directSkyLightBlockers
-	 * @phpstan-param array<int, true> $directSkyLightBlockers
-	 *
-	 * @return int New calculated heightmap value (0-256 inclusive)
-	 */
-	private static function recalculateHeightMapColumn(Chunk $chunk, int $x, int $z, array $directSkyLightBlockers) : int{
-		$y = $chunk->getHighestBlockAt($x, $z);
-		if($y === null){
-			return World::Y_MIN;
-		}
-		for(; $y >= World::Y_MIN; --$y){
-			if(isset($directSkyLightBlockers[$chunk->getBlockStateId($x, $y, $z)])){
-				break;
+	private function recalculateHeightMapColumn(Chunk $chunk, int $x, int $z, int $maxSubChunkY) : int{
+		for($subChunkY = $maxSubChunkY; $subChunkY >= Chunk::MIN_SUBCHUNK_INDEX; --$subChunkY){
+			$layers = $chunk->getSubChunk($subChunkY)->getBlockLayersReadOnly();
+			if(!isset($layers[0])){
+				continue;
+			}
+			$base = $layers[0];
+			$extra = $layers[1] ?? null;
+			for($y = SubChunk::EDGE_LENGTH - 1; $y >= 0; --$y){
+				if(isset($this->directSkyLightBlockers[$base->get($x, $y, $z)]) ||
+					($extra !== null && isset($this->directSkyLightBlockers[$extra->get($x, $y, $z)]))){
+					return $subChunkY * SubChunk::EDGE_LENGTH + $y + 1;
+				}
 			}
 		}
 
-		return $y + 1;
+		return World::Y_MIN;
 	}
 }

@@ -41,7 +41,7 @@ use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 use function mt_rand;
 
-class CocoaBlock extends Flowable implements Ageable, HorizontalFacing{
+class CocoaBlock extends Flowable implements Ageable, HorizontalFacing, FlowingWaterloggable{
 	use HorizontalFacingTrait;
 	use AgeableTrait;
 

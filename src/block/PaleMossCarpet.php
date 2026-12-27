@@ -39,7 +39,7 @@ use function mt_rand;
  * A moss carpet which can climb the sides of adjacent blocks. The lower part lies on the floor, the optional upper part
  * only consists of sides.
  */
-class PaleMossCarpet extends Flowable{
+class PaleMossCarpet extends Flowable implements Waterloggable{
 
 	/**
 	 * @var WallConnectionType[]

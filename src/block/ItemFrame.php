@@ -195,4 +195,8 @@ class ItemFrame extends Flowable implements AnyFacing, Waterloggable{
 	public function getPickedItem(bool $addUserData = false) : Item{
 		return $this->framedItem !== null ? clone $this->framedItem : parent::getPickedItem($addUserData);
 	}
+
+	public function canBeFlowedInto() : bool{
+		return false;
+	}
 }

@@ -88,7 +88,7 @@ class Seagrass extends Transparent implements Waterloggable{
 		$up = $this->position->up();
 		if($world->isInWorld($up->getFloorX(), $up->getFloorY(), $up->getFloorZ())){
 			$above = $world->getBlock($up);
-			if($above instanceof Water && $above->isSource()){
+			if($above instanceof Water && $above->canSupportAquaticPlants()){
 				//both events must pass before anything changes, so BlockEventHelper::grow() can't be used here
 				$top = new BlockGrowEvent($above, (clone $this)->setSeagrassType(SeagrassType::DOUBLE_TOP), $player);
 				$top->call();

@@ -179,7 +179,7 @@ final class VanillaBlocksInputs extends RegistrySource{
 		self::register("ominous_banner", fn(BID $id) => new OminousFloorBanner($id, "Ominous Banner", $bannerBreakInfo), TileBanner::class);
 		self::register("ominous_wall_banner", fn(BID $id) => new OminousWallBanner($id, "Ominous Wall Banner", $bannerBreakInfo), TileBanner::class);
 		self::register("barrel", fn(BID $id) => new Barrel($id, "Barrel", new Info(BreakInfo::axe(2.5))), TileBarrel::class);
-		self::register("barrier", fn(BID $id) => new Transparent($id, "Barrier", new Info(BreakInfo::indestructible())));
+		self::register("barrier", fn(BID $id) => new class($id, "Barrier", new Info(BreakInfo::indestructible())) extends Transparent implements Waterloggable{});
 		self::register("beacon", fn(BID $id) => new Beacon($id, "Beacon", new Info(new BreakInfo(3.0))), TileBeacon::class);
 		self::register("bed", fn(BID $id) => new Bed($id, "Bed Block", new Info(new BreakInfo(0.2))), TileBed::class);
 		self::register("straw_bed", fn(BID $id) => new StrawBed($id, "Straw Bed", new Info(new BreakInfo(0.2))), TileBed::class);
@@ -1317,7 +1317,7 @@ final class VanillaBlocksInputs extends RegistrySource{
 
 		self::register("allow", fn(BID $id) => new Opaque($id, "Allow", $education));
 		self::register("border_block", fn(BID $id) => new Wall($id, "Border", $education));
-		self::register("camera", fn(BID $id) => new Opaque($id, "Camera", new Info(BreakInfo::instant())));
+		self::register("camera", fn(BID $id) => new class($id, "Camera", new Info(BreakInfo::instant())) extends Opaque implements Waterloggable{});
 		self::register("chain_command_block", fn(BID $id) => new CommandBlock($id, "Chain Command Block", $technical), TileCommandBlock::class);
 		self::register("chalkboard", fn(BID $id) => new Chalkboard($id, "Chalkboard", new Info(new BreakInfo(1.0))), TileChalkboard::class);
 		self::register("client_request_placeholder_block", fn(BID $id) => new Transparent($id, "Client Request Placeholder", $technical));
