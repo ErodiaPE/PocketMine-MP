@@ -23,16 +23,20 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
+use pocketmine\block\utils\BlockEventHelper;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\entity\Entity;
 use pocketmine\item\Item;
-use pocketmine\math\Axis;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
+use pocketmine\world\format\Chunk;
+use pocketmine\world\format\SubChunk;
 use function array_intersect_key;
-use function count;
+use function max;
+use function min;
+use function mt_rand;
 
 class Vine extends Flowable implements Waterloggable{
 
@@ -102,12 +106,20 @@ class Vine extends Flowable implements Waterloggable{
 	}
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
-		if(!$blockReplace->getSide(Facing::opposite($face))->isFullCube() || Facing::axis($face) === Axis::Y){
+		$supportFace = Facing::opposite($face);
+		if($supportFace === Facing::DOWN || !$blockReplace->getSide($supportFace)->isFullCube()){
 			return false;
 		}
 
 		$this->faces = $blockReplace instanceof Vine ? $blockReplace->faces : [];
-		$this->faces[Facing::opposite($face)] = Facing::opposite($face);
+		if($supportFace !== Facing::UP){
+			if($this->hasFace($supportFace)){
+				return false;
+			}
+			$this->faces[$supportFace] = $supportFace;
+		}elseif($blockReplace instanceof Vine){
+			return false; // The ceiling face is implicit in Bedrock.
+		}
 
 		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
 	}
@@ -119,20 +131,23 @@ class Vine extends Flowable implements Waterloggable{
 		//check which faces have corresponding vines in the block above
 		$supportedFaces = $up instanceof Vine ? array_intersect_key($this->faces, $up->faces) : [];
 
+		$world = $this->position->getWorld();
 		foreach($this->faces as $face){
-			if(!isset($supportedFaces[$face]) && !$this->getSide($face)->isSolid()){
+			if(isset($supportedFaces[$face])){
+				continue;
+			}
+			$support = $this->getSide($face);
+			// Older worlds allow solid partial supports. Unloaded neighbours look like air.
+			if(!$support->isSolid() && (!$support instanceof Air || $world->isInLoadedTerrain($support->getPosition()))){
 				unset($this->faces[$face]);
 				$changed = true;
 			}
 		}
 
-		if($changed){
-			$world = $this->position->getWorld();
-			if(count($this->faces) === 0){
-				$world->useBreakOn($this->position);
-			}else{
-				$world->setBlock($this->position, $this);
-			}
+		if($this->faces === [] && !$up->isFullCube()){
+			$world->useBreakOn($this->position);
+		}elseif($changed){
+			$world->setBlock($this->position, $this);
 		}
 	}
 
@@ -141,7 +156,111 @@ class Vine extends Flowable implements Waterloggable{
 	}
 
 	public function onRandomTick() : void{
-		//TODO: vine growth
+		if(mt_rand(0, 3) !== 0){
+			return;
+		}
+
+		$direction = Facing::ALL[mt_rand(0, 5)];
+		$target = $this->getSide($direction);
+		if(!$this->canSpreadTo($target)){
+			return;
+		}
+		if($direction === Facing::DOWN){
+			if($target instanceof Air || $target instanceof self){
+				$this->spreadVertically($target, false);
+			}
+		}elseif($direction === Facing::UP){
+			if($target instanceof Air && !$this->isGrowthAreaCrowded()){
+				$this->spreadVertically($target, true);
+			}
+		}elseif(!$this->hasFace($direction) && !$this->isGrowthAreaCrowded()){
+			$this->spreadHorizontally($target, $direction);
+		}
+	}
+
+	private function canSpreadTo(Block $target) : bool{
+		$pos = $target->getPosition();
+		$world = $this->position->getWorld();
+		return $world->isInWorld($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ()) && $world->isInLoadedTerrain($pos);
+	}
+
+	private function isGrowthAreaCrowded() : bool{
+		$world = $this->position->getWorld();
+		$originX = $this->position->getFloorX();
+		$originY = $this->position->getFloorY();
+		$originZ = $this->position->getFloorZ();
+		$count = 0;
+		$type = $this->getTypeId();
+		$minY = max($originY - 1, $world->getMinY());
+		$maxY = min($originY + 1, $world->getMaxY() - 1);
+		// Split each row at the chunk boundary instead of looking up the world for all 243 cells.
+		for($x = $originX - 4; $x <= $originX + 4; ++$x){
+			for($cz = ($originZ - 4) >> Chunk::COORD_BIT_SIZE; $cz <= (($originZ + 4) >> Chunk::COORD_BIT_SIZE); ++$cz){
+				$chunk = $world->getChunk($x >> Chunk::COORD_BIT_SIZE, $cz);
+				if($chunk === null){
+					continue;
+				}
+				$baseZ = $cz << Chunk::COORD_BIT_SIZE;
+				$minZ = max(0, $originZ - 4 - $baseZ);
+				$maxZ = min(Chunk::COORD_MASK, $originZ + 4 - $baseZ);
+				for($y = $minY; $y <= $maxY; ++$y){
+					$layer = $chunk->getSubChunk($y >> SubChunk::COORD_BIT_SIZE)->getBlockLayersReadOnly()[0] ?? null;
+					if($layer === null){
+						continue;
+					}
+					for($z = $minZ; $z <= $maxZ; ++$z){
+						if(($layer->get($x & Chunk::COORD_MASK, $y & SubChunk::COORD_MASK, $z) >> self::INTERNAL_STATE_DATA_BITS) === $type && ++$count >= 5){
+							return true;
+						}
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	private function spreadVertically(Air|Vine $target, bool $upwards) : void{
+		$newVine = $target instanceof self ? clone $target : (clone $this)->setFaces([]);
+		$changed = false;
+		foreach($this->faces as $face){
+			if(!$newVine->hasFace($face) && mt_rand(0, 1) === 0 && (!$upwards || $target->getSide($face)->isFullCube())){
+				$newVine->setFace($face, true);
+				$changed = true;
+			}
+		}
+		if($changed){
+			BlockEventHelper::spread($target, $newVine, $this);
+		}
+	}
+
+	private function spreadHorizontally(Block $target, int $direction) : void{
+		if(!$target instanceof Air){
+			if($target->isFullCube()){
+				BlockEventHelper::spread($this, (clone $this)->setFace($direction, true), $this);
+			}
+			return;
+		}
+
+		$wrapTarget = null;
+		foreach([Facing::rotateY($direction, false), Facing::rotateY($direction, true)] as $face){
+			if(!$this->hasFace($face)){
+				continue;
+			}
+			$corner = $target->getSide($face);
+			if($corner->isFullCube()){
+				BlockEventHelper::spread($target, (clone $this)->setFaces([])->setFace($face, true), $this);
+				return;
+			}
+			if($wrapTarget === null && $corner instanceof Air && $this->canSpreadTo($corner) && $this->getSide($face)->isFullCube()){
+				$wrapTarget = $corner;
+			}
+		}
+
+		if($wrapTarget !== null){
+			BlockEventHelper::spread($wrapTarget, (clone $this)->setFaces([])->setFace(Facing::opposite($direction), true), $this);
+		}elseif($target->getSide(Facing::UP)->isFullCube()){
+			BlockEventHelper::spread($target, (clone $this)->setFaces([]), $this);
+		}
 	}
 
 	public function getDrops(Item $item) : array{
