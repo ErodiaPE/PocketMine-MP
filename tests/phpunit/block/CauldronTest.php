@@ -101,6 +101,31 @@ final class CauldronTest extends TestCase{
 		}
 	}
 
+	public function testCustomPotionCannotBeMultipliedWithPlainPotions() : void{
+		$plain = VanillaItems::POTION()->setType(PotionType::HEALING);
+		$custom = (clone $plain)->setCustomName("Elixir");
+		foreach([[$custom, $plain], [$plain, $custom]] as [$first, $second]){
+			$column = [0 => VanillaBlocks::CAULDRON()];
+			$world = $this->createWorld($column);
+			$returned = [];
+			$world->getBlockAt(0, 0, 0)->onInteract(clone $first, Facing::UP, Vector3::zero(), returnedItems: $returned);
+			$rejected = clone $second;
+			$returned = [];
+			$world->getBlockAt(0, 0, 0)->onInteract($rejected, Facing::UP, Vector3::zero(), returnedItems: $returned);
+			self::assertSame([], $returned);
+			self::assertTrue($rejected->equalsExact($second));
+
+			$world->getBlockAt(0, 0, 0)->onInteract(clone $first, Facing::UP, Vector3::zero(), returnedItems: $returned);
+			$returned = [];
+			for($i = 0; $i < 3; ++$i){
+				$world->getBlockAt(0, 0, 0)->onInteract(VanillaItems::GLASS_BOTTLE(), Facing::UP, Vector3::zero(), returnedItems: $returned);
+			}
+			self::assertCount(2, $returned);
+			self::assertTrue($returned[0]->equalsExact($first));
+			self::assertTrue($returned[1]->equalsExact($first));
+		}
+	}
+
 	public function testNonConvertibleItemsAreLeftAlone() : void{
 		$cauldron = VanillaBlocks::POTION_CAULDRON()->setPotionItem(VanillaItems::POTION()->setType(PotionType::POISON));
 		foreach([
