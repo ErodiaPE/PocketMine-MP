@@ -52,6 +52,8 @@ class PointedDripstone extends Transparent implements Fallable, Waterloggable{
 
 	private const MAX_STALACTITE_LENGTH = 7;
 	private const MAX_STALAGMITE_SEARCH = 10;
+	private const MAX_DRIPPING_STALACTITE_LENGTH = 10;
+	private const MAX_CAULDRON_SEARCH = 10;
 
 	protected DripstoneThickness $thickness = DripstoneThickness::TIP;
 	protected bool $hanging = false;
@@ -187,15 +189,60 @@ class PointedDripstone extends Transparent implements Fallable, Waterloggable{
 	}
 
 	public function onRandomTick() : void{
-		if(mt_rand(0, 87) !== 0){ //~1.14% chance, as in vanilla
+		if(!$this->ticksRandomly()){
 			return;
 		}
+		$dripRoll = mt_rand(0, 255);
+		$tryGrowing = mt_rand(0, 87) === 0;
+		if($dripRoll >= 45 && !$tryGrowing){
+			return;
+		}
+
 		$root = $this->getSide(Facing::UP);
-		if(!$root instanceof DripstoneBlock){
+		if(!$root->getSupportType(Facing::DOWN)->hasCenterSupport() || $this->isSameSpike($root, true)){
 			return;
 		}
-		if($root->getSide(Facing::UP)->getWater()?->isSource() === true){
+		$above = $root->getSide(Facing::UP);
+		$source = $above instanceof Lava ? $above : $above->getWater();
+		if($source === null || !$source->isSource()){
+			return;
+		}
+
+		if($dripRoll < ($source instanceof Water ? 45 : 15)){
+			$this->dripIntoCauldron($source);
+		}
+		if($tryGrowing && $root instanceof DripstoneBlock && $source instanceof Water){
 			$this->growColumn(mt_rand(0, 1) === 0);
+		}
+	}
+
+	private function dripIntoCauldron(Water|Lava $source) : void{
+		$tip = $this->findStalactiteTip(self::MAX_DRIPPING_STALACTITE_LENGTH);
+		if($tip === null){
+			return;
+		}
+		for($distance = 1; $distance <= self::MAX_CAULDRON_SEARCH; ++$distance){
+			$target = $tip->getSide(Facing::DOWN, $distance);
+			if($target->getTypeId() === BlockTypeIds::AIR){
+				continue;
+			}
+
+			$filled = null;
+			if($target instanceof Cauldron){
+				$filled = $source instanceof Water ?
+					VanillaBlocks::WATER_CAULDRON()->setFillLevel(1) :
+					VanillaBlocks::LAVA_CAULDRON()->setFillLevel(FillableCauldron::MAX_FILL_LEVEL);
+			}elseif($source instanceof Water && $target instanceof WaterCauldron &&
+				$target->getFillLevel() < FillableCauldron::MAX_FILL_LEVEL && $target->getCustomWaterColor() === null
+			){
+				$filled = (clone $target)->setFillLevel($target->getFillLevel() + 1);
+			}
+
+			if($filled !== null && BlockEventHelper::form($target, $filled, $tip)){
+				$position = $target->getPosition();
+				$position->getWorld()->addSound($position->add(0.5, 0.5, 0.5), $filled->getFillSound());
+			}
+			return;
 		}
 	}
 
@@ -203,22 +250,13 @@ class PointedDripstone extends Transparent implements Fallable, Waterloggable{
 	 * Grows the stalactite rooted at this block, or the stalagmite below it.
 	 */
 	public function growColumn(bool $stalactite) : void{
-		$tip = $this;
-		$length = 1;
-		while($tip->thickness !== DripstoneThickness::TIP && $length < self::MAX_STALACTITE_LENGTH){
-			$next = $tip->getSide(Facing::DOWN);
-			if(!$next instanceof PointedDripstone || !$this->isSameSpike($next, true)){
-				return;
-			}
-			$tip = $next;
-			$length++;
-		}
-		if($tip->thickness !== DripstoneThickness::TIP){
+		$tip = $this->findStalactiteTip(self::MAX_STALACTITE_LENGTH);
+		if($tip === null){
 			return;
 		}
 
 		if($stalactite){
-			if($length < self::MAX_STALACTITE_LENGTH){
+			if($this->position->getFloorY() - $tip->position->getFloorY() < self::MAX_STALACTITE_LENGTH - 1){
 				$this->growInto($tip->getSide(Facing::DOWN), true);
 			}
 			return;
@@ -237,6 +275,18 @@ class PointedDripstone extends Transparent implements Fallable, Waterloggable{
 			}
 			return;
 		}
+	}
+
+	private function findStalactiteTip(int $maxLength) : ?self{
+		$tip = $this;
+		for($length = 1; $length < $maxLength && $tip->thickness !== DripstoneThickness::TIP; ++$length){
+			$next = $tip->getSide(Facing::DOWN);
+			if(!$next instanceof self || !$this->isSameSpike($next, true)){
+				return null;
+			}
+			$tip = $next;
+		}
+		return $tip->thickness === DripstoneThickness::TIP ? $tip : null;
 	}
 
 	private function growInto(Block $target, bool $hanging) : void{

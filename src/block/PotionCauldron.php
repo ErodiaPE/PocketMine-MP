@@ -24,8 +24,11 @@ declare(strict_types=1);
 namespace pocketmine\block;
 
 use pocketmine\block\tile\Cauldron as TileCauldron;
+use pocketmine\item\Arrow;
 use pocketmine\item\Item;
 use pocketmine\item\ItemTypeIds;
+use pocketmine\item\Potion;
+use pocketmine\item\SplashPotion;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
@@ -33,6 +36,7 @@ use pocketmine\world\sound\CauldronEmptyPotionSound;
 use pocketmine\world\sound\CauldronFillPotionSound;
 use pocketmine\world\sound\Sound;
 use function assert;
+use function min;
 
 final class PotionCauldron extends FillableCauldron{
 	public const POTION_FILL_AMOUNT = 2;
@@ -86,6 +90,35 @@ final class PotionCauldron extends FillableCauldron{
 	/**
 	 * @param Item[] &$returnedItems
 	 */
+	private function tipArrows(Arrow $arrows, array &$returnedItems) : void{
+		$potion = $this->potionItem;
+		if($arrows->isNull() || $arrows->getPotionType() !== null || !($potion instanceof Potion || $potion instanceof SplashPotion)){
+			return;
+		}
+
+		$fillLevel = $this->getFillLevel();
+		$capacity = match(true){
+			$fillLevel === self::MAX_FILL_LEVEL => 64,
+			$fillLevel >= 4 => 32,
+			default => 16
+		};
+		$count = min($arrows->getCount(), $capacity);
+		$usedLevels = match(true){
+			$count > 32 => self::MAX_FILL_LEVEL,
+			$count > 16 => 4,
+			$fillLevel <= 3 => $fillLevel,
+			default => 1
+		};
+
+		$world = $this->position->getWorld();
+		$world->setBlock($this->position, (clone $this)->withFillLevel($fillLevel - $usedLevels));
+		$world->addSound($this->position->add(0.5, 0.5, 0.5), $this->getEmptySound());
+		$returnedItems[] = $arrows->pop($count)->setPotionType($potion->getType());
+	}
+
+	/**
+	 * @param Item[] &$returnedItems
+	 */
 	protected function addFillLevelsOrMix(int $amount, Item $usedItem, Item $returnedItem, array &$returnedItems) : void{
 		if($this->potionItem !== null && !$usedItem->equals($this->potionItem, true, false)){
 			$this->mix($usedItem, $returnedItem, $returnedItems);
@@ -95,11 +128,15 @@ final class PotionCauldron extends FillableCauldron{
 	}
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
+		if($item instanceof Arrow){
+			$this->tipArrows($item, $returnedItems);
+			return true;
+		}
+
 		match($item->getTypeId()){
 			ItemTypeIds::LINGERING_POTION, ItemTypeIds::POTION, ItemTypeIds::SPLASH_POTION => $this->addFillLevelsOrMix(self::POTION_FILL_AMOUNT, $item, VanillaItems::GLASS_BOTTLE(), $returnedItems),
 			ItemTypeIds::GLASS_BOTTLE => $this->potionItem === null ? null : $this->removeFillLevels(self::POTION_FILL_AMOUNT, $item, clone $this->potionItem, $returnedItems),
 			ItemTypeIds::LAVA_BUCKET, ItemTypeIds::POWDER_SNOW_BUCKET, ItemTypeIds::WATER_BUCKET => $this->mix($item, VanillaItems::BUCKET(), $returnedItems),
-			//TODO: tipped arrows
 			default => null
 		};
 		return true;
