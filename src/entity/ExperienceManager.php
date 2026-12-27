@@ -31,8 +31,8 @@ use pocketmine\utils\Limits;
 use pocketmine\world\sound\XpCollectSound;
 use pocketmine\world\sound\XpLevelUpSound;
 use function array_rand;
-use function ceil;
 use function count;
+use function intdiv;
 use function max;
 use function min;
 
@@ -241,34 +241,30 @@ class ExperienceManager{
 		$offHandIndex = -2;
 
 		//TODO: replace this with a more generic equipment getting/setting interface
-		$equipment = [];
-
-		if(($item = $this->entity->getInventory()->getItemInHand()) instanceof Durable && $item->hasEnchantment(VanillaEnchantments::MENDING())){
-			$equipment[$mainHandIndex] = $item;
-		}
-		if(($item = $this->entity->getOffHandInventory()->getItem(0)) instanceof Durable && $item->hasEnchantment(VanillaEnchantments::MENDING())){
-			$equipment[$offHandIndex] = $item;
-		}
-		foreach($this->entity->getArmorInventory()->getContents() as $k => $armorItem){
-			if($armorItem instanceof Durable && $armorItem->hasEnchantment(VanillaEnchantments::MENDING())){
-				$equipment[$k] = $armorItem;
+		$equipment = [
+			$mainHandIndex => $this->entity->getInventory()->getItemInHand(),
+			$offHandIndex => $this->entity->getOffHandInventory()->getItem(0),
+		] + $this->entity->getArmorInventory()->getContents();
+		$damaged = [];
+		foreach($equipment as $slot => $item){
+			if($item instanceof Durable && $item->getDamage() > 0 && $item->hasEnchantment(VanillaEnchantments::MENDING())){
+				$damaged[$slot] = $item;
 			}
 		}
 
-		if(count($equipment) > 0){
-			$repairItem = $equipment[$k = array_rand($equipment)];
-			if($repairItem->getDamage() > 0){
-				$repairAmount = min($repairItem->getDamage(), $xpValue * 2);
-				$repairItem->setDamage($repairItem->getDamage() - $repairAmount);
-				$xpValue -= (int) ceil($repairAmount / 2);
+		if(count($damaged) > 0){
+			$slot = array_rand($damaged);
+			$repairItem = $damaged[$slot];
+			$repairAmount = min($repairItem->getDamage(), $xpValue * 2);
+			$repairItem->setDamage($repairItem->getDamage() - $repairAmount);
+			$xpValue -= intdiv($repairAmount, 2);
 
-				if($k === $mainHandIndex){
-					$this->entity->getInventory()->setItemInHand($repairItem);
-				}elseif($k === $offHandIndex){
-					$this->entity->getOffHandInventory()->setItem(0, $repairItem);
-				}else{
-					$this->entity->getArmorInventory()->setItem($k, $repairItem);
-				}
+			if($slot === $mainHandIndex){
+				$this->entity->getInventory()->setItemInHand($repairItem);
+			}elseif($slot === $offHandIndex){
+				$this->entity->getOffHandInventory()->setItem(0, $repairItem);
+			}else{
+				$this->entity->getArmorInventory()->setItem($slot, $repairItem);
 			}
 		}
 
