@@ -3292,15 +3292,32 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		}
 	}
 
+	/** @return Inventory[] */
+	private function getTemporaryInventories() : array{
+		$inventories = [$this->craftingGrid, $this->cursorInventory];
+		if($this->currentWindow instanceof TemporaryInventory){
+			$inventories[] = $this->currentWindow;
+		}
+		return $inventories;
+	}
+
+	/** @param Inventory[] $inventories */
+	private function returnTemporaryItems(array $inventories) : void{
+		foreach($inventories as $inventory){
+			$contents = $inventory->getContents();
+			$inventory->clearAll();
+			foreach($this->inventory->addItem(...$contents) as $overflow){
+				$this->dropItem($overflow);
+			}
+		}
+	}
+
 	/**
 	 * @internal Called to clean up crafting grid and cursor inventory when it is detected that the player closed their
 	 * inventory.
 	 */
 	private function doCloseInventory() : void{
-		$inventories = [$this->craftingGrid, $this->cursorInventory];
-		if($this->currentWindow instanceof TemporaryInventory){
-			$inventories[] = $this->currentWindow;
-		}
+		$inventories = $this->getTemporaryInventories();
 
 		$builder = new TransactionBuilder();
 		foreach($inventories as $inventory){
@@ -3327,13 +3344,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			}catch(TransactionCancelledException|TransactionValidationException $e){
 				if($workstation){
 					// A plugin may have changed a slot during the event. Return only the items still present.
-					foreach($inventories as $inventory){
-						$contents = $inventory->getContents();
-						$inventory->clearAll();
-						foreach($this->inventory->addItem(...$contents) as $overflow){
-							$this->dropItem($overflow);
-						}
-					}
+					$this->returnTemporaryItems($inventories);
 					return;
 				}
 				if($e instanceof TransactionValidationException){
@@ -3386,9 +3397,11 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 
 	public function removeCurrentWindow() : void{
 		if($this->returningWorkstationItems){
-			return;
+			// The player may be about to be saved or killed. Don't leave the items to the interrupted transaction.
+			$this->returnTemporaryItems($this->getTemporaryInventories());
+		}else{
+			$this->doCloseInventory();
 		}
-		$this->doCloseInventory();
 		if($this->currentWindow !== null){
 			$currentWindow = $this->currentWindow;
 			$this->logger->debug("Closing inventory " . get_class($this->currentWindow) . "#" . spl_object_id($this->currentWindow));
