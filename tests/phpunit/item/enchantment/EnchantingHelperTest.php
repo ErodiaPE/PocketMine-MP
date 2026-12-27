@@ -95,12 +95,30 @@ final class EnchantingHelperTest extends TestCase{
 		self::assertFalse($registry->isAvailableForItem(VanillaEnchantments::SHARPNESS(), $item));
 	}
 
-	public function testRecoveryCompassOnlyAcceptsVanishingAsSecondary() : void{
+	public function testCompassesOnlyAcceptVanishingAsSecondary() : void{
 		$registry = AvailableEnchantmentRegistry::getInstance();
-		$compass = Items::RECOVERY_COMPASS();
-		self::assertSame([], $registry->getPrimaryEnchantmentsForItem($compass));
-		self::assertTrue($registry->isAvailableForItem(VanillaEnchantments::VANISHING(), $compass));
-		self::assertFalse($registry->isAvailableForItem(VanillaEnchantments::MENDING(), $compass));
+		foreach([Items::COMPASS(), Items::RECOVERY_COMPASS(), Items::LODESTONE_COMPASS()] as $compass){
+			self::assertSame([], $registry->getPrimaryEnchantmentsForItem($compass));
+			self::assertTrue($registry->isAvailableForItem(VanillaEnchantments::VANISHING(), $compass));
+			self::assertFalse($registry->isAvailableForItem(VanillaEnchantments::MENDING(), $compass));
+		}
+	}
+
+	public function testSpearAndMaceEnchantments() : void{
+		$registry = AvailableEnchantmentRegistry::getInstance();
+		$spear = Items::DIAMOND_SPEAR();
+		$mace = Items::MACE();
+		foreach([$spear, $mace] as $weapon){
+			$primary = $registry->getPrimaryEnchantmentsForItem($weapon);
+			self::assertContains(VanillaEnchantments::FIRE_ASPECT(), $primary);
+			self::assertContains(VanillaEnchantments::UNBREAKING(), $primary);
+			self::assertNotContains(VanillaEnchantments::MENDING(), $primary);
+			self::assertTrue($registry->isAvailableForItem(VanillaEnchantments::MENDING(), $weapon));
+		}
+		foreach([VanillaEnchantments::SHARPNESS(), VanillaEnchantments::KNOCKBACK()] as $enchantment){
+			self::assertContains($enchantment, $registry->getPrimaryEnchantmentsForItem($spear));
+			self::assertFalse($registry->isAvailableForItem($enchantment, $mace));
+		}
 	}
 
 	public function testHighPowerProtectionOptions() : void{
