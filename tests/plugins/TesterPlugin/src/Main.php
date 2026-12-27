@@ -72,7 +72,8 @@ class Main extends PluginBase implements Listener{
 						throw new TestFailedException();
 					}
 				}
-			)
+			),
+			new ProjectileTest($this)
 		];
 	}
 

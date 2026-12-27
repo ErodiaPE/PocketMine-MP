@@ -27,7 +27,6 @@ use pocketmine\block\Block;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Location;
 use pocketmine\entity\projectile\Trident as TridentEntity;
-use pocketmine\event\entity\ProjectileLaunchEvent;
 use pocketmine\player\Player;
 use pocketmine\world\sound\TridentThrowSound;
 use function min;
@@ -66,13 +65,9 @@ class Trident extends Tool implements Releasable{
 		$baseForce = min((($p ** 2) + $p * 2) / 3, 1) * 2.4;
 		$entity->setMotion($player->getDirectionVector()->multiply($baseForce));
 
-		$ev = new ProjectileLaunchEvent($entity);
-		$ev->call();
-		if($ev->isCancelled()){
-			$ev->getEntity()->flagForDespawn();
+		if(!$entity->spawnWithLaunchEvent()){
 			return ItemUseResult::FAIL;
 		}
-		$ev->getEntity()->spawnToAll();
 		$location->getWorld()->addSound($location, new TridentThrowSound());
 
 		return ItemUseResult::SUCCESS;
