@@ -105,6 +105,53 @@ final class BindingTest extends TestCase{
 		self::assertTrue($armor->getHelmet()->equalsExact($helmet));
 	}
 
+	/** @return iterable<string, array{int}> */
+	public static function nonChestSlots() : iterable{
+		yield "head" => [ArmorInventory::SLOT_HEAD];
+		yield "legs" => [ArmorInventory::SLOT_LEGS];
+		yield "feet" => [ArmorInventory::SLOT_FEET];
+	}
+
+	#[DataProvider("nonChestSlots")]
+	public function testElytraCannotBeEquippedOutsideTheChestSlot(int $slot) : void{
+		$player = BindingTestPlayer::create(GameMode::SURVIVAL);
+		$armor = $player->getArmorInventory();
+		$action = new SlotChangeAction($armor, $slot, VanillaItems::AIR(), VanillaItems::ELYTRA());
+
+		$this->expectException(TransactionValidationException::class);
+		$this->expectExceptionMessage("Elytra must be equipped in the chest slot");
+		$action->validate($player);
+	}
+
+	public function testCursedElytraCanBeEquippedInChestButCannotBeRemovedInSurvival() : void{
+		$player = BindingTestPlayer::create(GameMode::SURVIVAL);
+		$elytra = VanillaItems::ELYTRA();
+		$elytra->addEnchantment(new EnchantmentInstance(VanillaEnchantments::BINDING(), 1));
+		$air = VanillaItems::AIR();
+		$armor = $player->getArmorInventory();
+		$inventory = $player->getInventory();
+		$inventory->setItemInHand($elytra);
+
+		(new InventoryTransaction($player, [
+			new SlotChangeAction($inventory, 0, $elytra, $air),
+			new SlotChangeAction($armor, ArmorInventory::SLOT_CHEST, $air, $elytra)
+		]))->execute();
+		self::assertTrue($armor->getChestplate()->equalsExact($elytra));
+		self::assertTrue($inventory->getItemInHand()->isNull());
+
+		try{
+			(new InventoryTransaction($player, [
+				new SlotChangeAction($armor, ArmorInventory::SLOT_CHEST, $elytra, $air),
+				new SlotChangeAction($inventory, 0, $air, $elytra)
+			]))->execute();
+			self::fail("A player in survival removed equipped elytra with Curse of Binding");
+		}catch(TransactionValidationException $e){
+			self::assertStringContainsString("Curse of Binding", $e->getMessage());
+		}
+		self::assertTrue($armor->getChestplate()->equalsExact($elytra));
+		self::assertTrue($inventory->getItemInHand()->isNull());
+	}
+
 	/** @return iterable<string, array{GameMode, ItemUseResult}> */
 	public static function quickSwaps() : iterable{
 		yield "survival" => [GameMode::SURVIVAL, ItemUseResult::FAIL];

@@ -44,16 +44,11 @@ class Bow extends Tool implements Releasable{
 	}
 
 	public function onReleaseUsing(Player $player, array &$returnedItems) : ItemUseResult{
-		$arrow = VanillaItems::ARROW();
-		$inventory = match(true){
-			$player->getOffHandInventory()->contains($arrow) => $player->getOffHandInventory(),
-			$player->getInventory()->contains($arrow) => $player->getInventory(),
-			default => null
-		};
-
-		if($player->hasFiniteResources() && $inventory === null){
+		$ammo = Arrow::findAmmunition($player);
+		if($player->hasFiniteResources() && $ammo === null){
 			return ItemUseResult::FAIL;
 		}
+		$arrow = $ammo[2] ?? VanillaItems::ARROW();
 
 		$location = $player->getLocation();
 
@@ -68,9 +63,10 @@ class Bow extends Tool implements Releasable{
 			-$location->pitch
 		), $player, $baseForce >= 1);
 		$entity->setMotion($player->getDirectionVector());
+		$entity->setPotionType($arrow->getPotionType());
 
-		$infinity = $this->hasEnchantment(VanillaEnchantments::INFINITY());
-		if($infinity){
+		$infinity = $arrow->getPotionType() === null && $this->hasEnchantment(VanillaEnchantments::INFINITY());
+		if($infinity || !$player->hasFiniteResources()){
 			$entity->setPickupMode(ArrowEntity::PICKUP_CREATIVE);
 		}
 		if(($punchLevel = $this->getEnchantmentLevel(VanillaEnchantments::PUNCH())) > 0){
@@ -113,8 +109,8 @@ class Bow extends Tool implements Releasable{
 		}
 
 		if($player->hasFiniteResources()){
-			if(!$infinity){ //TODO: tipped arrows are still consumed when Infinity is applied
-				$inventory?->removeItem($arrow);
+			if(!$infinity && $ammo !== null){
+				$ammo[0]->removeItem($arrow->setCount(1));
 			}
 			$this->applyDamage(1);
 		}
@@ -123,6 +119,6 @@ class Bow extends Tool implements Releasable{
 	}
 
 	public function canStartUsingItem(Player $player) : bool{
-		return !$player->hasFiniteResources() || $player->getOffHandInventory()->contains($arrow = VanillaItems::ARROW()) || $player->getInventory()->contains($arrow);
+		return !$player->hasFiniteResources() || Arrow::findAmmunition($player) !== null;
 	}
 }

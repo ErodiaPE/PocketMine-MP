@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pmmp\TesterPlugin;
 
 use pocketmine\data\bedrock\BiomeIds;
+use pocketmine\entity\effect\VanillaEffects;
 use pocketmine\entity\EntityFactory;
 use pocketmine\entity\Location;
 use pocketmine\entity\projectile\Arrow;
@@ -35,6 +36,7 @@ use pocketmine\event\EventPriority;
 use pocketmine\event\HandlerListManager;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\VanillaEnchantments;
+use pocketmine\item\PotionType;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\Vector3;
 
@@ -84,6 +86,7 @@ final class ProjectileTest extends Test{
 		$world = $start->getWorld();
 		$arrow = new Arrow($start, null, false);
 		$arrow->setPiercingLevel(1);
+		$arrow->setPotionType(PotionType::SLOWNESS);
 		$arrow->setMotion(new Vector3(0, 0, 5));
 		$targets = [];
 		try{
@@ -94,6 +97,12 @@ final class ProjectileTest extends Test{
 			$arrow->onUpdate($this->plugin->getServer()->getTick() + 1);
 			if(!$arrow->isFlaggedForDespawn() || $targets[2]->getHealth() >= 20 || $targets[3]->getHealth() >= 20 || $targets[4]->getHealth() !== 20.0){
 				throw new TestFailedException("Piercing I should only damage the nearest two targets");
+			}
+			foreach($targets as $offset => $target){
+				$duration = $target->getEffects()->get(VanillaEffects::SLOWNESS())?->getDuration();
+				if($duration !== ($offset === 4 ? null : 225)){
+					throw new TestFailedException("Tipped arrows should affect every pierced target for one eighth of the potion duration");
+				}
 			}
 		}finally{
 			$arrow->close();

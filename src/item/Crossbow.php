@@ -85,16 +85,14 @@ final class Crossbow extends Tool implements Releasable{
 		return $this;
 	}
 
-	/** @return array{Inventory, int}|null */
+	/** @return array{Inventory, int, Arrow|FireworkRocket}|null */
 	private function findAmmunition(Player $player) : ?array{
 		$offHand = $player->getOffHandInventory();
 		$offHandItem = $offHand->getItem(0);
-		if($offHandItem instanceof Arrow || $offHandItem instanceof FireworkRocket){
-			return [$offHand, 0];
+		if($offHandItem instanceof FireworkRocket){
+			return [$offHand, 0, $offHandItem];
 		}
-		$inventory = $player->getInventory();
-		$slot = $inventory->first(VanillaItems::ARROW());
-		return $slot !== -1 ? [$inventory, $slot] : null;
+		return Arrow::findAmmunition($player);
 	}
 
 	public function canStartUsingItem(Player $player) : bool{
@@ -110,8 +108,7 @@ final class Crossbow extends Tool implements Releasable{
 		$finiteResources = $player->hasFiniteResources();
 		$ammunition = $this->findAmmunition($player);
 		if($ammunition !== null){
-			[$inventory, $slot] = $ammunition;
-			$stack = $inventory->getItem($slot);
+			[$inventory, $slot, $stack] = $ammunition;
 			$loaded = $stack->pop();
 		}elseif(!$finiteResources){
 			$loaded = VanillaItems::ARROW();
@@ -269,6 +266,9 @@ final class Crossbow extends Tool implements Releasable{
 				$force = 1.6;
 			}else{
 				$arrow = new ArrowEntity($spawnLocation, $player, true);
+				if($item instanceof Arrow){
+					$arrow->setPotionType($item->getPotionType());
+				}
 				$arrow->setPiercingLevel($piercing);
 				if($angle !== 0 || !$player->hasFiniteResources()){
 					$arrow->setPickupMode(ArrowEntity::PICKUP_CREATIVE);

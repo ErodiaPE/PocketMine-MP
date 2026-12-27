@@ -24,12 +24,17 @@ declare(strict_types=1);
 namespace pocketmine\entity\projectile;
 
 use pocketmine\block\Block;
+use pocketmine\data\bedrock\PotionTypeIdMap;
 use pocketmine\entity\animation\ArrowShakeAnimation;
+use pocketmine\entity\effect\InstantEffect;
+use pocketmine\entity\effect\VanillaEffects;
 use pocketmine\entity\Entity;
 use pocketmine\entity\EntitySizeInfo;
+use pocketmine\entity\Living;
 use pocketmine\entity\Location;
 use pocketmine\event\entity\EntityItemPickupEvent;
 use pocketmine\event\entity\ProjectileHitEvent;
+use pocketmine\item\PotionType;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\RayTraceResult;
 use pocketmine\nbt\tag\CompoundTag;
@@ -38,6 +43,7 @@ use pocketmine\network\mcpe\NetworkBroadcastUtils;
 use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataFlags;
+use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
 use pocketmine\player\Player;
 use pocketmine\world\sound\ArrowHitSound;
 use function ceil;
@@ -57,6 +63,7 @@ class Arrow extends Projectile{
 	public const TAG_CRIT = "crit"; //TAG_Byte
 	private const TAG_LIFE = "life"; //TAG_Short
 	private const TAG_PUNCH = "PunchKnockback"; //TAG_Double
+	private const TAG_POTION_ID = "PotionId"; //TAG_Short
 	private const TAG_PIERCE_LEVEL = "PierceLevel"; //TAG_Byte
 	private const TAG_PIERCE_HITS = "PierceHits"; //TAG_Byte
 
@@ -65,6 +72,7 @@ class Arrow extends Projectile{
 	protected float $punchKnockback = 0.0;
 	protected int $collideTicks = 0;
 	protected bool $critical = false;
+	private ?PotionType $potionType = null;
 	private int $piercingLevel = 0;
 	private int $piercedEntityCount = 0;
 	/** @var array<int, true> */
@@ -88,6 +96,7 @@ class Arrow extends Projectile{
 		$this->critical = $nbt->getByte(self::TAG_CRIT, 0) === 1;
 		$this->collideTicks = $nbt->getShort(self::TAG_LIFE, $this->collideTicks);
 		$this->punchKnockback = $nbt->getDouble(self::TAG_PUNCH, 0.0);
+		$this->potionType = PotionTypeIdMap::getInstance()->fromId($nbt->getShort(self::TAG_POTION_ID, -1));
 		$this->setPiercingLevel($nbt->getByte(self::TAG_PIERCE_LEVEL, 0));
 		$this->piercedEntityCount = max(0, min($this->piercingLevel, $nbt->getByte(self::TAG_PIERCE_HITS, 0)));
 	}
@@ -99,6 +108,9 @@ class Arrow extends Projectile{
 		$nbt->setShort(self::TAG_LIFE, $this->collideTicks);
 		if($this->punchKnockback !== 0.0){
 			$nbt->setDouble(self::TAG_PUNCH, $this->punchKnockback);
+		}
+		if($this->potionType !== null){
+			$nbt->setShort(self::TAG_POTION_ID, PotionTypeIdMap::getInstance()->toId($this->potionType));
 		}
 		if($this->piercingLevel > 0){
 			$nbt->setByte(self::TAG_PIERCE_LEVEL, $this->piercingLevel);
@@ -135,6 +147,37 @@ class Arrow extends Projectile{
 
 	public function setPunchKnockback(float $punchKnockback) : void{
 		$this->punchKnockback = $punchKnockback;
+	}
+
+	public function getPotionType() : ?PotionType{
+		return $this->potionType;
+	}
+
+	public function setPotionType(?PotionType $type) : void{
+		$this->potionType = $type;
+		$this->networkPropertiesDirty = true;
+	}
+
+	protected function onDamageEntity(Entity $target) : void{
+		if($this->potionType === null || !$target instanceof Living || !$target->isAlive()){
+			return;
+		}
+		foreach($this->potionType->getEffects() as $effect){
+			$type = $effect->getType();
+			if($type instanceof InstantEffect){
+				if($target->isUndead()){
+					$type = match($type){
+						VanillaEffects::INSTANT_HEALTH() => VanillaEffects::INSTANT_DAMAGE(),
+						VanillaEffects::INSTANT_DAMAGE() => VanillaEffects::INSTANT_HEALTH(),
+						default => $type
+					};
+				}
+				$type->applyEffect($target, $effect, 1.0, $this);
+			}else{
+				$effect->setDuration(max(1, $effect->getDuration() >> 3));
+				$target->getEffects()->add($effect);
+			}
+		}
 	}
 
 	public function getPiercingLevel() : int{
@@ -217,7 +260,7 @@ class Arrow extends Projectile{
 			return;
 		}
 
-		$item = VanillaItems::ARROW();
+		$item = VanillaItems::ARROW()->setPotionType($this->potionType);
 		$playerInventory = match(true){
 			!$player->hasFiniteResources() => null, //arrows are not picked up in creative
 			$player->getOffHandInventory()->getItem(0)->canStackWith($item) && $player->getOffHandInventory()->canAddItem($item) => $player->getOffHandInventory(),
@@ -251,5 +294,6 @@ class Arrow extends Projectile{
 		parent::syncNetworkData($properties);
 
 		$properties->setGenericFlag(EntityMetadataFlags::CRITICAL, $this->critical);
+		$properties->setShort(EntityMetadataProperties::POTION_AUX_VALUE, $this->potionType === null ? 0 : PotionTypeIdMap::getInstance()->toId($this->potionType) + 1);
 	}
 }

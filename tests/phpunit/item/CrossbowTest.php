@@ -81,6 +81,7 @@ final class CrossbowTest extends TestCase{
 		$player->method("getWorld")->willReturn($this->world);
 		$player->method("getPosition")->willReturn($location->asPosition());
 		$player->method("getEyePos")->willReturn(new Vector3(0, 65.62, 0));
+		$player->method("getDirectionVector")->willReturn(new Vector3(0, 0, 1));
 		$player->method("getItemUseDuration")->willReturn($useTicks);
 		$player->method("getGamemode")->willReturnCallback(fn() : GameMode => $this->gameMode);
 		$player->method("hasFiniteResources")->willReturnCallback(fn() : bool => $this->gameMode !== GameMode::CREATIVE);
@@ -147,18 +148,47 @@ final class CrossbowTest extends TestCase{
 		}
 	}
 
+	public function testInfinityOnlySavesPlainArrows() : void{
+		$player = $this->player(25);
+		$bow = VanillaItems::BOW();
+		$bow->addEnchantment(new EnchantmentInstance(VanillaEnchantments::INFINITY(), 1));
+		$player->getInventory()->setItemInHand($bow);
+		$player->getInventory()->setItem(1, VanillaItems::ARROW());
+		$player->getOffHandInventory()->setItem(0, VanillaItems::ARROW()->setPotionType(PotionType::SLOWNESS));
+		$returnedItems = [];
+		self::assertSame(ItemUseResult::SUCCESS, $bow->onReleaseUsing($player, $returnedItems));
+		self::assertTrue($player->getOffHandInventory()->isSlotEmpty(0));
+		self::assertSame(ItemUseResult::SUCCESS, $bow->onReleaseUsing($player, $returnedItems));
+		self::assertSame(1, $player->getInventory()->getItem(1)->getCount());
+		[$tipped, $normal] = array_values($this->world->updateEntities);
+		self::assertInstanceOf(ArrowEntity::class, $tipped);
+		self::assertInstanceOf(ArrowEntity::class, $normal);
+		self::assertSame(PotionType::SLOWNESS, $tipped->getPotionType());
+		self::assertSame(ArrowEntity::PICKUP_ANY, $tipped->getPickupMode());
+		self::assertNull($normal->getPotionType());
+		self::assertSame(ArrowEntity::PICKUP_CREATIVE, $normal->getPickupMode());
+	}
+
 	public function testMultishotArrowsSpreadAndOnlyTheCenterIsRecoverable() : void{
 		$player = $this->player(25);
-		$crossbow = VanillaItems::CROSSBOW()->setChargedItem(VanillaItems::ARROW());
+		$crossbow = VanillaItems::CROSSBOW();
 		$crossbow->addEnchantment(new EnchantmentInstance(VanillaEnchantments::MULTISHOT(), 1));
-		$player->getInventory()->setItemInHand($crossbow);
+		$player->getInventory()->setItem(1, VanillaItems::ARROW()->setPotionType(PotionType::SLOWNESS)->setCount(3));
 		$returnedItems = [];
+		self::assertSame(ItemUseResult::SUCCESS, $crossbow->onReleaseUsing($player, $returnedItems));
+		self::assertSame(2, $player->getInventory()->getItem(1)->getCount());
+		$crossbow = Item::nbtDeserialize($crossbow->nbtSerialize());
+		self::assertInstanceOf(Crossbow::class, $crossbow);
+		$player->getInventory()->setItemInHand($crossbow);
 		self::assertSame(ItemUseResult::SUCCESS, $crossbow->onClickAir($player, new Vector3(0, 0, 1), $returnedItems));
 		self::assertCount(3, $this->world->updateEntities);
 		[$center, $left, $right] = array_values($this->world->updateEntities);
 		self::assertInstanceOf(ArrowEntity::class, $center);
 		self::assertInstanceOf(ArrowEntity::class, $left);
 		self::assertInstanceOf(ArrowEntity::class, $right);
+		foreach([$center, $left, $right] as $projectile){
+			self::assertSame(PotionType::SLOWNESS, $projectile->getPotionType());
+		}
 		self::assertSame(ArrowEntity::PICKUP_ANY, $center->getPickupMode());
 		self::assertSame(ArrowEntity::PICKUP_CREATIVE, $left->getPickupMode());
 		self::assertSame(ArrowEntity::PICKUP_CREATIVE, $right->getPickupMode());
