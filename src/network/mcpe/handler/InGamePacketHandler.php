@@ -164,7 +164,10 @@ class InGamePacketHandler extends PacketHandler{
 		private Player $player,
 		private NetworkSession $session,
 		private InventoryManager $inventoryManager
-	){}
+	){
+		// During respawn and PlayerJoinEvent the change can start before this handler is installed.
+		$this->forceMoveSync = $session->isAwaitingDimensionChangeAck();
+	}
 
 	public function handleText(TextPacket $packet) : bool{
 		if($packet->type === TextPacket::TYPE_CHAT){
@@ -185,6 +188,10 @@ class InGamePacketHandler extends PacketHandler{
 	}
 
 	public function handlePlayerAuthInput(PlayerAuthInputPacket $packet) : bool{
+		if($this->forceMoveSync && $this->session->isAwaitingDimensionChangeAck()){
+			// Old-world input must not overwrite the destination's position or rotation.
+			return true;
+		}
 		$rawPos = $packet->getPosition();
 		$rawYaw = $packet->getYaw();
 		$rawPitch = $packet->getPitch();
@@ -777,7 +784,8 @@ class InGamePacketHandler extends PacketHandler{
 	}
 
 	public function handlePlayerAction(PlayerActionPacket $packet) : bool{
-		return $this->handlePlayerActionFromData($packet->action, $packet->blockPosition, $packet->face);
+		return $this->session->handleDimensionChangeAck($packet) ||
+			$this->handlePlayerActionFromData($packet->action, $packet->blockPosition, $packet->face);
 	}
 
 	private function handlePlayerActionFromData(int $action, BlockPosition $blockPosition, int $face) : bool{

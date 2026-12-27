@@ -63,6 +63,7 @@ use pocketmine\network\mcpe\handler\ResourcePacksPacketHandler;
 use pocketmine\network\mcpe\handler\SessionStartPacketHandler;
 use pocketmine\network\mcpe\handler\SpawnResponsePacketHandler;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
+use pocketmine\network\mcpe\protocol\ChangeDimensionPacket;
 use pocketmine\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use pocketmine\network\mcpe\protocol\ClientboundCloseFormPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
@@ -76,6 +77,7 @@ use pocketmine\network\mcpe\protocol\OpenSignPacket;
 use pocketmine\network\mcpe\protocol\Packet;
 use pocketmine\network\mcpe\protocol\PacketDecodeException;
 use pocketmine\network\mcpe\protocol\PacketPool;
+use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\PlayerListPacket;
 use pocketmine\network\mcpe\protocol\PlayerStartItemCooldownPacket;
 use pocketmine\network\mcpe\protocol\PlayStatusPacket;
@@ -101,8 +103,8 @@ use pocketmine\network\mcpe\protocol\types\command\CommandOverload;
 use pocketmine\network\mcpe\protocol\types\command\CommandParameter;
 use pocketmine\network\mcpe\protocol\types\command\CommandPermissions;
 use pocketmine\network\mcpe\protocol\types\CompressionAlgorithm;
-use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use pocketmine\network\mcpe\protocol\types\DisconnectReason;
+use pocketmine\network\mcpe\protocol\types\PlayerAction;
 use pocketmine\network\mcpe\protocol\types\PlayerListEntry;
 use pocketmine\network\mcpe\protocol\types\PlayerPermissions;
 use pocketmine\network\mcpe\protocol\types\SCTPRecoveryProfile;
@@ -127,6 +129,8 @@ use pocketmine\timings\TimingsHandler;
 use pocketmine\utils\AssumptionFailedError;
 use pocketmine\utils\ObjectSet;
 use pocketmine\utils\TextFormat;
+use pocketmine\world\Dimension;
+use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\GlobalItemDataHandlers;
 use pocketmine\world\Position;
 use pocketmine\world\World;
@@ -176,6 +180,11 @@ class NetworkSession{
 
 	private \PrefixedLogger $logger;
 	private ?Player $player = null;
+	private ?Dimension $clientDimension = null;
+	private bool $sendDimensionChangeAck = false;
+	// PlayerAction ACKs are ordered but carry no dimension ID. Multiple teleports can be in flight.
+	private int $pendingDimensionAcks = 0;
+	private ?int $dimensionAckDeadline = null;
 	private ?PlayerInfo $info = null;
 	private ?int $ping = null;
 
@@ -346,6 +355,7 @@ class NetworkSession{
 		$this->disposeHooks->add(static function() use ($permissionHooks, $permHook) : void{
 			$permissionHooks->remove($permHook);
 		});
+		$this->clientDimension = $player->getWorld()->getDimension();
 		$this->beginSpawnSequence();
 	}
 
@@ -1394,11 +1404,11 @@ class NetworkSession{
 	public function syncPlayerSpawnPoint(Position $newSpawn) : void{
 		$newSpawnBlockPosition = BlockPosition::fromVector3($newSpawn);
 		//TODO: respawn causing block position (bed, respawn anchor)
-		$this->sendDataPacket(SetSpawnPositionPacket::playerSpawn($newSpawnBlockPosition, DimensionIds::OVERWORLD, $newSpawnBlockPosition));
+		$this->sendDataPacket(SetSpawnPositionPacket::playerSpawn($newSpawnBlockPosition, $newSpawn->getWorld()->getDimension()->value, $newSpawnBlockPosition));
 	}
 
 	public function syncWorldSpawnPoint(Position $newSpawn) : void{
-		$this->sendDataPacket(SetSpawnPositionPacket::worldSpawn(BlockPosition::fromVector3($newSpawn), DimensionIds::OVERWORLD));
+		$this->sendDataPacket(SetSpawnPositionPacket::worldSpawn(BlockPosition::fromVector3($newSpawn), $newSpawn->getWorld()->getDimension()->value));
 	}
 
 	public function syncGameMode(GameMode $mode, bool $isRollback = false) : void{
@@ -1657,13 +1667,82 @@ class NetworkSession{
 	}
 
 	public function onEnterWorld() : void{
-		if($this->player !== null){
-			$world = $this->player->getWorld();
+		$player = $this->player;
+		if($player !== null && $this->clientDimension !== null){
+			$world = $player->getWorld();
+			if($world->getDimension() !== $this->clientDimension){
+				if($this->sendDimensionChangeAck){
+					// Another teleport superseded the previous destination before its terrain was sent.
+					$this->acknowledgeDimensionChange($player);
+				}
+				$this->clientDimension = $world->getDimension();
+				$this->sendDataPacket(ChangeDimensionPacket::create(
+					$this->clientDimension->value,
+					$player->getPosition()->asVector3(),
+					!$player->isAlive(),
+					null
+				));
+				$this->sendDimensionChangeAck = true;
+				++$this->pendingDimensionAcks;
+				$this->dimensionAckDeadline = null;
+				if($this->handler instanceof InGamePacketHandler){
+					$this->handler->forceMoveSync = true;
+				}
+			}
 			$this->syncWorldTime($world->getTime());
 			$this->syncWorldDifficulty($world->getDifficulty());
 			$this->syncWorldSpawnPoint($world->getSpawnLocation());
+			$this->syncPlayerSpawnPoint($player->getSpawn());
 			//TODO: weather needs to be synced here (when implemented)
 		}
+	}
+
+	private function tickDimensionChange(Player $player) : void{
+		if($this->sendDimensionChangeAck){
+			// Async preparation can deliver neighbouring chunks before the one under the player.
+			$pos = $player->getPosition();
+			if(!$player->hasReceivedChunk($pos->getFloorX() >> Chunk::COORD_BIT_SIZE, $pos->getFloorZ() >> Chunk::COORD_BIT_SIZE)){
+				return;
+			}
+			$this->acknowledgeDimensionChange($player);
+			// Don't leave input locked indefinitely if a proxy only forwards the last of several ACKs.
+			$this->dimensionAckDeadline = time() + 10;
+		}
+		if($this->pendingDimensionAcks === 0 || ($this->dimensionAckDeadline !== null && time() >= $this->dimensionAckDeadline)){
+			$this->finishDimensionChange($player);
+		}
+	}
+
+	private function acknowledgeDimensionChange(Player $player) : void{
+		$this->sendDimensionChangeAck = false;
+		$zero = new BlockPosition(0, 0, 0);
+		$this->sendDataPacket(PlayerActionPacket::create($player->getId(), PlayerAction::DIMENSION_CHANGE_ACK, $zero, $zero, 0));
+	}
+
+	/** @internal */
+	public function isAwaitingDimensionChangeAck() : bool{
+		return $this->sendDimensionChangeAck || $this->pendingDimensionAcks > 0;
+	}
+
+	/** @internal */
+	public function handleDimensionChangeAck(PlayerActionPacket $packet) : bool{
+		if($packet->action !== PlayerAction::DIMENSION_CHANGE_ACK){
+			return false;
+		}
+		if($this->pendingDimensionAcks === 0){
+			return true;
+		}
+		--$this->pendingDimensionAcks;
+		if(!$this->isAwaitingDimensionChangeAck() && $this->player !== null){
+			$this->finishDimensionChange($this->player);
+		}
+		return true;
+	}
+
+	private function finishDimensionChange(Player $player) : void{
+		$this->pendingDimensionAcks = 0;
+		$this->dimensionAckDeadline = null;
+		$this->syncMovement($player->getPosition(), mode: MovePlayerPacket::MODE_RESET);
 	}
 
 	public function syncWorldTime(int $worldTime) : void{
@@ -1758,11 +1837,15 @@ class NetworkSession{
 			return;
 		}
 
-		if($this->player !== null){
-			$this->player->doChunkRequests();
+		$player = $this->player;
+		if($player !== null){
+			$player->doChunkRequests();
+			if($this->isAwaitingDimensionChangeAck()){
+				$this->tickDimensionChange($player);
+			}
 
-			$dirtyAttributes = $this->player->getAttributeMap()->needSend();
-			$this->entityEventBroadcaster->syncAttributes([$this], $this->player, $dirtyAttributes);
+			$dirtyAttributes = $player->getAttributeMap()->needSend();
+			$this->entityEventBroadcaster->syncAttributes([$this], $player, $dirtyAttributes);
 			foreach($dirtyAttributes as $attribute){
 				//TODO: we might need to send these to other players in the future
 				//if that happens, this will need to become more complex than a flag on the attribute itself

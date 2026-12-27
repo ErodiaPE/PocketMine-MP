@@ -27,6 +27,7 @@ use pocketmine\block\VanillaBlocks;
 use pocketmine\data\bedrock\BiomeIds;
 use pocketmine\world\biome\BiomeRegistry;
 use pocketmine\world\ChunkManager;
+use pocketmine\world\Dimension;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\PalettedBlockArray;
 use pocketmine\world\format\SubChunk;
@@ -39,8 +40,13 @@ use pocketmine\world\generator\populator\Populator;
 use pocketmine\world\SimpleChunkManager;
 use pocketmine\world\World;
 use function abs;
+use function array_slice;
 
 class Nether extends Generator{
+
+	public static function getDefaultDimension() : Dimension{
+		return Dimension::NETHER;
+	}
 
 	private int $waterHeight = 32;
 	private int $emptyHeight = 64;
@@ -80,14 +86,17 @@ class Nether extends Generator{
 		$bedrock = VanillaBlocks::BEDROCK()->getStateId();
 		$netherrack = VanillaBlocks::NETHERRACK()->getStateId();
 		$stillLava = VanillaBlocks::LAVA()->getStateId();
+		$minY = $world->getMinY();
+		$maxY = $world->getMaxY();
 
 		$biomesFilled = static::class === self::class && $chunk::class === Chunk::class &&
 			($world::class === SimpleChunkManager::class || $world::class === World::class) &&
-			$world->getMinY() === World::Y_MIN && $world->getMaxY() === World::Y_MAX && self::fillFreshBiomes($chunk);
+			$minY % SubChunk::EDGE_LENGTH === 0 && $maxY % SubChunk::EDGE_LENGTH === 0 &&
+			self::fillFreshBiomes($chunk, $minY, $maxY);
 		for($x = 0; $x < Chunk::EDGE_LENGTH; ++$x){
 			for($z = 0; $z < Chunk::EDGE_LENGTH; ++$z){
 				if(!$biomesFilled){
-					for($y = World::Y_MIN; $y < World::Y_MAX; $y++){
+					for($y = $minY; $y < $maxY; $y++){
 						$chunk->setBiomeId($x, $y, $z, BiomeIds::HELL);
 					}
 				}
@@ -114,7 +123,7 @@ class Nether extends Generator{
 		}
 	}
 
-	private static function fillFreshBiomes(Chunk $chunk) : bool{
+	private static function fillFreshBiomes(Chunk $chunk, int $minY, int $maxY) : bool{
 		static $template = null;
 		if($template === null){
 			// Preserve the original unused OCEAN palette entry and packed offsets.
@@ -128,7 +137,8 @@ class Nether extends Generator{
 			}
 		}
 
-		if(!SubChunk::replaceUnsharedBiomeArrays($chunk->getSubChunks(), BiomeIds::OCEAN, $template)){
+		$sections = array_slice($chunk->getSubChunks(), ($minY >> SubChunk::COORD_BIT_SIZE) - Chunk::MIN_SUBCHUNK_INDEX, ($maxY - $minY) >> SubChunk::COORD_BIT_SIZE);
+		if(!SubChunk::replaceUnsharedBiomeArrays($sections, BiomeIds::OCEAN, $template)){
 			return false;
 		}
 		$chunk->setTerrainDirtyFlag(Chunk::DIRTY_FLAG_BIOMES, true);

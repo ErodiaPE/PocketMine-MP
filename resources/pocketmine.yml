@@ -323,6 +323,15 @@ aliases:
 
 worlds:
   #These settings will override the generator set in server.properties and allows loading multiple worlds
+  #Each folder has its own dimension. Use overworld (0), nether (1) or the_end (2).
+  #The dimension is saved in level.dat. Set it here to override an existing world on load.
+  #Without a saved or configured dimension, the nether generator uses nether and others use overworld.
+  #Changing the dimension changes the sky and build limits, not the existing terrain or generator.
+  #underworld:
+  # generator: nether
+  #islands:
+  # generator: void
+  # dimension: the_end
   #Example:
   #world:
   # seed: 404
