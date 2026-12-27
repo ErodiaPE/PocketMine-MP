@@ -283,6 +283,37 @@ final class AnvilTest extends TestCase{
 		self::assertTrue($inventory->getItem(2)->equalsExact($diamonds));
 	}
 
+	public function testItemsAreReturnedBeforeAPlayerKickedDuringClosingIsSaved() : void{
+		$sword = VanillaItems::DIAMOND_SWORD();
+		$diamonds = VanillaItems::DIAMOND()->setCount(3);
+		[$anvil, $source] = self::createFixture($sword, $diamonds, 10);
+		$inventory = self::openWindow($source, $anvil);
+		$close = new \ReflectionMethod(Player::class, "removeCurrentWindow");
+		$saved = null;
+		$listener = new RegisteredListener(
+			//disconnecting closes the window and saves the player before the event returns
+			static function(InventoryTransactionEvent $event) use ($close, $source, $inventory, &$saved) : void{
+				$close->invoke($source);
+				$saved = $inventory->getContents();
+			},
+			EventPriority::NORMAL, self::createStub(Plugin::class), false, new TimingsHandler("test")
+		);
+		$handlers = HandlerListManager::global()->getListFor(InventoryTransactionEvent::class);
+		$handlers->register($listener);
+		try{
+			$close->invoke($source);
+		}finally{
+			$handlers->unregister($listener);
+		}
+		self::assertIsArray($saved);
+		foreach([$saved, $inventory->getContents()] as $contents){
+			self::assertCount(2, $contents);
+			self::assertTrue($contents[0]->equalsExact($sword));
+			self::assertTrue($contents[1]->equalsExact($diamonds));
+		}
+		self::assertSame([], $anvil->getContents());
+	}
+
 	public function testCloseOnFirstSlotNotificationReturnsOnlyUnusedMaterials() : void{
 		$input = VanillaItems::IRON_SWORD()->setDamage(95);
 		$material = VanillaItems::IRON_INGOT()->setCount(4);
