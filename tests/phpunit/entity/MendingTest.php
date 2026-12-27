@@ -66,6 +66,20 @@ final class MendingTest extends TestCase{
 		self::assertSame($remainingXp, $manager->getCurrentTotalXp());
 	}
 
+	public function testMendingRepairsShieldInOffHand() : void{
+		$human = MendingTestHuman::create();
+		$shield = VanillaItems::SHIELD()->setDamage(10);
+		$shield->addEnchantment(new EnchantmentInstance(VanillaEnchantments::MENDING(), 1));
+		$human->getOffHandInventory()->setItemInHand($shield);
+		$human->getInventory()->setItemInHand($sword = VanillaItems::IRON_SWORD());
+
+		$human->getXpManager()->onPickupXp(3);
+
+		self::assertTrue($human->getOffHandInventory()->getItemInHand()->equalsExact($shield->setDamage(4)));
+		self::assertTrue($human->getInventory()->getItemInHand()->equalsExact($sword));
+		self::assertSame(0, $human->getXpManager()->getCurrentTotalXp());
+	}
+
 	public function testIntactEquipmentDoesNotTakeTheRepair() : void{
 		$human = MendingTestHuman::create();
 		$helmet = VanillaItems::DIAMOND_HELMET();
