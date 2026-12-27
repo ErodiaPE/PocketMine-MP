@@ -28,10 +28,11 @@ use pocketmine\entity\effect\EffectInstance;
 use pocketmine\entity\effect\VanillaEffects as Effects;
 use pocketmine\item\PotionType as Potion;
 use function array_map;
+use function in_array;
 
 final class PotionTypeTest extends TestCase{
 
-	public function testDrinkablePotionEffectsMatchBedrock() : void{
+	public function testImplementedDrinkablePotionEffectsMatchBedrock() : void{
 		// Effect types, durations in ticks and amplifiers measured on Bedrock 1.26.70.3.
 		$expected = [];
 		foreach([Potion::WATER, Potion::MUNDANE, Potion::LONG_MUNDANE, Potion::THICK, Potion::AWKWARD] as $potion){
@@ -72,7 +73,17 @@ final class PotionTypeTest extends TestCase{
 			];
 		}
 
+		// These types currently have Bedrock IDs only. Move each into the
+		// measured cases above when the engine implements its effect.
+		$pending = [
+			Potion::WIND_CHARGED, Potion::WEAVING, Potion::OOZING,
+			Potion::INFESTED, Potion::FREEZING, Potion::LONG_FREEZING
+		];
 		foreach(Potion::cases() as $potion){
+			if(in_array($potion, $pending, true)){
+				self::assertSame([], $potion->getEffects(), $potion->name);
+				continue;
+			}
 			self::assertArrayHasKey($potion->name, $expected);
 			$actual = array_map(
 				static fn(EffectInstance $instance) => [$instance->getType(), $instance->getDuration(), $instance->getAmplifier()],
