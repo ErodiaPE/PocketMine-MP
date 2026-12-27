@@ -27,8 +27,15 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use pocketmine\block\utils\SlabType;
 use pocketmine\block\utils\WallConnectionType;
+use pocketmine\entity\Location;
+use pocketmine\entity\projectile\Arrow;
+use pocketmine\entity\projectile\Snowball;
+use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
+use pocketmine\math\RayTraceResult;
 use pocketmine\math\Vector3;
+use pocketmine\Server;
+use pocketmine\timings\Timings;
 use pocketmine\world\Dimension;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\World;
@@ -200,5 +207,88 @@ final class UtilityBlockBehaviorsTest extends TestCase{
 		$this->getBlock(0, 64, 0)->onNearbyBlockChange();
 		$this->putBlock(VanillaBlocks::AIR(), 0, 65, 0);
 		$this->getBlock(0, 64, 0)->onNearbyBlockChange();
+	}
+
+	public function testLoadedPressedButtonRecoversAMissedReleaseCheck() : void{
+		$this->world->expects(self::once())->method("scheduleDelayedBlockUpdate")->with(self::anything(), 30);
+		$button = VanillaBlocks::OAK_BUTTON()->setPressed(true);
+		$button->position($this->world, 0, 64, 0);
+		$button->scheduleReleaseCheck();
+		self::assertTrue($button->isPressed());
+		$button->onScheduledUpdate();
+		self::assertFalse($button->isPressed());
+	}
+
+	public function testFastArrowActivatesOnlyTheButtonAlongItsActualPath() : void{
+		Timings::init();
+		$this->world->method("getServer")->willReturn(self::createStub(Server::class));
+		$this->world->method("getBlock")->willReturnCallback(fn(Vector3 $position) : Block =>
+			$this->getBlock($position->getFloorX(), $position->getFloorY(), $position->getFloorZ()));
+		$this->world->expects(self::once())->method("scheduleDelayedBlockUpdate")->with(self::anything(), 30);
+		$button = VanillaBlocks::OAK_BUTTON()->setFacing(Facing::UP);
+		$this->putBlock($button, 1, 64, 0);
+		$this->putBlock($button, 3, 64, 0);
+		$this->putBlock(VanillaBlocks::STONE(), 2, 64, 0);
+		$move = new \ReflectionMethod(Arrow::class, "move");
+		foreach([0.05, 0.5] as $z){
+			$arrow = new Arrow(new Location(0.5, 64.06, $z, $this->world, 0, 0), null, false);
+			try{
+				$move->invoke($arrow, 4.0, 0.0, 0.0);
+				self::assertSame(2.0, $arrow->getPosition()->x);
+				$beforeWall = $this->getBlock(1, 64, 0);
+				$afterWall = $this->getBlock(3, 64, 0);
+				self::assertInstanceOf(WoodenButton::class, $beforeWall);
+				self::assertInstanceOf(WoodenButton::class, $afterWall);
+				self::assertSame($z === 0.5, $beforeWall->isPressed());
+				self::assertFalse($afterWall->isPressed());
+			}finally{
+				$arrow->close();
+			}
+		}
+	}
+
+	public function testWoodenButtonStaysPressedUntilArrowIsRemoved() : void{
+		$arrow = $this->getMockBuilder(Arrow::class)->disableOriginalConstructor()->onlyMethods(["getBoundingBox", "onDispose"])->getMock();
+		// The underside of this support is at y=65, just outside the button's block space.
+		$arrow->method("getBoundingBox")->willReturn(new AxisAlignedBB(0.375, 65, 0.375, 0.625, 65.25, 0.625));
+		$this->world->method("getNearbyEntities")->willReturnOnConsecutiveCalls([$arrow], []);
+		$this->world->expects(self::exactly(2))->method("scheduleDelayedBlockUpdate")->with(self::anything(), 30);
+		$button = VanillaBlocks::OAK_BUTTON()->setFacing(Facing::DOWN);
+		$this->putBlock($button, 0, 64, 0);
+		$button->position($this->world, 0, 64, 0);
+		$snowball = $this->getMockBuilder(Snowball::class)->disableOriginalConstructor()->onlyMethods(["onDispose"])->getMock();
+		$button->onEntityInside($snowball);
+		self::assertFalse($button->isPressed());
+		$button->onEntityInside($arrow);
+		self::assertTrue($button->isPressed());
+		$button->onScheduledUpdate();
+		self::assertTrue($button->isPressed());
+		$button->onScheduledUpdate();
+		self::assertFalse($button->isPressed());
+		self::assertEmpty($button->getCollisionBoxes());
+	}
+
+	public function testArrowHittingCeilingActivatesOnlyTheButtonItTouches() : void{
+		$this->putBlock(VanillaBlocks::STONE(), 0, 65, 0);
+		$this->putBlock(VanillaBlocks::OAK_BUTTON()->setFacing(Facing::DOWN), 0, 64, 0);
+		$support = $this->getBlock(0, 65, 0);
+		$arrow = $this->getMockBuilder(Arrow::class)->disableOriginalConstructor()
+			->onlyMethods(["getBoundingBox", "getWorld", "broadcastAnimation", "onDispose"])
+			->getMock();
+		$arrow->method("getWorld")->willReturn($this->world);
+		$arrow->method("getBoundingBox")->willReturnOnConsecutiveCalls(
+			new AxisAlignedBB(0.8, 65, 0.8, 1.05, 65.25, 1.05),
+			new AxisAlignedBB(0.375, 65, 0.375, 0.625, 65.25, 0.625)
+		);
+		$onHitBlock = new \ReflectionMethod(Arrow::class, "onHitBlock");
+		$onHitBlock->invoke($arrow, $support, new RayTraceResult($support->getCollisionBoxes()[0], Facing::DOWN, new Vector3(0.925, 65, 0.925)));
+		$button = $this->getBlock(0, 64, 0);
+		self::assertInstanceOf(WoodenButton::class, $button);
+		self::assertFalse($button->isPressed());
+
+		$onHitBlock->invoke($arrow, $support, new RayTraceResult($support->getCollisionBoxes()[0], Facing::DOWN, new Vector3(0.5, 65, 0.5)));
+		$button = $this->getBlock(0, 64, 0);
+		self::assertInstanceOf(WoodenButton::class, $button);
+		self::assertTrue($button->isPressed());
 	}
 }

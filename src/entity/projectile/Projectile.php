@@ -25,6 +25,7 @@ namespace pocketmine\entity\projectile;
 
 use pocketmine\block\Block;
 use pocketmine\block\utils\SculkVibration;
+use pocketmine\block\WoodenButton;
 use pocketmine\data\SavedDataLoadingException;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Living;
@@ -116,6 +117,15 @@ abstract class Projectile extends Entity{
 	 * @internal Used by items to launch a projectile before consuming resources.
 	 */
 	public function spawnWithLaunchEvent() : bool{
+		if(!$this->callLaunchEvent()){
+			return false;
+		}
+		$this->spawnToAll();
+		return true;
+	}
+
+	/** @internal Use when the ammunition must be rechecked before spawning. */
+	public function callLaunchEvent() : bool{
 		$event = new ProjectileLaunchEvent($this);
 		$event->call();
 		if($this->isRemoved()){
@@ -125,7 +135,6 @@ abstract class Projectile extends Entity{
 			$this->flagForDespawn();
 			return false;
 		}
-		$this->spawnToAll();
 		return true;
 	}
 
@@ -247,10 +256,14 @@ abstract class Projectile extends Entity{
 		$end = $start->add($dx, $dy, $dz);
 
 		$hitResult = null;
+		$buttons = [];
 
 		$world = $this->getWorld();
 		foreach(VoxelRayTrace::betweenPoints($start, $end) as $vector3){
 			$block = $world->getBlockAt($vector3->x, $vector3->y, $vector3->z);
+			if($this instanceof Arrow && $block instanceof WoodenButton && !$block->isPressed()){
+				$buttons[] = $block->getPosition();
+			}
 
 			$blockHitResult = $this->calculateInterceptWithBlock($block, $start, $end);
 			if($blockHitResult !== null){
@@ -334,6 +347,7 @@ abstract class Projectile extends Entity{
 				continue;
 			}
 
+			$end = $rayTraceResult->hitVector;
 			$stoppedAtHit = true;
 			$this->isCollided = $this->onGround = true;
 			if($keptMotion){
@@ -353,6 +367,14 @@ abstract class Projectile extends Entity{
 				atan2($this->motion->x, $this->motion->z) * 180 / M_PI,
 				atan2($this->motion->y, $f) * 180 / M_PI
 			);
+		}
+
+		// A piercing arrow can stop before the block hit found during the ray trace.
+		foreach($buttons as $position){
+			$button = $world->getBlock($position);
+			if($button instanceof WoodenButton){
+				$button->onArrowPassed($start, $end);
+			}
 		}
 
 		$world->onEntityMoved($this);

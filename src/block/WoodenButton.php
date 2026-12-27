@@ -25,6 +25,12 @@ namespace pocketmine\block;
 
 use pocketmine\block\utils\WoodMaterial;
 use pocketmine\block\utils\WoodTypeTrait;
+use pocketmine\entity\Entity;
+use pocketmine\entity\projectile\Arrow;
+use pocketmine\math\Axis;
+use pocketmine\math\AxisAlignedBB;
+use pocketmine\math\Facing;
+use pocketmine\math\Vector3;
 
 class WoodenButton extends Button implements WoodMaterial{
 	use WoodTypeTrait;
@@ -34,7 +40,63 @@ class WoodenButton extends Button implements WoodMaterial{
 	}
 
 	public function hasEntityCollision() : bool{
-		return false; //TODO: arrows activate wooden buttons
+		return !$this->pressed;
+	}
+
+	private function getArrowActivationBox() : AxisAlignedBB{
+		$box = AxisAlignedBB::one()->trim($this->facing, 14 / 16);
+		switch(Facing::axis($this->facing)){
+			case Axis::X:
+				$box->squash(Axis::Y, 6 / 16)->squash(Axis::Z, 5 / 16);
+				break;
+			case Axis::Y:
+				$box->squash(Axis::X, 5 / 16)->squash(Axis::Z, 6 / 16);
+				break;
+			case Axis::Z:
+				$box->squash(Axis::X, 5 / 16)->squash(Axis::Y, 6 / 16);
+				break;
+		}
+
+		// An arrow's position can lie exactly on the surface of the supporting block.
+		return $box->offset($this->position->x, $this->position->y, $this->position->z)->expand(0.001, 0.001, 0.001);
+	}
+
+	public function onEntityInside(Entity $entity) : bool{
+		if(!$this->pressed && $entity instanceof Arrow && !$entity->isClosed() && !$entity->isFlaggedForDespawn() &&
+			$this->getArrowActivationBox()->intersectsWith($entity->getBoundingBox())){
+			$this->press();
+		}
+		return true;
+	}
+
+	/** @internal */
+	public function onArrowPassed(Vector3 $start, Vector3 $end) : void{
+		if(!$this->pressed){
+			$box = $this->getArrowActivationBox();
+			if($box->isVectorInside($start) || $box->calculateIntercept($start, $end) !== null){
+				$this->press();
+			}
+		}
+	}
+
+	/** @internal */
+	public function scheduleReleaseCheck() : void{
+		if($this->pressed){
+			$this->position->getWorld()->scheduleDelayedBlockUpdate($this->position, $this->getActivationTime());
+		}
+	}
+
+	public function onScheduledUpdate() : void{
+		if($this->pressed){
+			$world = $this->position->getWorld();
+			foreach($world->getNearbyEntities($this->getArrowActivationBox()) as $entity){
+				if($entity instanceof Arrow && !$entity->isClosed() && !$entity->isFlaggedForDespawn()){
+					$this->scheduleReleaseCheck();
+					return;
+				}
+			}
+		}
+		parent::onScheduledUpdate();
 	}
 
 	public function getFuelTime() : int{

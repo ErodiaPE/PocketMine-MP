@@ -26,18 +26,54 @@ namespace pocketmine\world;
 use PHPUnit\Framework\TestCase;
 use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\math\Facing;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\PacketBroadcaster;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\SetTimePacket;
 use pocketmine\player\Player;
+use pocketmine\Server;
 use pocketmine\timings\Timings;
+use pocketmine\utils\ReversePriorityQueue;
 use pocketmine\world\format\Chunk;
 
 final class WorldTickingTest extends TestCase{
 
 	private static function world() : World{
 		return (new \ReflectionClass(World::class))->newInstanceWithoutConstructor();
+	}
+
+	public function testChunkLoadResumesPressedButtonsAndBothSidesOfTheBoundary() : void{
+		$world = self::world();
+		$server = self::createStub(Server::class);
+		$server->method("getTick")->willReturn(80);
+		$west = new Chunk([], true);
+		$east = new Chunk([], true);
+		$west->setBlockStateId(15, -20, 7, VanillaBlocks::VINES()->setFaces([Facing::EAST])->getStateId());
+		$east->setBlockStateId(0, -20, 7, VanillaBlocks::COBBLESTONE_WALL()->getStateId());
+		$east->setBlockStateId(5, 65, 7, VanillaBlocks::OAK_BUTTON()->setPressed(true)->getStateId());
+		$east->setBlockStateId(6, 65, 7, VanillaBlocks::OAK_BUTTON()->getStateId());
+		$east->setBlockStateId(7, 65, 7, VanillaBlocks::COBBLESTONE_WALL()->getStateId());
+		foreach([
+			"server" => $server,
+			"blockStateRegistry" => RuntimeBlockStateRegistry::getInstance(),
+			"minY" => World::Y_MIN,
+			"maxY" => World::Y_MAX,
+			"chunks" => [World::chunkHash(-1, 0) => $west, World::chunkHash(0, 0) => $east],
+			"scheduledBlockUpdateQueue" => new ReversePriorityQueue(),
+			"neighbourBlockUpdateQueue" => new \SplQueue()
+		] as $property => $value){
+			(new \ReflectionProperty(World::class, $property))->setValue($world, $value);
+		}
+		$restore = new \ReflectionMethod(World::class, "resumeChunkBlockUpdates");
+		$restore->invoke($world, 0, 0, $east);
+		$restore->invoke($world, 0, 0, $east);
+		self::assertSame([World::blockHash(5, 65, 7) => 110], (new \ReflectionProperty(World::class, "scheduledBlockUpdateQueueIndex"))->getValue($world));
+		$pending = (new \ReflectionProperty(World::class, "neighbourBlockUpdateQueueIndex"))->getValue($world);
+		self::assertIsArray($pending);
+		self::assertCount(2, $pending);
+		self::assertArrayHasKey(World::blockHash(-1, -20, 7), $pending);
+		self::assertArrayHasKey(World::blockHash(0, -20, 7), $pending);
 	}
 
 	public function testEntityMovementsAreGroupedInOrder() : void{
