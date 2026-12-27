@@ -93,10 +93,13 @@ class FireworkRocket extends Item{
 	}
 
 	public function onInteractBlock(Player $player, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, array &$returnedItems) : ItemUseResult{
+		if($player->isGliding()){
+			return $this->onClickAir($player, $player->getDirectionVector(), $returnedItems);
+		}
 		//TODO: this would be nicer if Vector3::getSide() accepted floats for distance
 		$position = $blockClicked->getPosition()->addVector($clickVector)->addVector(Vector3::zero()->getSide($face)->multiply(0.15));
 
-		$randomDuration = (($this->flightTimeMultiplier + 1) * 10) + mt_rand(0, 12);
+		$randomDuration = $this->randomDuration();
 
 		$entity = new FireworkEntity(Location::fromObject($position, $player->getWorld(), Utils::getRandomFloat() * 360, 90), $randomDuration, $this->explosions);
 		$entity->setOwningEntity($player);
@@ -109,6 +112,26 @@ class FireworkRocket extends Item{
 
 		$this->pop();
 
+		return ItemUseResult::SUCCESS;
+	}
+
+	private function randomDuration() : int{
+		return (($this->flightTimeMultiplier + 1) * 10) + mt_rand(0, 12);
+	}
+
+	public function onClickAir(Player $player, Vector3 $directionVector, array &$returnedItems) : ItemUseResult{
+		if(!$player->isGliding() || !$player->canGlide()){
+			return ItemUseResult::FAIL;
+		}
+		$inventory = $player->getInteractionHand()->getInventory($player);
+		$slot = $inventory->getHeldItemIndex();
+		$entity = new FireworkEntity(Location::fromObject($player->getEyePos(), $player->getWorld()), $this->randomDuration(), $this->explosions);
+		if($inventory->getHeldItemIndex() !== $slot || !$inventory->getItem($slot)->equalsExact($this) || !$player->startGlideBoost($entity)){
+			$entity->close();
+			return ItemUseResult::FAIL;
+		}
+		$this->pop();
+		$entity->spawnToAll();
 		return ItemUseResult::SUCCESS;
 	}
 
