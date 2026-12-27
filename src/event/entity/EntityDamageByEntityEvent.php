@@ -27,6 +27,7 @@ use pocketmine\entity\effect\VanillaEffects;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Living;
 use pocketmine\inventory\Hand;
+use function max;
 
 /**
  * Called when an entity takes damage from another entity.
@@ -53,15 +54,27 @@ class EntityDamageByEntityEvent extends EntityDamageEvent{
 	}
 
 	protected function addAttackerModifiers(Entity $damager) : void{
-		if($damager instanceof Living){ //TODO: move this to entity classes
-			$effects = $damager->getEffects();
-			if(($strength = $effects->get(VanillaEffects::STRENGTH())) !== null){
-				$this->setModifier($this->getBaseDamage() * 0.3 * $strength->getEffectLevel(), self::MODIFIER_STRENGTH);
-			}
+		if(!$damager instanceof Living || $this->getCause() !== self::CAUSE_ENTITY_ATTACK){
+			return;
+		}
 
-			if(($weakness = $effects->get(VanillaEffects::WEAKNESS())) !== null && $this->getCause() === EntityDamageEvent::CAUSE_ENTITY_ATTACK){
-				$this->setModifier(-($this->getBaseDamage() * 0.2 * $weakness->getEffectLevel()), self::MODIFIER_WEAKNESS);
+		// Bedrock applies each level to the previous result, including the weapon enchantment bonus.
+		$effects = $damager->getEffects();
+		$damage = $this->getBaseDamage() + $this->getModifier(self::MODIFIER_WEAPON_ENCHANTMENTS);
+		if(($strength = $effects->get(VanillaEffects::STRENGTH())) !== null){
+			$before = $damage;
+			for($i = $strength->getEffectLevel(); $i > 0; --$i){
+				$damage = 1.3 * $damage + 1;
 			}
+			$this->setModifier($damage - $before, self::MODIFIER_STRENGTH);
+		}
+
+		if(($weakness = $effects->get(VanillaEffects::WEAKNESS())) !== null){
+			$before = $damage;
+			for($i = $weakness->getEffectLevel(); $i > 0 && $damage > 0; --$i){
+				$damage = 0.8 * $damage - 0.5;
+			}
+			$this->setModifierFromDamageChange($before, max(0, $damage), self::MODIFIER_WEAKNESS);
 		}
 	}
 

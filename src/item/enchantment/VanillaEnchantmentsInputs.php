@@ -47,7 +47,7 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			0,
 			0,
 			4,
-			0.75,
+			1.0,
 			null,
 			fn(int $level) : int => 11 * ($level - 1) + 1,
 			20
@@ -58,7 +58,7 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			0,
 			0,
 			4,
-			1.25,
+			2.0,
 			[
 				EntityDamageEvent::CAUSE_FIRE,
 				EntityDamageEvent::CAUSE_FIRE_TICK,
@@ -74,7 +74,7 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			0,
 			0,
 			4,
-			2.5,
+			3.0,
 			[
 				EntityDamageEvent::CAUSE_FALL
 			],
@@ -87,7 +87,7 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			0,
 			0,
 			4,
-			1.5,
+			2.0,
 			[
 				EntityDamageEvent::CAUSE_BLOCK_EXPLOSION,
 				EntityDamageEvent::CAUSE_ENTITY_EXPLOSION
@@ -101,7 +101,7 @@ final class VanillaEnchantmentsInputs extends RegistrySource{
 			0,
 			0,
 			4,
-			1.5,
+			2.0,
 			[
 				EntityDamageEvent::CAUSE_PROJECTILE
 			],

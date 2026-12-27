@@ -57,7 +57,7 @@ final class ProjectileTest extends Test{
 			$arrow->close();
 		}
 
-		foreach(["cancel", "shield", "zero", "accept"] as $case){
+		foreach(["cancel", "shield", "zero", "accept", "strongerDuringCooldown"] as $case){
 			$restored = EntityFactory::getInstance()->createFromData($world, $nbt);
 			if(!$restored instanceof Arrow){
 				throw new TestFailedException("Failed to restore arrow");
@@ -75,6 +75,9 @@ final class ProjectileTest extends Test{
 
 	private function checkImpact(string $case, Arrow $arrow, Zombie $target) : void{
 		$this->damageSeen = false;
+		if($case === "strongerDuringCooldown"){
+			$target->attack(new EntityDamageEvent($target, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 5));
+		}
 		$before = new Vector3(0.6, 0.2, 0.4);
 		$target->setMotion($before);
 		$arrow->setCritical($case === "cancel");
@@ -85,6 +88,9 @@ final class ProjectileTest extends Test{
 			$this->damageSeen = true;
 			if($event->getKnockBack() !== 1.0 || $arrow->isCritical() !== ($case === "cancel")){
 				throw new TestFailedException("Punch or critical state missing during damage");
+			}
+			if($case === "strongerDuringCooldown" && $event->getFinalDamage() !== 6.0){
+				throw new TestFailedException("A stronger arrow should only deal the difference");
 			}
 			if($case === "cancel"){
 				$event->cancel();

@@ -26,9 +26,11 @@ namespace pocketmine\player;
 use pocketmine\block\BaseSign;
 use pocketmine\block\Bed;
 use pocketmine\block\BlockTypeTags;
+use pocketmine\block\Cobweb;
 use pocketmine\block\RespawnAnchor;
 use pocketmine\block\UnknownBlock;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\block\Water;
 use pocketmine\command\CommandSender;
 use pocketmine\crafting\CraftingGrid;
 use pocketmine\data\java\GameModeIdMap;
@@ -169,6 +171,7 @@ use function mb_strlen;
 use function microtime;
 use function min;
 use function preg_match;
+use function round;
 use function spl_object_id;
 use function sqrt;
 use function str_starts_with;
@@ -289,6 +292,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	protected ?float $lastMovementProcess = null;
 
 	protected int $inAirTicks = 0;
+	private bool $ascending = false;
 
 	protected float $stepHeight = 0.6;
 
@@ -1640,6 +1644,12 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$this->sendPosition($from, $from->yaw, $from->pitch, MovePlayerPacket::MODE_RESET);
 	}
 
+	protected function updateFallState(float $distanceThisTick, bool $onGround) : ?float{
+		// Fall distance can stay positive during a partial ascent. Player motion is reset each tick.
+		$this->ascending = $distanceThisTick > 0;
+		return parent::updateFallState($distanceThisTick, $onGround);
+	}
+
 	protected function calculateFallDamage(float $fallDistance) : float{
 		return $this->flying ? 0 : parent::calculateFallDamage($fallDistance);
 	}
@@ -2137,6 +2147,27 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		return false;
 	}
 
+	private function canPerformCriticalHit() : bool{
+		// Bedrock permits sprinting and critical hits on the same attack.
+		if($this->fallDistance <= 0 || $this->ascending || $this->isOnGround() || $this->isFlying() || $this->isSwimming() ||
+			$this->effectManager->has(VanillaEffects::BLINDNESS()) ||
+			$this->effectManager->has(VanillaEffects::SLOW_FALLING())){
+			return false;
+		}
+
+		foreach($this->getBlocksAroundWithEntityInsideActions() as $block){
+			// Bedrock 26.70 permits a critical hit at 0.599 blocks above the base of both
+			// source and flowing water. Round off float32 position noise at the boundary.
+			if($block instanceof Water && round($this->location->y - $block->getPosition()->y, 5) < 0.599){
+				return false;
+			}
+			if($block instanceof Cobweb || $block->canClimb()){
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/**
 	 * Attacks the given entity with the currently-held item.
 	 * TODO: move this up the class hierarchy
@@ -2159,14 +2190,6 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$heldItem = $hand->getInventory($this)->getItemInHand();
 		$oldItem = clone $heldItem;
 
-		$ev = new EntityDamageByEntityEvent($this, $entity, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $heldItem->getAttackPoints(), hand: $hand);
-		if(!$this->canInteract($entity->getLocation(), self::MAX_REACH_DISTANCE_ENTITY_INTERACTION)){
-			$this->logger->debug("Cancelled attack of entity " . $entity->getId() . " due to not currently being interactable");
-			$ev->cancel();
-		}elseif($this->isSpectator() || ($entity instanceof Player && !$this->server->getConfigGroup()->getConfigBool(ServerProperties::PVP))){
-			$ev->cancel();
-		}
-
 		$meleeEnchantmentDamage = 0;
 		/** @var EnchantmentInstance[] $meleeEnchantments */
 		$meleeEnchantments = [];
@@ -2177,9 +2200,20 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 				$meleeEnchantments[] = $enchantment;
 			}
 		}
-		$ev->setModifier($meleeEnchantmentDamage, EntityDamageEvent::MODIFIER_WEAPON_ENCHANTMENTS);
+		$ev = new EntityDamageByEntityEvent($this, $entity, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $heldItem->getAttackPoints(), [
+			EntityDamageEvent::MODIFIER_WEAPON_ENCHANTMENTS => $meleeEnchantmentDamage
+		], hand: $hand);
+		if(!$this->canInteract($entity->getLocation(), self::MAX_REACH_DISTANCE_ENTITY_INTERACTION)){
+			$this->logger->debug("Cancelled attack of entity " . $entity->getId() . " due to not currently being interactable");
+			$ev->cancel();
+		}elseif($this->isSpectator() || ($entity instanceof Player && !$this->server->getConfigGroup()->getConfigBool(ServerProperties::PVP))){
+			$ev->cancel();
+		}
 
-		if(!$this->isSprinting() && !$this->isFlying() && $this->fallDistance > 0 && !$this->effectManager->has(VanillaEffects::BLINDNESS()) && !$this->isUnderwater()){
+		if($ev->getModifier(EntityDamageEvent::MODIFIER_WEAKNESS) < 0 && $ev->getFinalDamage() <= 0){
+			// A fully weakened attack should not trigger knockback, armour wear or immunity.
+			$ev->cancel();
+		}elseif($this->canPerformCriticalHit()){
 			$ev->setModifier($ev->getFinalDamage() / 2, EntityDamageEvent::MODIFIER_CRITICAL);
 		}
 
