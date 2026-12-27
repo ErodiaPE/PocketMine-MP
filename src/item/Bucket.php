@@ -52,7 +52,7 @@ class Bucket extends Item{
 				return ItemUseResult::FAIL;
 			}
 
-			$ev = new PlayerBucketFillEvent($player, $blockReplace, $face, $this, $resultItem);
+			$ev = new PlayerBucketFillEvent($player, $blockReplace, $face, $this, $resultItem, $player->getInteractionHand());
 			$ev->call();
 			if(!$ev->isCancelled()){
 				$player->getWorld()->setBlock($blockClicked->getPosition(), VanillaBlocks::AIR());

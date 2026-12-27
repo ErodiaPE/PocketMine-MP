@@ -26,6 +26,7 @@ namespace pocketmine\event\entity;
 use pocketmine\entity\effect\VanillaEffects;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Living;
+use pocketmine\inventory\Hand;
 
 /**
  * Called when an entity takes damage from another entity.
@@ -43,7 +44,8 @@ class EntityDamageByEntityEvent extends EntityDamageEvent{
 		float $damage,
 		array $modifiers = [],
 		private float $knockBack = Living::DEFAULT_KNOCKBACK_FORCE,
-		private float $verticalKnockBackLimit = Living::DEFAULT_KNOCKBACK_VERTICAL_LIMIT
+		private float $verticalKnockBackLimit = Living::DEFAULT_KNOCKBACK_VERTICAL_LIMIT,
+		private Hand $hand = Hand::MAINHAND
 	){
 		$this->damagerEntityId = $damager->getId();
 		parent::__construct($entity, $cause, $damage, $modifiers);
@@ -68,6 +70,10 @@ class EntityDamageByEntityEvent extends EntityDamageEvent{
 	 */
 	public function getDamager() : ?Entity{
 		return $this->getEntity()->getWorld()->getServer()->getWorldManager()->findEntity($this->damagerEntityId);
+	}
+
+	public function getHand() : Hand{
+		return $this->hand;
 	}
 
 	/**

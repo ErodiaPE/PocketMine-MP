@@ -574,7 +574,7 @@ abstract class Living extends Entity{
 
 		parent::attack($source);
 
-		if($source->isCancelled()){
+		if($source->isCancelled() || $source->isBlockedByShield()){
 			return;
 		}
 

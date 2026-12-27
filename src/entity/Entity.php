@@ -547,7 +547,7 @@ abstract class Entity{
 			$source->cancel();
 		}
 		$source->call();
-		if($source->isCancelled()){
+		if($source->isCancelled() || $source->isBlockedByShield()){
 			return;
 		}
 

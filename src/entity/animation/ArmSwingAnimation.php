@@ -24,15 +24,21 @@ declare(strict_types=1);
 namespace pocketmine\entity\animation;
 
 use pocketmine\entity\Living;
+use pocketmine\inventory\Hand;
 use pocketmine\network\mcpe\protocol\ActorEventPacket;
+use pocketmine\network\mcpe\protocol\AnimatePacket;
 use pocketmine\network\mcpe\protocol\types\ActorEvent;
+use pocketmine\network\mcpe\protocol\types\inventory\HandSlot;
 
 final class ArmSwingAnimation implements Animation{
 
 	//TODO: not sure if this should be constrained to humanoids, but we don't have any concept of that right now
-	public function __construct(private Living $entity){}
+	public function __construct(private Living $entity, private Hand $hand = Hand::MAINHAND){}
 
 	public function encode() : array{
+		if($this->hand === Hand::OFFHAND){
+			return [AnimatePacket::create($this->entity->getId(), AnimatePacket::ACTION_SWING_ARM, hand: HandSlot::OFFHAND)];
+		}
 		return [
 			ActorEventPacket::create($this->entity->getId(), ActorEvent::ARM_SWING, 0, null)
 		];

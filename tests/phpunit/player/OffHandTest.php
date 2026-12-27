@@ -1,0 +1,376 @@
+<?php
+
+/*
+ *
+ *  ____            _        _   __  __ _                  __  __ ____
+ * |  _ \ ___   ___| | _____| |_|  \/  (_)_ __   ___      |  \/  |  _ \
+ * | |_) / _ \ / __| |/ / _ \ __| |\/| | | '_ \ / _ \_____| |\/| | |_) |
+ * |  __/ (_) | (__|   <  __/ |_| |  | | | | | |  __/_____| |  | |  __/
+ * |_|   \___/ \___|_|\_\___|\__|_|  |_|_|_| |_|\___|     |_|  |_|_|
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * @author PocketMine Team
+ * @link http://www.pocketmine.net/
+ *
+ *
+ */
+
+declare(strict_types=1);
+
+namespace pocketmine\player;
+
+use PHPUnit\Framework\TestCase;
+use pocketmine\entity\animation\ArmSwingAnimation;
+use pocketmine\entity\Attribute;
+use pocketmine\entity\AttributeMap;
+use pocketmine\entity\effect\EffectManager;
+use pocketmine\entity\HungerManager;
+use pocketmine\entity\Location;
+use pocketmine\event\entity\EntityDamageByEntityEvent;
+use pocketmine\event\entity\EntityDamageEvent;
+use pocketmine\event\EventPriority;
+use pocketmine\event\HandlerListManager;
+use pocketmine\event\inventory\InventoryTransactionEvent;
+use pocketmine\event\RegisteredListener;
+use pocketmine\inventory\ArmorInventory;
+use pocketmine\inventory\Hand;
+use pocketmine\inventory\PlayerInventory;
+use pocketmine\inventory\PlayerOffHandInventory;
+use pocketmine\item\Item;
+use pocketmine\item\Shield;
+use pocketmine\item\VanillaItems;
+use pocketmine\math\Facing;
+use pocketmine\math\Vector2;
+use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\BedrockExperiments;
+use pocketmine\network\mcpe\handler\InGamePacketHandler;
+use pocketmine\network\mcpe\InventoryManager;
+use pocketmine\network\mcpe\NetworkSession;
+use pocketmine\network\mcpe\protocol\AnimatePacket;
+use pocketmine\network\mcpe\protocol\InventoryTransactionPacket;
+use pocketmine\network\mcpe\protocol\PlayerActionPacket;
+use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
+use pocketmine\network\mcpe\protocol\serializer\BitSet;
+use pocketmine\network\mcpe\protocol\types\BlockPosition;
+use pocketmine\network\mcpe\protocol\types\InputMode;
+use pocketmine\network\mcpe\protocol\types\InteractionMode;
+use pocketmine\network\mcpe\protocol\types\inventory\HandSlot;
+use pocketmine\network\mcpe\protocol\types\inventory\ItemStack;
+use pocketmine\network\mcpe\protocol\types\inventory\ItemStackWrapper;
+use pocketmine\network\mcpe\protocol\types\inventory\PredictedResult;
+use pocketmine\network\mcpe\protocol\types\inventory\ReleaseItemTransactionData;
+use pocketmine\network\mcpe\protocol\types\inventory\TriggerType;
+use pocketmine\network\mcpe\protocol\types\inventory\UseItemTransactionData;
+use pocketmine\network\mcpe\protocol\types\ItemInteractionData;
+use pocketmine\network\mcpe\protocol\types\PlayerAction;
+use pocketmine\network\mcpe\protocol\types\PlayerAuthInputFlags;
+use pocketmine\network\mcpe\protocol\types\PlayMode;
+use pocketmine\plugin\Plugin;
+use pocketmine\Server;
+use pocketmine\timings\Timings;
+use pocketmine\timings\TimingsHandler;
+use pocketmine\world\World;
+use pocketmine\world\WorldManager;
+
+final class OffHandTest extends TestCase{
+	private int $tick = 0;
+
+	private function player(GameMode $gameMode, bool $parity = true, ?World $world = null, float $z = 0) : Player{
+		$server = self::createStub(Server::class);
+		$server->method("getTick")->willReturnCallback(fn() => $this->tick);
+		$server->method("getExperiments")->willReturn(new BedrockExperiments(["offhand_parity" => $parity], self::createStub(\Logger::class)));
+		return new class($server, $gameMode, $world, $z) extends Player{
+			/** @phpstan-ignore constructor.missingParentCall (test double) */
+			public function __construct(Server $server, GameMode $gameMode, ?World $world, float $z){
+				$this->id = 1;
+				$this->server = $server;
+				$this->gamemode = $gameMode;
+				$this->location = new Location(0, 64, $z, $world, 0, 0);
+				$this->size = $this->getInitialSizeInfo();
+				$this->attributeMap = new AttributeMap();
+				$this->addAttributes();
+				$this->effectManager = new EffectManager($this);
+				$this->hungerManager = new HungerManager($this);
+				$this->silent = true;
+				$this->inventory = new PlayerInventory($this);
+				$this->inventory->setHeldItemIndex(3);
+				$this->offHandInventory = new PlayerOffHandInventory($this);
+				$this->armorInventory = new ArmorInventory($this);
+			}
+
+			public function setRotation(float $yaw, float $pitch) : void{}
+
+			public function handleMovement(Vector3 $newPos) : void{}
+
+			public function __destruct(){}
+		};
+	}
+
+	private function handler(Player $player) : InGamePacketHandler{
+		$session = self::createStub(NetworkSession::class);
+		$session->method("getExperiments")->willReturn($player->getServer()->getExperiments());
+		return new InGamePacketHandler($player, $session, self::createStub(InventoryManager::class));
+	}
+
+	private static function click(HandSlot $hand, int $action = UseItemTransactionData::ACTION_CLICK_AIR) : UseItemTransactionData{
+		return UseItemTransactionData::new(
+			[], $action, TriggerType::PLAYER_INPUT, new BlockPosition(0, 64, 1), Facing::UP,
+			$hand === HandSlot::OFFHAND ? -1 : 3, $hand, ItemStackWrapper::legacy(ItemStack::null()),
+			Vector3::zero(), Vector3::zero(), 0, PredictedResult::FAILURE, 0
+		);
+	}
+
+	private static function input(?UseItemTransactionData $interaction) : PlayerAuthInputPacket{
+		$flags = new BitSet(PlayerAuthInputFlags::NUMBER_OF_FLAGS);
+		$flags->set(PlayerAuthInputFlags::SWAP_OFFHAND, $interaction === null);
+		return PlayerAuthInputPacket::create(
+			Vector3::zero(), 0, 0, 0, 0, 0, $flags, InputMode::MOUSE_KEYBOARD, PlayMode::NORMAL,
+			InteractionMode::CROSSHAIR, new Vector2(0, 0), 1, Vector3::zero(),
+			$interaction !== null ? new ItemInteractionData(1, null, $interaction) : null,
+			null, null, null, 0, 0, Vector3::zero(), new Vector2(0, 0)
+		);
+	}
+
+	private static function assertItem(Item $expected, Item $actual) : void{
+		self::assertTrue($expected->equalsExact($actual), "Expected $expected, got $actual");
+	}
+
+	public function testSwapKeepsStacksAndSelectedSlot() : void{
+		$player = $this->player(GameMode::SURVIVAL);
+		$main = VanillaItems::DIAMOND_SWORD()->setDamage(12)->setCustomName("Main");
+		$off = VanillaItems::APPLE()->setCount(5)->setCustomName("Off")->setLore(["lore"]);
+		$player->getInventory()->setItemInHand($main);
+		$player->getOffHandInventory()->setItem(0, $off);
+
+		self::assertTrue($player->swapOffHand());
+
+		self::assertSame(3, $player->getInventory()->getHeldItemIndex());
+		self::assertItem($off, $player->getInventory()->getItemInHand());
+		self::assertItem($main, $player->getOffHandInventory()->getItem(0));
+	}
+
+	public function testSwapWithEmptyHand() : void{
+		$player = $this->player(GameMode::SURVIVAL);
+		$item = VanillaItems::APPLE()->setCount(7)->setCustomName("Food");
+		$player->getInventory()->setItemInHand($item);
+
+		self::assertTrue($player->swapOffHand());
+		self::assertTrue($player->getInventory()->getItemInHand()->isNull());
+		self::assertItem($item, $player->getOffHandInventory()->getItem(0));
+
+		self::assertTrue($player->swapOffHand());
+		self::assertItem($item, $player->getInventory()->getItemInHand());
+		self::assertTrue($player->getOffHandInventory()->getItem(0)->isNull());
+	}
+
+	public function testSpectatorCannotSwap() : void{
+		$player = $this->player(GameMode::SPECTATOR);
+		$item = VanillaItems::APPLE();
+		$player->getInventory()->setItemInHand($item);
+
+		self::assertFalse($player->swapOffHand());
+		self::assertItem($item, $player->getInventory()->getItemInHand());
+		self::assertTrue($player->getOffHandInventory()->getItem(0)->isNull());
+	}
+
+	public function testEquipArmorFromOffHand() : void{
+		$player = $this->player(GameMode::SURVIVAL);
+		$main = VanillaItems::DIAMOND_SWORD()->setCustomName("Main");
+		$helmet = VanillaItems::DIAMOND_HELMET()->setCustomName("New");
+		$oldHelmet = VanillaItems::IRON_HELMET()->setCustomName("Old");
+		$player->getInventory()->setItemInHand($main);
+		$player->getOffHandInventory()->setItem(0, $helmet);
+		$player->getArmorInventory()->setHelmet($oldHelmet);
+
+		self::assertTrue($player->withInteractionHand(Hand::OFFHAND, $player->useHeldItem(...)));
+
+		self::assertItem($helmet, $player->getArmorInventory()->getHelmet());
+		self::assertItem($oldHelmet, $player->getOffHandInventory()->getItem(0));
+		self::assertItem($main, $player->getInventory()->getItemInHand());
+		self::assertSame(3, $player->getInventory()->getHeldItemIndex());
+		self::assertCount(1, $player->getInventory()->getContents());
+	}
+
+	public function testReleaseRejectsWrongHand() : void{
+		$player = $this->player(GameMode::CREATIVE);
+		self::assertSame(Hand::MAINHAND, $player->getUsingItemHand());
+		$player->getOffHandInventory()->setItem(0, VanillaItems::BOW());
+
+		self::assertTrue($player->withInteractionHand(Hand::OFFHAND, $player->useHeldItem(...)));
+		self::assertSame(Hand::OFFHAND, $player->getUsingItemHand());
+		$player->getInventory()->setItemInHand(VanillaItems::BOW());
+
+		self::assertFalse($player->releaseHeldItem());
+		self::assertTrue($player->isUsingItem());
+	}
+
+	public function testSwapSignalsAreDeduplicatedAcrossTickBoundary() : void{
+		$player = $this->player(GameMode::SURVIVAL);
+		$player->getInventory()->setItemInHand($item = VanillaItems::APPLE());
+		$handler = $this->handler($player);
+		self::assertTrue($handler->handlePlayerAuthInput(self::input(null)));
+		self::assertItem($item, $player->getOffHandInventory()->getItemInHand());
+		$pos = new BlockPosition(0, 0, 0);
+		self::assertTrue($handler->handlePlayerAction(PlayerActionPacket::create(1, PlayerAction::SWAP_OFFHAND, $pos, $pos, 0)));
+		self::assertItem($item, $player->getOffHandInventory()->getItemInHand());
+		++$this->tick;
+		self::assertTrue($handler->handlePlayerAction(PlayerActionPacket::create(1, PlayerAction::SWAP_OFFHAND, $pos, $pos, 0)));
+		self::assertItem($item, $player->getOffHandInventory()->getItemInHand());
+		self::assertTrue($handler->handlePlayerAuthInput(self::input(null)));
+		self::assertItem($item, $player->getInventory()->getItemInHand());
+	}
+
+	public function testShieldSneakAndUseControls() : void{
+		foreach([false, true] as $parity){
+			$player = $this->player(GameMode::SURVIVAL, $parity);
+			$player->getInventory()->setItemInHand(VanillaItems::SHIELD());
+			self::assertTrue($player->swapOffHand());
+			$player->setSneaking();
+			self::assertSame($parity ? null : Hand::OFFHAND, $player->getRaisedShieldHand());
+			$player->setSneaking(false);
+			self::assertNull($player->getRaisedShieldHand());
+			$handler = $this->handler($player);
+			self::assertTrue($handler->handlePlayerAuthInput(self::input(self::click(HandSlot::OFFHAND))));
+			self::assertSame($parity ? Hand::OFFHAND : null, $player->getRaisedShieldHand());
+			$release = ReleaseItemTransactionData::new([], ReleaseItemTransactionData::ACTION_RELEASE, -1, ItemStackWrapper::legacy(ItemStack::null()), Vector3::zero(), HandSlot::OFFHAND);
+			self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create(2, null, $release)));
+			self::assertNull($player->getRaisedShieldHand());
+		}
+	}
+
+	public function testBlockingProtectsPlayerAndDamagesOnlyRaisedShield() : void{
+		$attacker = $this->player(GameMode::SURVIVAL, z: 2);
+		$manager = self::createStub(WorldManager::class);
+		$manager->method("findEntity")->willReturn($attacker);
+		$server = self::createStub(Server::class);
+		$server->method("getWorldManager")->willReturn($manager);
+		$world = self::createStub(World::class);
+		$world->method("isLoaded")->willReturn(true);
+		$world->method("getServer")->willReturn($server);
+		$player = $this->player(GameMode::SURVIVAL, true, $world);
+		$player->getInventory()->setItemInHand($main = VanillaItems::SHIELD());
+		$player->getOffHandInventory()->setItemInHand(VanillaItems::SHIELD());
+		self::assertTrue($player->withInteractionHand(Hand::OFFHAND, $player->useHeldItem(...)));
+		$early = new EntityDamageByEntityEvent($attacker, $player, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 5);
+		$player->applyDamageModifiers($early);
+		self::assertFalse($early->isBlockedByShield());
+		$this->tick += Shield::RAISE_TICKS;
+		$health = $player->getHealth();
+		$hit = new EntityDamageByEntityEvent($attacker, $player, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 5);
+		$player->attack($hit);
+		self::assertTrue($hit->isBlockedByShield());
+		self::assertSame($health, $player->getHealth());
+		self::assertNull($player->getLastDamageCause());
+		self::assertSame(Hand::OFFHAND, $player->getRaisedShieldHand());
+		self::assertItem(VanillaItems::SHIELD()->setDamage(5), $player->getOffHandInventory()->getItemInHand());
+		self::assertItem($main, $player->getInventory()->getItemInHand());
+
+		$player->getArmorInventory()->setChestplate(VanillaItems::DIAMOND_CHESTPLATE());
+		$modified = new EntityDamageByEntityEvent($attacker, $player, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 5);
+		$player->applyDamageModifiers($modified);
+		self::assertTrue($modified->isBlockedByShield());
+		$modified->cancel();
+		self::assertFalse($modified->isBlockedByShield());
+		$modified->uncancel();
+		$modified->setModifier(0, EntityDamageEvent::MODIFIER_SHIELD);
+		self::assertGreaterThan(0, $modified->getFinalDamage());
+		self::assertLessThan(5, $modified->getFinalDamage());
+	}
+
+	public function testStaleConsumeResyncsHungerWithoutUsingTheOtherHand() : void{
+		$player = $this->player(GameMode::SURVIVAL);
+		$player->getInventory()->setItemInHand($main = VanillaItems::POTION());
+		$player->getOffHandInventory()->setItemInHand($off = VanillaItems::APPLE());
+		self::assertTrue($player->useHeldItem());
+		$hunger = $player->getAttributeMap()->get(Attribute::HUNGER);
+		self::assertNotNull($hunger);
+		$hunger->markSynchronized();
+		$release = ReleaseItemTransactionData::new([], ReleaseItemTransactionData::ACTION_CONSUME, -1, ItemStackWrapper::legacy(ItemStack::null()), Vector3::zero(), HandSlot::OFFHAND);
+		self::assertTrue($this->handler($player)->handleInventoryTransaction(InventoryTransactionPacket::create(0, null, $release)));
+		self::assertTrue($hunger->isDesynchronized());
+		self::assertTrue($player->isUsingItem());
+		self::assertSame(Hand::MAINHAND, $player->getUsingItemHand());
+		self::assertItem($main, $player->getInventory()->getItemInHand());
+		self::assertItem($off, $player->getOffHandInventory()->getItemInHand());
+	}
+
+	public function testDisabledParityKeepsOrdinaryOffHandRules() : void{
+		$player = $this->player(GameMode::SURVIVAL, false);
+		$player->getInventory()->setItemInHand($main = VanillaItems::APPLE());
+		$player->getOffHandInventory()->setItemInHand($off = VanillaItems::DIAMOND_HELMET());
+		self::assertFalse($player->swapOffHand());
+		self::assertTrue($this->handler($player)->handleInventoryTransaction(InventoryTransactionPacket::create(1, null, self::click(HandSlot::OFFHAND))));
+		self::assertItem($main, $player->getInventory()->getItemInHand());
+		self::assertItem($off, $player->getOffHandInventory()->getItemInHand());
+		self::assertTrue($player->getArmorInventory()->getHelmet()->isNull());
+		$player->getInventory()->setItemInHand($totem = VanillaItems::TOTEM());
+		self::assertTrue($player->swapOffHand());
+		self::assertItem($totem, $player->getOffHandInventory()->getItemInHand());
+	}
+
+	public function testCancelledSwapChangesNeitherHand() : void{
+		$player = $this->player(GameMode::SURVIVAL);
+		$player->getInventory()->setItemInHand($main = VanillaItems::APPLE());
+		$player->getOffHandInventory()->setItemInHand($off = VanillaItems::BOW());
+		$list = HandlerListManager::global()->getListFor(InventoryTransactionEvent::class);
+		$listener = new RegisteredListener(static function(InventoryTransactionEvent $event) : void{
+			$event->cancel();
+		}, EventPriority::NORMAL, self::createStub(Plugin::class), false, new TimingsHandler("cancel swap"));
+		$list->register($listener);
+		try{
+			self::assertFalse($player->swapOffHand());
+			self::assertItem($main, $player->getInventory()->getItemInHand());
+			self::assertItem($off, $player->getOffHandInventory()->getItemInHand());
+		}finally{
+			$list->unregister($listener);
+		}
+	}
+
+	public function testConsumeFromAuthInputAndReturnBottleToOffHand() : void{
+		$player = $this->player(GameMode::SURVIVAL);
+		$player->getInventory()->setItemInHand($main = VanillaItems::DIAMOND_SWORD());
+		$player->getOffHandInventory()->setItemInHand(VanillaItems::POTION());
+		$handler = $this->handler($player);
+		self::assertTrue($handler->handlePlayerAuthInput(self::input(self::click(HandSlot::OFFHAND))));
+		self::assertSame(Hand::OFFHAND, $player->getUsingItemHand());
+		self::assertSame(Hand::MAINHAND, $player->getInteractionHand());
+		$release = ReleaseItemTransactionData::new([], ReleaseItemTransactionData::ACTION_RELEASE, 0, ItemStackWrapper::legacy(ItemStack::null()), Vector3::zero(), HandSlot::MAINHAND);
+		self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create(2, null, $release)));
+		self::assertTrue($player->isUsingItem());
+		self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create(3, null, self::click(HandSlot::OFFHAND))));
+		self::assertFalse($player->isUsingItem());
+		self::assertItem($main, $player->getInventory()->getItemInHand());
+		self::assertSame(3, $player->getInventory()->getHeldItemIndex());
+		self::assertItem(VanillaItems::GLASS_BOTTLE(), $player->getOffHandInventory()->getItemInHand());
+	}
+
+	public function testBlockInteractionCanFallThroughToOtherHand() : void{
+		Timings::init();
+		$world = $this->createMock(World::class);
+		$world->method("isLoaded")->willReturn(true);
+		$player = $this->player(GameMode::SURVIVAL, true, $world);
+		$player->getInventory()->setItemInHand($main = VanillaItems::DIAMOND_SWORD());
+		$player->getOffHandInventory()->setItemInHand($off = VanillaItems::APPLE()->setCount(3));
+		$world->expects(self::exactly(2))->method("useItemOn")->willReturnCallback(static function(Vector3 $pos, Item $item) use ($player, $off) : bool{
+			if($player->getInteractionHand() === Hand::MAINHAND){
+				return false;
+			}
+			self::assertItem($off, $item);
+			$item->pop();
+			return true;
+		});
+		$handler = $this->handler($player);
+		foreach([HandSlot::MAINHAND, HandSlot::OFFHAND] as $hand){
+			self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create(1, null, self::click($hand, UseItemTransactionData::ACTION_CLICK_BLOCK))));
+		}
+		self::assertItem($main, $player->getInventory()->getItemInHand());
+		self::assertItem($off->setCount(2), $player->getOffHandInventory()->getItemInHand());
+		$packet = (new ArmSwingAnimation($player, Hand::OFFHAND))->encode()[0];
+		self::assertInstanceOf(AnimatePacket::class, $packet);
+		self::assertSame(HandSlot::OFFHAND, $packet->hand);
+	}
+}

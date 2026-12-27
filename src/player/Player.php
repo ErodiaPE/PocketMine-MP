@@ -88,28 +88,34 @@ use pocketmine\form\Form;
 use pocketmine\form\FormValidationException;
 use pocketmine\inventory\CallbackInventoryListener;
 use pocketmine\inventory\CreativeInventory;
+use pocketmine\inventory\Hand;
 use pocketmine\inventory\Inventory;
 use pocketmine\inventory\PlayerCraftingInventory;
 use pocketmine\inventory\PlayerCursorInventory;
 use pocketmine\inventory\TemporaryInventory;
 use pocketmine\inventory\transaction\action\DropItemAction;
+use pocketmine\inventory\transaction\action\SlotChangeAction;
 use pocketmine\inventory\transaction\InventoryTransaction;
 use pocketmine\inventory\transaction\TransactionBuilder;
 use pocketmine\inventory\transaction\TransactionCancelledException;
 use pocketmine\inventory\transaction\TransactionValidationException;
+use pocketmine\item\Axe;
 use pocketmine\item\ConsumableItem;
 use pocketmine\item\Durable;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\MeleeWeaponEnchantment;
 use pocketmine\item\Item;
+use pocketmine\item\ItemCooldownTags;
 use pocketmine\item\ItemUseResult;
 use pocketmine\item\Releasable;
+use pocketmine\item\Shield;
 use pocketmine\lang\KnownTranslationFactory;
 use pocketmine\lang\Language;
 use pocketmine\lang\Translatable;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\IntTag;
+use pocketmine\network\mcpe\BedrockExperiments;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\AnimatePacket;
 use pocketmine\network\mcpe\protocol\MovePlayerPacket;
@@ -141,6 +147,7 @@ use pocketmine\world\sound\EntityAttackSound;
 use pocketmine\world\sound\FireExtinguishSound;
 use pocketmine\world\sound\ItemBreakSound;
 use pocketmine\world\sound\RespawnAnchorDepleteSound;
+use pocketmine\world\sound\ShieldBlockSound;
 use pocketmine\world\sound\Sound;
 use pocketmine\world\World;
 use pocketmine\YmlServerProperties;
@@ -151,6 +158,7 @@ use function array_filter;
 use function array_keys;
 use function array_shift;
 use function assert;
+use function ceil;
 use function count;
 use function explode;
 use function floor;
@@ -304,6 +312,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	protected string $locale = "en_US";
 
 	protected int $startAction = -1;
+	private Hand $usingItemHand = Hand::MAINHAND;
+	private Hand $interactionHand = Hand::MAINHAND;
+	private int $sneakBlockStartTick = 0;
 
 	/**
 	 * @phpstan-var array<int|string, int>
@@ -380,19 +391,26 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		parent::initEntity($nbt);
 		$this->addDefaultWindows();
 
+		$this->inventory->getHeldItemIndexChangeListeners()->add(function(int $oldIndex) : void{
+			if($oldIndex !== $this->inventory->getHeldItemIndex()){
+				$this->onHandChange(Hand::MAINHAND);
+			}
+		});
 		$this->inventory->getListeners()->add(new CallbackInventoryListener(
 			function(Inventory $unused, int $slot) : void{
 				if($slot === $this->inventory->getHeldItemIndex()){
-					$this->setUsingItem(false);
-
+					$this->onHandChange(Hand::MAINHAND);
 					$this->callDummyItemHeldEvent();
 				}
 			},
 			function() : void{
-				$this->setUsingItem(false);
+				$this->onHandChange(Hand::MAINHAND);
 				$this->callDummyItemHeldEvent();
 			}
 		));
+		$this->offHandInventory->getListeners()->add(CallbackInventoryListener::onAnyChange(function() : void{
+			$this->onHandChange(Hand::OFFHAND);
+		}));
 
 		$this->firstPlayed = $nbt->getLong(self::TAG_FIRST_PLAYED, $now = (int) (microtime(true) * 1000));
 		$this->lastPlayed = $nbt->getLong(self::TAG_LAST_PLAYED, $now);
@@ -743,9 +761,80 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		return $this->startAction > -1;
 	}
 
+	public function getUsingItemHand() : Hand{
+		return $this->usingItemHand;
+	}
+
+	private function onHandChange(Hand $hand) : void{
+		if($this->isUsingItem() && $this->usingItemHand === $hand){
+			$this->setUsingItem(false);
+		}elseif($this->isSneaking()){
+			if($this->getRaisedShieldHand() === $hand){
+				$this->sneakBlockStartTick = $this->server->getTick();
+			}
+			$this->networkPropertiesDirty = true;
+		}
+	}
+
 	public function setUsingItem(bool $value) : void{
+		if(!$value && $this->isUsingItem() && $this->isSneaking()){
+			$this->sneakBlockStartTick = $this->server->getTick();
+		}
+		$this->usingItemHand = $value ? $this->interactionHand : Hand::MAINHAND;
 		$this->startAction = $value ? $this->server->getTick() : -1;
 		$this->networkPropertiesDirty = true;
+	}
+
+	/**
+	 * The hand used for the current interaction, including item and block callbacks.
+	 * For an ongoing action between interactions, see getUsingItemHand().
+	 */
+	public function getInteractionHand() : Hand{
+		return $this->interactionHand;
+	}
+
+	/**
+	 * Keep existing Player, World and Item overrides in the call path for both hands.
+	 *
+	 * @phpstan-template T
+	 * @phpstan-param \Closure() : T $action
+	 * @phpstan-return T
+	 */
+	public function withInteractionHand(Hand $hand, \Closure $action) : mixed{
+		$previous = $this->interactionHand;
+		$this->interactionHand = $hand;
+		try{
+			return $action();
+		}finally{
+			$this->interactionHand = $previous;
+		}
+	}
+
+	/**
+	 * Exchanges the selected hotbar stack and the off-hand stack, subject to InventoryTransactionEvent.
+	 */
+	public function swapOffHand() : bool{
+		if(!$this->isAlive() || $this->isSpectator()){
+			return false;
+		}
+		$main = $this->inventory->getItemInHand();
+		$off = $this->offHandInventory->getItemInHand();
+		if($main->equalsExact($off)){
+			$this->setUsingItem(false);
+			return true;
+		}
+
+		$transaction = new InventoryTransaction($this, [
+			new SlotChangeAction($this->inventory, $this->inventory->getHeldItemIndex(), $main, $off),
+			new SlotChangeAction($this->offHandInventory, 0, $off, $main)
+		]);
+		try{
+			$transaction->execute();
+		}catch(TransactionCancelledException|TransactionValidationException){
+			return false;
+		}
+		$this->setUsingItem(false);
+		return true;
 	}
 
 	/**
@@ -789,6 +878,10 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	public function removeItemCooldown(Item $item) : void{
 		if($this->hasItemCooldown($item)){
 			unset($this->usedItemsCooldown[$item->getCooldownTag() ?? $item->getStateId()]);
+			if($item instanceof Shield){
+				$this->sneakBlockStartTick = $this->server->getTick();
+				$this->networkPropertiesDirty = true;
+			}
 			$this->getNetworkSession()->onItemCooldownChanged($item, 0);
 		}
 	}
@@ -798,6 +891,10 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		foreach($this->usedItemsCooldown as $itemId => $cooldownUntil){
 			if($cooldownUntil <= $serverTick){
 				unset($this->usedItemsCooldown[$itemId]);
+				if($itemId === ItemCooldownTags::SHIELD){
+					$this->sneakBlockStartTick = $cooldownUntil;
+					$this->networkPropertiesDirty = true;
+				}
 			}
 		}
 	}
@@ -1569,6 +1666,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		}
 
 		$this->messageCounter = 2;
+		if(isset($this->usedItemsCooldown[ItemCooldownTags::SHIELD]) && $currentTick >= $this->usedItemsCooldown[ItemCooldownTags::SHIELD]){
+			$this->checkItemCooldowns();
+		}
 
 		$this->lastUpdate = $currentTick;
 
@@ -1612,7 +1712,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 				$this->blockBreakHandler = null;
 			}
 
-			if($this->isUsingItem() && $this->getItemUseDuration() % 4 === 0 && ($item = $this->inventory->getItemInHand()) instanceof ConsumableItem){
+			if($this->isUsingItem() && $this->getItemUseDuration() % 4 === 0 && ($item = $this->usingItemHand->getInventory($this)->getItemInHand()) instanceof ConsumableItem){
 				$this->broadcastAnimation(new ConsumingItemAnimation($this, $item));
 			}
 		}
@@ -1704,7 +1804,6 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		}
 
 		$this->inventory->setHeldItemIndex($hotbarSlot);
-		$this->setUsingItem(false);
 
 		return true;
 	}
@@ -1712,10 +1811,10 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	/**
 	 * @param Item[] $extraReturnedItems
 	 */
-	private function returnItemsFromAction(Item $oldHeldItem, Item $newHeldItem, array $extraReturnedItems) : void{
-		$heldItemChanged = false;
+	private function returnItemsFromAction(Hand $hand, Item $oldHeldItem, Item $newHeldItem, array $extraReturnedItems) : void{
+		$inventory = $hand->getInventory($this);
 
-		if(!$newHeldItem->equalsExact($oldHeldItem) && $oldHeldItem->equalsExact($this->inventory->getItemInHand())){
+		if(!$newHeldItem->equalsExact($oldHeldItem) && $oldHeldItem->equalsExact($inventory->getItemInHand())){
 			//determine if the item was changed in some meaningful way, or just damaged/changed count
 			//if it was really changed we always need to set it, whether we have finite resources or not
 			$newReplica = clone $oldHeldItem;
@@ -1732,18 +1831,13 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 				if($newHeldItem instanceof Durable && $newHeldItem->isBroken()){
 					$this->broadcastSound(new ItemBreakSound());
 				}
-				$this->inventory->setItemInHand($newHeldItem);
-				$heldItemChanged = true;
+				if($newHeldItem->isNull() && count($extraReturnedItems) > 0){
+					$newHeldItem = array_shift($extraReturnedItems);
+				}
+				$inventory->setItemInHand($newHeldItem);
 			}
 		}
 
-		if(!$heldItemChanged){
-			$newHeldItem = $oldHeldItem;
-		}
-
-		if($heldItemChanged && count($extraReturnedItems) > 0 && $newHeldItem->isNull()){
-			$this->inventory->setItemInHand(array_shift($extraReturnedItems));
-		}
 		foreach($this->inventory->addItem(...$extraReturnedItems) as $drop){
 			//TODO: we can't generate a transaction for this since the items aren't coming from an inventory :(
 			$ev = new PlayerDropItemEvent($this, $drop);
@@ -1763,18 +1857,19 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	 * @return bool if it did something
 	 */
 	public function useHeldItem() : bool{
+		$hand = $this->interactionHand;
 		$directionVector = $this->getDirectionVector();
-		$item = $this->inventory->getItemInHand();
+		$item = $hand->getInventory($this)->getItemInHand();
 		$oldItem = clone $item;
 
-		$ev = new PlayerItemUseEvent($this, $item, $directionVector);
+		$ev = new PlayerItemUseEvent($this, $item, $directionVector, $hand);
 		if($this->hasItemCooldown($item) || $this->isSpectator()){
 			$ev->cancel();
 		}
 
 		$ev->call();
 
-		if($ev->isCancelled()){
+		if($ev->isCancelled() || !$oldItem->equalsExact($hand->getInventory($this)->getItemInHand())){
 			return false;
 		}
 
@@ -1785,7 +1880,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		}
 
 		$this->resetItemCooldown($oldItem);
-		$this->returnItemsFromAction($oldItem, $item, $returnedItems);
+		$this->returnItemsFromAction($hand, $oldItem, $item, $returnedItems);
 
 		$this->setUsingItem($item instanceof Releasable && $item->canStartUsingItem($this));
 
@@ -1798,18 +1893,22 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	 * @return bool if the consumption succeeded.
 	 */
 	public function consumeHeldItem() : bool{
-		$slot = $this->inventory->getItemInHand();
+		$hand = $this->interactionHand;
+		if($this->isUsingItem() && $this->usingItemHand !== $hand){
+			return false;
+		}
+		$slot = $hand->getInventory($this)->getItemInHand();
 		if($slot instanceof ConsumableItem){
 			$oldItem = clone $slot;
 
 			$residue = $slot->getResidue();
-			$ev = new PlayerItemConsumeEvent($this, $slot, $residue->isNull() ? [] : [$residue]);
+			$ev = new PlayerItemConsumeEvent($this, $slot, $residue->isNull() ? [] : [$residue], $hand);
 			if($this->hasItemCooldown($slot)){
 				$ev->cancel();
 			}
 			$ev->call();
 
-			if($ev->isCancelled() || !$this->consumeObject($slot)){
+			if($ev->isCancelled() || !$oldItem->equalsExact($hand->getInventory($this)->getItemInHand()) || !$this->consumeObject($slot)){
 				return false;
 			}
 
@@ -1817,7 +1916,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			$this->resetItemCooldown($oldItem);
 
 			$slot->pop();
-			$this->returnItemsFromAction($oldItem, $slot, $ev->getResidue());
+			$this->returnItemsFromAction($hand, $oldItem, $slot, $ev->getResidue());
 
 			return true;
 		}
@@ -1831,9 +1930,13 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	 * @return bool if it did something.
 	 */
 	public function releaseHeldItem() : bool{
+		$hand = $this->interactionHand;
+		if(!$this->isUsingItem() || $this->usingItemHand !== $hand){
+			return false;
+		}
 		try{
-			$item = $this->inventory->getItemInHand();
-			if(!$this->isUsingItem() || $this->hasItemCooldown($item)){
+			$item = $hand->getInventory($this)->getItemInHand();
+			if($this->hasItemCooldown($item)){
 				return false;
 			}
 
@@ -1843,7 +1946,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			$result = $item->onReleaseUsing($this, $returnedItems);
 			if($result === ItemUseResult::SUCCESS){
 				$this->resetItemCooldown($oldItem);
-				$this->returnItemsFromAction($oldItem, $item, $returnedItems);
+				$this->returnItemsFromAction($hand, $oldItem, $item, $returnedItems);
 				return true;
 			}
 
@@ -1989,7 +2092,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			$oldItem = clone $item;
 			$returnedItems = [];
 			if($this->getWorld()->useBreakOn($pos, $item, $this, true, $returnedItems)){
-				$this->returnItemsFromAction($oldItem, $item, $returnedItems);
+				$this->returnItemsFromAction(Hand::MAINHAND, $oldItem, $item, $returnedItems);
 				$this->hungerManager->exhaust(0.005, PlayerExhaustEvent::CAUSE_MINING);
 				return true;
 			}
@@ -2006,15 +2109,16 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	 * @return bool if it did something
 	 */
 	public function interactBlock(Vector3 $pos, int $face, Vector3 $clickOffset) : bool{
+		$hand = $this->interactionHand;
 		$this->setUsingItem(false);
 
 		if($this->canInteract($pos->add(0.5, 0.5, 0.5), $this->isCreative() ? self::MAX_REACH_DISTANCE_CREATIVE : self::MAX_REACH_DISTANCE_SURVIVAL)){
-			$this->broadcastAnimation(new ArmSwingAnimation($this), $this->getViewers());
-			$item = $this->inventory->getItemInHand(); //this is a copy of the real item
+			$this->broadcastAnimation(new ArmSwingAnimation($this, $hand), $this->getViewers());
+			$item = $hand->getInventory($this)->getItemInHand(); //this is a copy of the real item
 			$oldItem = clone $item;
 			$returnedItems = [];
 			if($this->getWorld()->useItemOn($pos, $item, $face, $clickOffset, $this, true, $returnedItems)){
-				$this->returnItemsFromAction($oldItem, $item, $returnedItems);
+				$this->returnItemsFromAction($hand, $oldItem, $item, $returnedItems);
 				return true;
 			}
 		}else{
@@ -2039,10 +2143,14 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			return false;
 		}
 
-		$heldItem = $this->inventory->getItemInHand();
+		if($this->isUsingItem() && $this->getRaisedShieldHand() !== null){
+			$this->setUsingItem(false);
+		}
+		$hand = $this->interactionHand;
+		$heldItem = $hand->getInventory($this)->getItemInHand();
 		$oldItem = clone $heldItem;
 
-		$ev = new EntityDamageByEntityEvent($this, $entity, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $heldItem->getAttackPoints());
+		$ev = new EntityDamageByEntityEvent($this, $entity, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $heldItem->getAttackPoints(), hand: $hand);
 		if(!$this->canInteract($entity->getLocation(), self::MAX_REACH_DISTANCE_ENTITY_INTERACTION)){
 			$this->logger->debug("Cancelled attack of entity " . $entity->getId() . " due to not currently being interactable");
 			$ev->cancel();
@@ -2067,7 +2175,10 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		}
 
 		$entity->attack($ev);
-		$this->broadcastAnimation(new ArmSwingAnimation($this), $this->getViewers());
+		$this->broadcastAnimation(new ArmSwingAnimation($this, $hand), $this->getViewers());
+		if($ev->isBlockedByShield()){
+			return false;
+		}
 
 		$soundPos = $entity->getPosition()->add(0, $entity->size->getHeight() / 2, 0);
 		if($ev->isCancelled()){
@@ -2094,7 +2205,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			//would mean we'd already have dropped the inventory by the time we reached here
 			$returnedItems = [];
 			$heldItem->onAttackEntity($entity, $returnedItems);
-			$this->returnItemsFromAction($oldItem, $heldItem, $returnedItems);
+			$this->returnItemsFromAction($hand, $oldItem, $heldItem, $returnedItems);
 
 			$this->hungerManager->exhaust(0.1, PlayerExhaustEvent::CAUSE_ATTACK);
 		}
@@ -2119,7 +2230,8 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	 * Interacts with the given entity using the currently-held item.
 	 */
 	public function interactEntity(Entity $entity, Vector3 $clickPos) : bool{
-		$ev = new PlayerEntityInteractEvent($this, $entity, $clickPos);
+		$hand = $this->interactionHand;
+		$ev = new PlayerEntityInteractEvent($this, $entity, $clickPos, $hand);
 
 		if(!$this->canInteract($entity->getLocation(), self::MAX_REACH_DISTANCE_ENTITY_INTERACTION)){
 			$this->logger->debug("Cancelled interaction with entity " . $entity->getId() . " due to not currently being interactable");
@@ -2128,15 +2240,16 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 
 		$ev->call();
 
-		$item = $this->inventory->getItemInHand();
+		$inventory = $hand->getInventory($this);
+		$item = $inventory->getItemInHand();
 		$oldItem = clone $item;
 		if(!$ev->isCancelled()){
 			if($item->onInteractEntity($this, $entity, $clickPos)){
-				if($this->hasFiniteResources() && !$item->equalsExact($oldItem) && $oldItem->equalsExact($this->inventory->getItemInHand())){
+				if($this->hasFiniteResources() && !$item->equalsExact($oldItem) && $oldItem->equalsExact($inventory->getItemInHand())){
 					if($item instanceof Durable && $item->isBroken()){
 						$this->broadcastSound(new ItemBreakSound());
 					}
-					$this->inventory->setItemInHand($item);
+					$inventory->setItemInHand($item);
 				}
 			}
 			return $entity->onInteract($this, $clickPos);
@@ -2699,6 +2812,82 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$this->hungerManager->exhaust(0.1, PlayerExhaustEvent::CAUSE_DAMAGE);
 	}
 
+	public function setSneaking(bool $value = true) : void{
+		if($value && !$this->isSneaking()){
+			$this->sneakBlockStartTick = $this->server->getTick();
+		}
+		parent::setSneaking($value);
+	}
+
+	/**
+	 * With Off-hand Parity the shield is raised by using it. Ordinary Bedrock uses sneak instead.
+	 */
+	public function getRaisedShieldHand() : ?Hand{
+		if($this->isUsingItem()){
+			$shield = $this->usingItemHand->getInventory($this)->getItemInHand();
+			return $shield instanceof Shield && !$this->hasItemCooldown($shield) ? $this->usingItemHand : null;
+		}
+		if($this->isSneaking() && !$this->server->getExperiments()->isEnabled(BedrockExperiments::OFFHAND_PARITY)){
+			foreach([Hand::OFFHAND, Hand::MAINHAND] as $hand){
+				$shield = $hand->getInventory($this)->getItemInHand();
+				if($shield instanceof Shield && !$this->hasItemCooldown($shield)){
+					return $hand;
+				}
+			}
+		}
+		return null;
+	}
+
+	public function applyDamageModifiers(EntityDamageEvent $source) : void{
+		//Calculate armour, resistance and absorption normally so plugins can remove the shield modifier.
+		$incomingDamage = $source->getFinalDamage();
+		parent::applyDamageModifiers($source);
+		if(!$source instanceof EntityDamageByEntityEvent || $source->isCancelled() || $incomingDamage <= 0){
+			return;
+		}
+		$hand = $this->getRaisedShieldHand();
+		if($hand === null || $this->server->getTick() - ($this->isUsingItem() ? $this->startAction : $this->sneakBlockStartTick) < Shield::RAISE_TICKS){
+			return;
+		}
+		$shield = $hand->getInventory($this)->getItemInHand();
+		if($shield instanceof Shield && $shield->canBlock($this, $source)){
+			$source->setModifier(-$incomingDamage, EntityDamageEvent::MODIFIER_SHIELD);
+		}
+	}
+
+	private function onShieldBlock(EntityDamageByEntityEvent $source) : void{
+		$this->broadcastSound(new ShieldBlockSound());
+		$hand = $this->getRaisedShieldHand();
+		if($hand === null){
+			return;
+		}
+		$shield = $hand->getInventory($this)->getItemInHand();
+		if(!$shield instanceof Shield){
+			return;
+		}
+		if($source->getCause() === EntityDamageEvent::CAUSE_ENTITY_ATTACK && ($attacker = $source->getDamager()) instanceof Human &&
+			$source->getHand()->getInventory($attacker)->getItemInHand() instanceof Axe){
+			$this->resetItemCooldown($shield, Shield::DISABLE_TICKS);
+			$this->setUsingItem(false);
+		}
+		$damage = -$source->getModifier(EntityDamageEvent::MODIFIER_SHIELD);
+		if($damage >= 3 && $this->hasFiniteResources()){
+			$start = $this->startAction;
+			$sneakStart = $this->sneakBlockStartTick;
+			$oldShield = clone $shield;
+			$shield->applyDamage((int) ceil($damage));
+			$this->returnItemsFromAction($hand, $oldShield, $shield, []);
+			//Writing durability fires the inventory listener. Keep the same uninterrupted block.
+			if(!$shield->isBroken() && $hand->getInventory($this)->getItemInHand()->equalsExact($shield)){
+				$this->sneakBlockStartTick = $sneakStart;
+				if($start !== -1){
+					$this->startAction = $start;
+					$this->usingItemHand = $hand;
+				}
+			}
+		}
+	}
+
 	public function attack(EntityDamageEvent $source) : void{
 		if(!$this->isAlive()){
 			return;
@@ -2713,12 +2902,16 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		}
 
 		parent::attack($source);
+		if($source instanceof EntityDamageByEntityEvent && $source->isBlockedByShield()){
+			$this->onShieldBlock($source);
+		}
 	}
 
 	protected function syncNetworkData(EntityMetadataCollection $properties) : void{
 		parent::syncNetworkData($properties);
 
 		$properties->setGenericFlag(EntityMetadataFlags::ACTION, $this->startAction > -1);
+		$properties->setGenericFlag(EntityMetadataFlags::BLOCKING, $this->getRaisedShieldHand() !== null);
 		$properties->setGenericFlag(EntityMetadataFlags::HAS_COLLISION, $this->hasBlockCollision());
 
 		$properties->setPlayerFlag(PlayerMetadataFlags::SLEEP, $this->sleeping !== null);

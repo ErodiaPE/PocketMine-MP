@@ -51,6 +51,7 @@ use pocketmine\lang\LanguageNotFoundException;
 use pocketmine\lang\Translatable;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\auth\AuthKeyProvider;
+use pocketmine\network\mcpe\BedrockExperiments;
 use pocketmine\network\mcpe\cache\ChunkCache;
 use pocketmine\network\mcpe\compression\CompressBatchPromise;
 use pocketmine\network\mcpe\compression\CompressBatchTask;
@@ -308,6 +309,7 @@ class Server{
 	private QueryInfo $queryInfo;
 
 	private ServerConfigGroup $configGroup;
+	private BedrockExperiments $experiments;
 
 	/** @var Player[] */
 	private array $playerList = [];
@@ -686,6 +688,10 @@ class Server{
 		return $this->configGroup;
 	}
 
+	public function getExperiments() : BedrockExperiments{
+		return $this->experiments;
+	}
+
 	/**
 	 * @return Command|PluginOwned|null
 	 * @phpstan-return (Command&PluginOwned)|null
@@ -860,6 +866,7 @@ class Server{
 					ServerProperties::LANGUAGE => "eng"
 				])
 			);
+			$this->experiments = new BedrockExperiments($this->configGroup->getProperty(Yml::EXPERIMENTS, []), $this->logger);
 			TypeConverter::setInstance(new TypeConverter($this->useBlockNetworkIdsHashes()));
 
 			$debugLogLevel = $this->configGroup->getPropertyInt(Yml::DEBUG_LEVEL, 1);

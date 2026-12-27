@@ -287,17 +287,23 @@ abstract class Projectile extends Entity{
 
 			$entityHit->attack($ev);
 
-			if($this->isOnFire()){
-				$ev = new EntityCombustByEntityEvent($this, $entityHit, 5);
-				$ev->call();
-				if(!$ev->isCancelled()){
-					$entityHit->setOnFire($ev->getDuration());
-				}
+			if(!$ev->isCancelled() && !$ev->isBlockedByShield()){
+				$this->applyHitEffects($entityHit);
 			}
 		}
 
 		if($this->despawnsOnEntityHit()){
 			$this->flagForDespawn();
+		}
+	}
+
+	protected function applyHitEffects(Entity $entityHit) : void{
+		if($this->isOnFire()){
+			$ev = new EntityCombustByEntityEvent($this, $entityHit, 5);
+			$ev->call();
+			if(!$ev->isCancelled()){
+				$entityHit->setOnFire($ev->getDuration());
+			}
 		}
 	}
 

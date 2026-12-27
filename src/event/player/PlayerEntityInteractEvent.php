@@ -26,6 +26,7 @@ namespace pocketmine\event\player;
 use pocketmine\entity\Entity;
 use pocketmine\event\Cancellable;
 use pocketmine\event\CancellableTrait;
+use pocketmine\inventory\Hand;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 
@@ -38,7 +39,8 @@ class PlayerEntityInteractEvent extends PlayerEvent implements Cancellable{
 	public function __construct(
 		Player $player,
 		private Entity $entity,
-		private Vector3 $clickPos
+		private Vector3 $clickPos,
+		private Hand $hand = Hand::MAINHAND
 	){
 		$this->player = $player;
 	}
@@ -52,5 +54,9 @@ class PlayerEntityInteractEvent extends PlayerEvent implements Cancellable{
 	 */
 	public function getClickPosition() : Vector3{
 		return $this->clickPos;
+	}
+
+	public function getHand() : Hand{
+		return $this->hand;
 	}
 }
