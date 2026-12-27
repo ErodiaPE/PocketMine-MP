@@ -37,6 +37,7 @@ use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\protocol\AddPaintingPacket;
 use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\player\Player;
+use pocketmine\world\GameRule;
 use pocketmine\world\particle\BlockBreakParticle;
 use pocketmine\world\World;
 use function ceil;
@@ -116,7 +117,7 @@ class Painting extends Entity{
 			}
 		}
 
-		if($drops){
+		if($drops && $this->getWorld()->isGameRuleEnabled(GameRule::DO_ENTITY_DROPS)){
 			//non-living entities don't have a way to create drops generically yet
 			$this->getWorld()->dropItem($this->location, VanillaItems::PAINTING());
 		}

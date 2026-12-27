@@ -127,7 +127,7 @@ final class WorldTickingTest extends TestCase{
 			"chunks" => [World::chunkHash(-3, 2) => $chunk],
 			"randomTickBlocksId" => 1,
 			"randomTickBlocks" => [$grass => true],
-			"tickedBlocksPerSubchunkPerTick" => 0
+			"gameRules" => new GameRules(0)
 		] as $name => $value){
 			(new \ReflectionProperty(World::class, $name))->setValue($world, $value);
 		}

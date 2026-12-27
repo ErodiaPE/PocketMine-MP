@@ -46,6 +46,7 @@ use pocketmine\permission\PermissionManager;
 use pocketmine\player\Player;
 use pocketmine\Server;
 use pocketmine\utils\TextFormat;
+use pocketmine\world\World;
 
 final class EnchantCommandTest extends TestCase{
 	/** @var list<Permission> */
@@ -72,6 +73,9 @@ final class EnchantCommandTest extends TestCase{
 		$sender = self::createMock(Player::class);
 		$sender->method("getName")->willReturn("EnchantTester");
 		$sender->method("getServer")->willReturn(self::createStub(Server::class));
+		$world = self::createStub(World::class);
+		$world->method("isGameRuleEnabled")->willReturn(true);
+		$sender->method("getWorld")->willReturn($world);
 		$sender->method("hasPermission")->willReturnCallback(static fn(string $permission) : bool => $permission === DefaultPermissionNames::COMMAND_ENCHANT_SELF);
 		$sender->expects(self::exactly($messageCount))->method("sendMessage")->with(self::equalTo($message));
 

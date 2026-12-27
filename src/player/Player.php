@@ -147,7 +147,6 @@ use pocketmine\permission\PermissibleBase;
 use pocketmine\permission\PermissibleDelegateTrait;
 use pocketmine\player\chat\StandardChatFormatter;
 use pocketmine\Server;
-use pocketmine\ServerProperties;
 use pocketmine\timings\Timings;
 use pocketmine\utils\AssumptionFailedError;
 use pocketmine\utils\TextFormat;
@@ -156,6 +155,7 @@ use pocketmine\world\ChunkListenerNoOpTrait;
 use pocketmine\world\ChunkLoader;
 use pocketmine\world\ChunkTicker;
 use pocketmine\world\format\Chunk;
+use pocketmine\world\GameRule;
 use pocketmine\world\map\MapManager;
 use pocketmine\world\Position;
 use pocketmine\world\sound\EntityAttackNoDamageSound;
@@ -2340,7 +2340,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		if(!$this->canInteract($entity->getLocation(), $reach) || ($heldItem instanceof Spear && $this->location->distanceSquared($entity->getPosition()) < 4)){
 			$this->logger->debug("Cancelled attack of entity " . $entity->getId() . " due to not currently being interactable");
 			$ev->cancel();
-		}elseif($this->isSpectator() || ($entity instanceof Player && !$this->server->getConfigGroup()->getConfigBool(ServerProperties::PVP))){
+		}elseif($this->isSpectator() || ($entity instanceof Player && !$this->getWorld()->isPvpAllowed())){
 			$ev->cancel();
 		}
 
@@ -2947,7 +2947,10 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 
 		$this->setDeathPosition($this->getPosition());
 
+		$world = $this->getWorld();
 		$ev = new PlayerDeathEvent($this, $this->getDrops(), $this->getXpDropAmount(), null);
+		$ev->setKeepInventory($world->isGameRuleEnabled(GameRule::KEEP_INVENTORY));
+		$ev->setKeepXp($ev->getKeepInventory());
 		$ev->call();
 
 		if(!$ev->getKeepInventory()){
@@ -2967,7 +2970,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			$this->xpManager->setXpAndProgress(0, 0.0);
 		}
 
-		if($ev->getDeathMessage() !== ""){
+		if($ev->getDeathMessage() !== "" && $world->isGameRuleEnabled(GameRule::SHOW_DEATH_MESSAGES)){
 			$this->server->broadcastMessage($ev->getDeathMessage());
 		}
 
@@ -3152,6 +3155,17 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		){
 			$source->cancel();
 		}elseif($this->allowFlight && $source->getCause() === EntityDamageEvent::CAUSE_FALL){
+			$source->cancel();
+		}
+
+		$rule = match($source->getCause()){
+			EntityDamageEvent::CAUSE_DROWNING => GameRule::DROWNING_DAMAGE,
+			EntityDamageEvent::CAUSE_FALL => GameRule::FALL_DAMAGE,
+			EntityDamageEvent::CAUSE_FIRE, EntityDamageEvent::CAUSE_FIRE_TICK, EntityDamageEvent::CAUSE_LAVA => GameRule::FIRE_DAMAGE,
+			EntityDamageEvent::CAUSE_FREEZING => GameRule::FREEZE_DAMAGE,
+			default => null
+		};
+		if($rule !== null && !$this->getWorld()->isGameRuleEnabled($rule)){
 			$source->cancel();
 		}
 

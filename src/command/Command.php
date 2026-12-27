@@ -30,9 +30,11 @@ use pocketmine\command\utils\CommandException;
 use pocketmine\lang\KnownTranslationFactory;
 use pocketmine\lang\Translatable;
 use pocketmine\permission\PermissionManager;
+use pocketmine\player\Player;
 use pocketmine\Server;
 use pocketmine\utils\BroadcastLoggerForwarder;
 use pocketmine\utils\TextFormat;
+use pocketmine\world\GameRule;
 use function array_values;
 use function explode;
 use function implode;
@@ -239,14 +241,17 @@ abstract class Command{
 		$result = KnownTranslationFactory::chat_type_admin($source->getName(), $message);
 		$colored = $result->prefix(TextFormat::GRAY . TextFormat::ITALIC);
 
-		if($sendToSource){
+		$world = $source instanceof Player ? $source->getWorld() : $source->getServer()->getWorldManager()->getDefaultWorld();
+		$showInChat = $world === null || $world->isGameRuleEnabled(GameRule::SEND_COMMAND_FEEDBACK);
+
+		if($sendToSource && ($showInChat || !$source instanceof Player)){
 			$source->sendMessage($message);
 		}
 
 		foreach($users as $user){
 			if($user instanceof BroadcastLoggerForwarder){
 				$user->sendMessage($result);
-			}elseif($user !== $source){
+			}elseif($showInChat && $user !== $source){
 				$user->sendMessage($colored);
 			}
 		}

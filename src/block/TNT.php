@@ -37,6 +37,7 @@ use pocketmine\math\RayTraceResult;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\utils\Random;
+use pocketmine\world\GameRule;
 use pocketmine\world\sound\IgniteSound;
 use function cos;
 use function sin;
@@ -71,7 +72,7 @@ class TNT extends Opaque{
 	}
 
 	public function onBreak(Item $item, ?Player $player = null, array &$returnedItems = []) : bool{
-		if($this->unstable){
+		if($this->unstable && $this->position->getWorld()->isGameRuleEnabled(GameRule::TNT_EXPLODES)){
 			$this->ignite();
 			return true;
 		}
@@ -79,6 +80,9 @@ class TNT extends Opaque{
 	}
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
+		if(!$this->position->getWorld()->isGameRuleEnabled(GameRule::TNT_EXPLODES)){
+			return false;
+		}
 		if($item->getTypeId() === ItemTypeIds::FIRE_CHARGE){
 			$item->pop();
 			$this->ignite();
@@ -95,8 +99,12 @@ class TNT extends Opaque{
 		return false;
 	}
 
+	/** Does nothing if the tntExplodes game rule is off. */
 	public function ignite(int $fuse = 80) : void{
 		$world = $this->position->getWorld();
+		if(!$world->isGameRuleEnabled(GameRule::TNT_EXPLODES)){
+			return;
+		}
 		$world->setBlock($this->position, VanillaBlocks::AIR());
 
 		$mot = (new Random())->nextSignedFloat() * M_PI * 2;

@@ -50,6 +50,7 @@ use pocketmine\network\mcpe\protocol\types\inventory\ContainerIds;
 use pocketmine\network\mcpe\protocol\types\inventory\ItemStackWrapper;
 use pocketmine\network\mcpe\protocol\types\LevelEvent;
 use pocketmine\player\Player;
+use pocketmine\world\GameRule;
 use function is_finite;
 
 final class ArmorStand extends Entity{
@@ -294,7 +295,7 @@ final class ArmorStand extends Entity{
 		$world = $this->getWorld();
 		$pos = $this->getPosition();
 		$damager = $damage instanceof EntityDamageByEntityEvent ? $damage->getDamager() : null;
-		if(!$damager instanceof Player || $damager->hasFiniteResources()){
+		if($world->isGameRuleEnabled(GameRule::DO_ENTITY_DROPS) && (!$damager instanceof Player || $damager->hasFiniteResources())){
 			$world->dropItem($pos, $this->getPickedItem());
 		}
 		foreach($equipment as $item){

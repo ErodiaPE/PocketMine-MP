@@ -47,7 +47,6 @@ use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
 use pocketmine\network\mcpe\protocol\types\entity\FloatMetadataProperty;
 use pocketmine\player\Player;
-use pocketmine\ServerProperties;
 use pocketmine\utils\Random;
 use pocketmine\world\particle\BubbleParticle;
 use pocketmine\world\particle\WaterParticle;
@@ -168,7 +167,7 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 		return !$entity->isClosed() && !$entity->isFlaggedForDespawn() && $entity->isAlive() &&
 			$entity->getWorld() === $this->getWorld() && !$this->isProjectileOwner($entity) &&
 			($entity instanceof ItemEntity || ($entity instanceof Living && $entity->canBeCollidedWith())) &&
-			(!$entity instanceof Player || (!$entity->isSpectator() && $this->server->getConfigGroup()->getConfigBool(ServerProperties::PVP)));
+			(!$entity instanceof Player || (!$entity->isSpectator() && $this->getWorld()->isPvpAllowed()));
 	}
 
 	protected function onHitEntity(Entity $entityHit, RayTraceResult $hitResult) : void{

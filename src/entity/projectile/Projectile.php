@@ -47,7 +47,6 @@ use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\ListTag;
 use pocketmine\player\Player;
-use pocketmine\ServerProperties;
 use pocketmine\timings\Timings;
 use function atan2;
 use function ceil;
@@ -455,7 +454,7 @@ abstract class Projectile extends Entity{
 		return $target instanceof Player &&
 			$shooterUUID !== null &&
 			$shooterUUID !== $target->getUniqueId()->getBytes() &&
-			!$this->server->getConfigGroup()->getConfigBool(ServerProperties::PVP);
+			!$target->getWorld()->isPvpAllowed();
 	}
 
 	protected function getWeaponEnchantmentDamage(Entity $target) : float{

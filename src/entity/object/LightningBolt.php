@@ -33,7 +33,6 @@ use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\player\Player;
-use pocketmine\ServerProperties;
 
 final class LightningBolt extends Entity implements NeverSavedWithChunkEntity{
 
@@ -57,7 +56,7 @@ final class LightningBolt extends Entity implements NeverSavedWithChunkEntity{
 			if(!$target instanceof Living || !$target->isAlive()){
 				continue;
 			}
-			if($target instanceof Player && ($source instanceof Player || $source instanceof Trident) && $target !== $source && !$this->server->getConfigGroup()->getConfigBool(ServerProperties::PVP)){
+			if($target instanceof Player && ($source instanceof Player || $source instanceof Trident) && $target !== $source && !$target->getWorld()->isPvpAllowed()){
 				continue;
 			}
 			$event = new EntityDamageByEntityEvent($source ?? $this, $target, EntityDamageEvent::CAUSE_LIGHTNING, 5, knockBack: 0);

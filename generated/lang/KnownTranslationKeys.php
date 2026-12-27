@@ -78,6 +78,10 @@ final class KnownTranslationKeys{
 	public const COMMANDS_GAMEMODE_SUCCESS_OTHER = "commands.gamemode.success.other";
 	public const COMMANDS_GAMEMODE_SUCCESS_SELF = "commands.gamemode.success.self";
 	public const COMMANDS_GAMEMODE_USAGE = "commands.gamemode.usage";
+	public const COMMANDS_GAMERULE_DESCRIPTION = "commands.gamerule.description";
+	public const COMMANDS_GAMERULE_NORULE = "commands.gamerule.norule";
+	public const COMMANDS_GAMERULE_SUCCESS = "commands.gamerule.success";
+	public const COMMANDS_GAMERULE_TYPE_INVALID = "commands.gamerule.type.invalid";
 	public const COMMANDS_GENERIC_NUM_TOOBIG = "commands.generic.num.tooBig";
 	public const COMMANDS_GENERIC_NUM_TOOSMALL = "commands.generic.num.tooSmall";
 	public const COMMANDS_GENERIC_PLAYER_NOTFOUND = "commands.generic.player.notFound";
@@ -123,6 +127,14 @@ final class KnownTranslationKeys{
 	public const COMMANDS_UNBANIP_INVALID = "commands.unbanip.invalid";
 	public const COMMANDS_UNBANIP_SUCCESS = "commands.unbanip.success";
 	public const COMMANDS_UNBANIP_USAGE = "commands.unbanip.usage";
+	public const COMMANDS_WEATHER_CLEAR = "commands.weather.clear";
+	public const COMMANDS_WEATHER_DESCRIPTION = "commands.weather.description";
+	public const COMMANDS_WEATHER_QUERY = "commands.weather.query";
+	public const COMMANDS_WEATHER_QUERY_CLEAR = "commands.weather.query.clear";
+	public const COMMANDS_WEATHER_QUERY_RAIN = "commands.weather.query.rain";
+	public const COMMANDS_WEATHER_QUERY_THUNDER = "commands.weather.query.thunder";
+	public const COMMANDS_WEATHER_RAIN = "commands.weather.rain";
+	public const COMMANDS_WEATHER_THUNDER = "commands.weather.thunder";
 	public const COMMANDS_WHITELIST_ADD_SUCCESS = "commands.whitelist.add.success";
 	public const COMMANDS_WHITELIST_ADD_USAGE = "commands.whitelist.add.usage";
 	public const COMMANDS_WHITELIST_DISABLED = "commands.whitelist.disabled";
@@ -354,6 +366,7 @@ final class KnownTranslationKeys{
 	public const POCKETMINE_COMMAND_GAMEMODE_DESCRIPTION = "pocketmine.command.gamemode.description";
 	public const POCKETMINE_COMMAND_GAMEMODE_FAILURE = "pocketmine.command.gamemode.failure";
 	public const POCKETMINE_COMMAND_GAMEMODE_UNKNOWN = "pocketmine.command.gamemode.unknown";
+	public const POCKETMINE_COMMAND_GAMERULE_USAGE = "pocketmine.command.gamerule.usage";
 	public const POCKETMINE_COMMAND_GC_CHUNKS = "pocketmine.command.gc.chunks";
 	public const POCKETMINE_COMMAND_GC_CYCLES = "pocketmine.command.gc.cycles";
 	public const POCKETMINE_COMMAND_GC_DESCRIPTION = "pocketmine.command.gc.description";
@@ -445,6 +458,7 @@ final class KnownTranslationKeys{
 	public const POCKETMINE_COMMAND_VERSION_SERVERSOFTWARENAME = "pocketmine.command.version.serverSoftwareName";
 	public const POCKETMINE_COMMAND_VERSION_SERVERSOFTWAREVERSION = "pocketmine.command.version.serverSoftwareVersion";
 	public const POCKETMINE_COMMAND_VERSION_USAGE = "pocketmine.command.version.usage";
+	public const POCKETMINE_COMMAND_WEATHER_USAGE = "pocketmine.command.weather.usage";
 	public const POCKETMINE_COMMAND_WHITELIST_DESCRIPTION = "pocketmine.command.whitelist.description";
 	public const POCKETMINE_COMMAND_XP_DESCRIPTION = "pocketmine.command.xp.description";
 	public const POCKETMINE_COMMAND_XP_USAGE = "pocketmine.command.xp.usage";
@@ -513,6 +527,7 @@ final class KnownTranslationKeys{
 	public const POCKETMINE_PERMISSION_COMMAND_ENCHANT_SELF = "pocketmine.permission.command.enchant.self";
 	public const POCKETMINE_PERMISSION_COMMAND_GAMEMODE_OTHER = "pocketmine.permission.command.gamemode.other";
 	public const POCKETMINE_PERMISSION_COMMAND_GAMEMODE_SELF = "pocketmine.permission.command.gamemode.self";
+	public const POCKETMINE_PERMISSION_COMMAND_GAMERULE = "pocketmine.permission.command.gamerule";
 	public const POCKETMINE_PERMISSION_COMMAND_GC = "pocketmine.permission.command.gc";
 	public const POCKETMINE_PERMISSION_COMMAND_GIVE_OTHER = "pocketmine.permission.command.give.other";
 	public const POCKETMINE_PERMISSION_COMMAND_GIVE_SELF = "pocketmine.permission.command.give.self";
@@ -551,6 +566,8 @@ final class KnownTranslationKeys{
 	public const POCKETMINE_PERMISSION_COMMAND_UNBAN_IP = "pocketmine.permission.command.unban.ip";
 	public const POCKETMINE_PERMISSION_COMMAND_UNBAN_PLAYER = "pocketmine.permission.command.unban.player";
 	public const POCKETMINE_PERMISSION_COMMAND_VERSION = "pocketmine.permission.command.version";
+	public const POCKETMINE_PERMISSION_COMMAND_WEATHER_QUERY = "pocketmine.permission.command.weather.query";
+	public const POCKETMINE_PERMISSION_COMMAND_WEATHER_SET = "pocketmine.permission.command.weather.set";
 	public const POCKETMINE_PERMISSION_COMMAND_WHITELIST_ADD = "pocketmine.permission.command.whitelist.add";
 	public const POCKETMINE_PERMISSION_COMMAND_WHITELIST_DISABLE = "pocketmine.permission.command.whitelist.disable";
 	public const POCKETMINE_PERMISSION_COMMAND_WHITELIST_ENABLE = "pocketmine.permission.command.whitelist.enable";

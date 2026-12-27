@@ -31,7 +31,10 @@ use pocketmine\block\utils\SupportType;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\event\block\BlockBurnEvent;
 use pocketmine\math\Facing;
+use pocketmine\math\Vector3;
 use pocketmine\world\format\Chunk;
+use pocketmine\world\GameRule;
+use pocketmine\world\World;
 use function intdiv;
 use function min;
 use function mt_rand;
@@ -122,7 +125,15 @@ class Fire extends BaseFire implements Ageable, HorizontalConnectable{
 	}
 
 	public function onRandomTick() : void{
+		$world = $this->position->getWorld();
+		if(!$world->isGameRuleEnabled(GameRule::DO_FIRE_TICK)){
+			return;
+		}
 		$down = $this->getSide(Facing::DOWN);
+		if(!$down->burnsForever() && mt_rand(0, 99) < 20 + $this->age * 3 && self::isRainingAround($world, $this->position)){
+			$world->setBlock($this->position, VanillaBlocks::AIR());
+			return;
+		}
 
 		$result = null;
 		if($this->age < self::MAX_AGE && mt_rand(0, 2) === 0){
@@ -132,7 +143,6 @@ class Fire extends BaseFire implements Ageable, HorizontalConnectable{
 		$canSpread = true;
 
 		if(!$down->burnsForever()){
-			//TODO: check rain
 			if($this->age === self::MAX_AGE){
 				if(!$down->isFlammable() && mt_rand(0, 3) === 3){ //1/4 chance to extinguish
 					$canSpread = false;
@@ -146,7 +156,6 @@ class Fire extends BaseFire implements Ageable, HorizontalConnectable{
 			}
 		}
 
-		$world = $this->position->getWorld();
 		if($result !== null){
 			$world->setBlock($this->position, $result);
 		}
@@ -161,6 +170,21 @@ class Fire extends BaseFire implements Ageable, HorizontalConnectable{
 
 	public function onScheduledUpdate() : void{
 		$this->onRandomTick();
+	}
+
+	private static function isRainingAround(World $world, Vector3 $pos) : bool{
+		if(!$world->isRaining()){
+			return false;
+		}
+		if($world->isRainingAt($pos)){
+			return true;
+		}
+		foreach(Facing::HORIZONTAL as $face){
+			if($world->isRainingAt($pos->getSide($face))){
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private function hasAdjacentFlammableBlocks() : bool{
@@ -199,7 +223,7 @@ class Fire extends BaseFire implements Ageable, HorizontalConnectable{
 				$world = $this->position->getWorld();
 				if($world->getBlock($block->position)->isSameState($block)){
 					$spreadedFire = false;
-					if(mt_rand(0, $this->age + 9) < 5){ //TODO: check rain
+					if(mt_rand(0, $this->age + 9) < 5 && !$world->isRainingAt($block->position)){
 						$spreadedFire = $this->spreadBlock($block, $this->createSpreadState());
 					}
 					if(!$spreadedFire){
@@ -242,8 +266,6 @@ class Fire extends BaseFire implements Ageable, HorizontalConnectable{
 						continue;
 					}
 
-					//TODO: fire can't spread if it's raining in any horizontally adjacent block, or the current one
-
 					$encouragement = 0;
 					foreach($block->position->sides() as $vector3){
 						if($world->isInWorld($vector3->x, $vector3->y, $vector3->z)){
@@ -261,7 +283,7 @@ class Fire extends BaseFire implements Ageable, HorizontalConnectable{
 					$maxChance = intdiv($encouragement + 40 + $difficultyChanceIncrease, $ageDivisor);
 					//TODO: max chance is lowered by half in humid biomes
 
-					if($maxChance > 0 && mt_rand(0, $randomBound - 1) <= $maxChance){
+					if($maxChance > 0 && mt_rand(0, $randomBound - 1) <= $maxChance && !self::isRainingAround($world, $block->position)){
 						$this->spreadBlock($block, $this->createSpreadState());
 					}
 				}

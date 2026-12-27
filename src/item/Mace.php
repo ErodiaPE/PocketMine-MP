@@ -27,7 +27,6 @@ use pocketmine\entity\Entity;
 use pocketmine\entity\Living;
 use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\player\Player;
-use pocketmine\ServerProperties;
 use pocketmine\world\sound\MaceSmashSound;
 use function max;
 use function min;
@@ -70,7 +69,7 @@ final class Mace extends Tool{
 		$center = $victim->getPosition();
 		$victim->getWorld()->addSound($center, new MaceSmashSound($victim->isOnGround(), $heavy));
 		foreach($victim->getWorld()->getNearbyEntities($victim->getBoundingBox()->expandedCopy(2.5, 2.5, 2.5), $victim) as $nearby){
-			if(!$nearby instanceof Living || $nearby === $attacker || ($nearby instanceof Player && ($nearby->isSpectator() || !$attacker->getServer()->getConfigGroup()->getConfigBool(ServerProperties::PVP)))){
+			if(!$nearby instanceof Living || $nearby === $attacker || ($nearby instanceof Player && ($nearby->isSpectator() || !$victim->getWorld()->isPvpAllowed()))){
 				continue;
 			}
 			$delta = $nearby->getPosition()->subtractVector($center);

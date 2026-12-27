@@ -26,6 +26,7 @@ namespace pocketmine\entity;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\entity\EntityRegainHealthEvent;
 use pocketmine\event\player\PlayerExhaustEvent;
+use pocketmine\world\GameRule;
 use pocketmine\world\World;
 use function max;
 use function min;
@@ -185,6 +186,7 @@ class HungerManager{
 		$food = $this->getFood();
 		$health = $this->entity->getHealth();
 		$difficulty = $this->entity->getWorld()->getDifficulty();
+		$regenerate = $health < $this->entity->getMaxHealth() && $this->entity->getWorld()->isGameRuleEnabled(GameRule::NATURAL_REGENERATION);
 
 		$this->foodTickTimer += $tickDiff;
 		if($this->foodTickTimer >= 80){
@@ -196,14 +198,14 @@ class HungerManager{
 				$this->addFood(1.0);
 				$food = $this->getFood();
 			}
-			if($this->foodTickTimer % 20 === 0 && $health < $this->entity->getMaxHealth()){
+			if($this->foodTickTimer % 20 === 0 && $regenerate){
 				$this->entity->heal(new EntityRegainHealthEvent($this->entity, 1, EntityRegainHealthEvent::CAUSE_SATURATION));
 			}
 		}
 
 		if($this->foodTickTimer === 0){
 			if($food >= 18){
-				if($health < $this->entity->getMaxHealth()){
+				if($regenerate){
 					$this->entity->heal(new EntityRegainHealthEvent($this->entity, 1, EntityRegainHealthEvent::CAUSE_SATURATION));
 					$this->exhaust(6.0, PlayerExhaustEvent::CAUSE_HEALTH_REGEN);
 				}

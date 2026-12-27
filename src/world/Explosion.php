@@ -252,15 +252,16 @@ class Explosion{
 		$airBlock = VanillaBlocks::AIR();
 		$fireBlock = VanillaBlocks::FIRE();
 
+		$dropLoot = $this->world->isGameRuleEnabled(GameRule::DO_TILE_DROPS);
 		foreach($this->affectedBlocks as $hash => $block){
 			$pos = $block->getPosition();
 			if(!$this->world->isInWorld($pos->x, $pos->y, $pos->z)){
 				continue;
 			}
 			if($block instanceof TNT){
-				$block->ignite(mt_rand(10, 30));
+				$block->ignite(mt_rand(10, 30)); //stays in place if TNT is disabled
 			}else{
-				if(mt_rand(0, 100) < $yield){
+				if($dropLoot && mt_rand(0, 100) < $yield){
 					$drops = $block->getBreakInfo()->isExplosionHarvestable() ?
 						$block->getDropsForCompatibleTool($air) :
 						$block->getDrops($air);

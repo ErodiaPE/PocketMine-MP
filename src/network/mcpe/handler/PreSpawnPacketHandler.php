@@ -34,7 +34,6 @@ use pocketmine\network\mcpe\protocol\RequestChunkRadiusPacket;
 use pocketmine\network\mcpe\protocol\ServerboundLoadingScreenPacket;
 use pocketmine\network\mcpe\protocol\StartGamePacket;
 use pocketmine\network\mcpe\protocol\types\BlockPosition;
-use pocketmine\network\mcpe\protocol\types\BoolGameRule;
 use pocketmine\network\mcpe\protocol\types\CacheableNbt;
 use pocketmine\network\mcpe\protocol\types\LevelSettings;
 use pocketmine\network\mcpe\protocol\types\NetworkPermissions;
@@ -91,10 +90,7 @@ class PreSpawnPacketHandler extends PacketHandler{
 			$levelSettings->rainLevel = $world->isRaining() ? 1 : 0;
 			$levelSettings->lightningLevel = $world->isThundering() ? 1 : 0;
 			$levelSettings->commandsEnabled = true;
-			$levelSettings->gameRules = [
-				"naturalregeneration" => new BoolGameRule(false, false), //Hack for client side regeneration
-				"locatorbar" => new BoolGameRule(false, false) //Disable client-side tracking of nearby players
-			];
+			$levelSettings->gameRules = $world->getNetworkGameRules();
 			$levelSettings->experiments = $this->session->getExperiments()->toNetwork();
 
 			$this->session->sendDataPacket(StartGamePacket::create(
