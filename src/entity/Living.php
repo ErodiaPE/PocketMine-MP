@@ -948,6 +948,33 @@ abstract class Living extends Entity{
 	}
 
 	/**
+	 * Powder snow supports leather boots from above only. Keep this out of the
+	 * shared block collision cache since it depends on equipment and stance.
+	 */
+	protected function clipPowderSnowFall(float $dy, float $dx = 0.0, float $dz = 0.0) : float{
+		if($dy >= 0 || $this->isSneaking() || !$this->armorInventory->hasLeatherBoots()){
+			return $dy;
+		}
+		$bb = $this->boundingBox;
+		$world = $this->getWorld();
+		for($top = (int) floor($bb->minY + 0.00001); $top > $bb->minY + $dy; --$top){
+			// Test the footprint at the instant the feet cross this surface.
+			$fraction = max(0.0, ($top - $bb->minY) / $dy);
+			$offsetX = $dx * $fraction;
+			$offsetZ = $dz * $fraction;
+			for($x = (int) floor($bb->minX + $offsetX); $x < $bb->maxX + $offsetX; ++$x){
+				for($z = (int) floor($bb->minZ + $offsetZ); $z < $bb->maxZ + $offsetZ; ++$z){
+					$state = $world->getBlockStateIdAt($x, $top - 1, $z);
+					if($state !== null && ($state >> Block::INTERNAL_STATE_DATA_BITS) === BlockTypeIds::POWDER_SNOW){
+						return $top - $bb->minY;
+					}
+				}
+			}
+		}
+		return $dy;
+	}
+
+	/**
 	 * Ticks the entity's air supply, consuming it when underwater and regenerating it when out of water.
 	 */
 	protected function doAirSupplyTick(int $tickDiff) : bool{

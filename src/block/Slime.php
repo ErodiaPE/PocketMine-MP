@@ -25,11 +25,12 @@ namespace pocketmine\block;
 
 use pocketmine\entity\Entity;
 use pocketmine\entity\Living;
+use function abs;
 
 final class Slime extends Transparent{
 
 	public function getFrictionFactor() : float{
-		return 0.8; //???
+		return 0.8;
 	}
 
 	public function onEntityLand(Entity $entity) : ?float{
@@ -40,5 +41,8 @@ final class Slime extends Transparent{
 		return -$entity->getMotion()->y;
 	}
 
-	//TODO: slime blocks should slow entities walking on them to about 0.4x original speed
+	public function getHorizontalMotionMultiplier(Entity $entity) : float{
+		$speed = abs($entity->getMotion()->y);
+		return $speed < 0.1 && !($entity instanceof Living && $entity->isSneaking()) ? 0.4 + $speed * 0.2 : 1.0;
+	}
 }

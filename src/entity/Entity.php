@@ -29,6 +29,7 @@ namespace pocketmine\entity;
 use pocketmine\block\Block;
 use pocketmine\block\Hopper;
 use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\Slime;
 use pocketmine\block\tile\Hopper as TileHopper;
 use pocketmine\block\utils\SculkVibration;
 use pocketmine\block\Water;
@@ -887,7 +888,11 @@ abstract class Entity{
 		}
 
 		if($this->onGround){
-			$friction *= $this->getWorld()->getBlockAt((int) floor($this->location->x), (int) floor($this->location->y - 1), (int) floor($this->location->z))->getFrictionFactor();
+			$ground = $this->getWorld()->getBlockAt((int) floor($this->location->x), (int) floor($this->location->y - 1), (int) floor($this->location->z));
+			$friction *= $ground->getFrictionFactor();
+			if($ground instanceof Slime){
+				$friction *= $ground->getHorizontalMotionMultiplier($this);
+			}
 		}
 
 		$this->motion = new Vector3($this->motion->x * $friction, $mY, $this->motion->z * $friction);
@@ -1213,6 +1218,9 @@ abstract class Entity{
 
 			assert(abs($dx) <= 20 && abs($dy) <= 20 && abs($dz) <= 20, "Movement distance is excessive: dx=$dx, dy=$dy, dz=$dz");
 
+			if($dy < 0 && $this instanceof Living){
+				$dy = $this->clipPowderSnowFall($dy, $dx, $dz);
+			}
 			$list = $this->getWorld()->getBlockCollisionBoxes($moveBB->addCoord($dx, $dy, $dz));
 
 			foreach($list as $bb){
