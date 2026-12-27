@@ -38,6 +38,7 @@ use pocketmine\event\entity\ProjectileHitBlockEvent;
 use pocketmine\event\entity\ProjectileHitEntityEvent;
 use pocketmine\event\entity\ProjectileHitEvent;
 use pocketmine\event\entity\ProjectileLaunchEvent;
+use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\RayTraceResult;
 use pocketmine\math\Vector3;
 use pocketmine\math\VoxelRayTrace;
@@ -226,6 +227,11 @@ abstract class Projectile extends Entity{
 		return $this->blockHit === null && parent::hasMovementUpdate();
 	}
 
+	/** @return iterable<Entity> */
+	protected function getCollisionCandidates(AxisAlignedBB $area) : iterable{
+		return $this->getWorld()->getCollidingEntities($area, $this);
+	}
+
 	protected function move(float $dx, float $dy, float $dz) : void{
 		$this->blocksAround = null;
 
@@ -252,7 +258,7 @@ abstract class Projectile extends Entity{
 		$entityDistance = PHP_INT_MAX;
 
 		$newDiff = $end->subtractVector($start);
-		foreach($world->getCollidingEntities($this->boundingBox->addCoord($newDiff->x, $newDiff->y, $newDiff->z)->expand(1, 1, 1), $this) as $entity){
+		foreach($this->getCollisionCandidates($this->boundingBox->addCoord($newDiff->x, $newDiff->y, $newDiff->z)->expand(1, 1, 1)) as $entity){
 			if($this->ticksLived < 5 && $this->isProjectileOwner($entity)){
 				continue;
 			}

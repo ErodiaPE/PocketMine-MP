@@ -75,7 +75,7 @@ class ItemEntity extends Entity{
 
 	private ?Vector3 $lastMergeCheckBlock = null;
 
-	public function __construct(Location $location, Item $item, ?CompoundTag $nbt = null){
+	public function __construct(Location $location, Item $item, ?CompoundTag $nbt = null, private bool $fromFishing = false){
 		if($item->isNull()){
 			throw new \InvalidArgumentException("Item entity must have a non-air item with a count of at least 1");
 		}
@@ -334,7 +334,7 @@ class ItemEntity extends Entity{
 			$this->location->asVector3(),
 			$this->getMotion(),
 			$this->getAllNetworkData(),
-			false //TODO: I have no idea what this is needed for, but right now we don't support fishing anyway
+			$this->fromFishing
 		));
 	}
 
