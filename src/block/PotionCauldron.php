@@ -122,7 +122,8 @@ final class PotionCauldron extends FillableCauldron{
 	protected function addFillLevelsOrMix(int $amount, Item $usedItem, Item $returnedItem, array &$returnedItems) : void{
 		if($this->potionItem !== null && !$usedItem->equals($this->potionItem, true, false)){
 			$this->mix($usedItem, $returnedItem, $returnedItems);
-		}else{
+		}elseif($this->potionItem === null || $usedItem->equals($this->potionItem)){
+			//only one potion item can be stored, so accepting different custom data would convert one potion into another
 			$this->addFillLevels($amount, $usedItem, $returnedItem, $returnedItems);
 		}
 	}
