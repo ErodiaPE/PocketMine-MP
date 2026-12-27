@@ -68,7 +68,7 @@ jobs:
         run: php .github/workflows/verify-translations.php ${{ github.workspace }}/resources/translations
 
   worldgen:
-    name: World generation with ext-worldgen 0.1.3
+    name: World generation with ext-worldgen 0.1.4
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -91,11 +91,11 @@ jobs:
         run: |
           mkdir worldgen
           cd worldgen
-          module=worldgen-Linux-x86_64-PHP-8.5-ZTS-0.1.3.zip
-          setup=worldgen-TerraformGenerator-setup-0.1.3.zip
-          gh release download 0.1.3 --repo ErodiaPE/ext-worldgen -p "$module" -p "$setup"
-          echo "9744fcc4ae352c517526db704045b68d3f8b7ee9525488a4a92bea9ef00b6bcd  $module" | sha256sum -c
-          echo "5ae3e91b146c9ac7ad892a4860e05075a12bddb887cc860c3a2bd351cd96e018  $setup" | sha256sum -c
+          module=worldgen-Linux-x86_64-PHP-8.5-ZTS-0.1.4.zip
+          setup=worldgen-TerraformGenerator-setup-0.1.4.zip
+          gh release download 0.1.4 --repo ErodiaPE/ext-worldgen -p "$module" -p "$setup"
+          echo "5dd6c792087ac1f6351100df373da4b169e47369812caaf0c81aee6adae957d0  $module" | sha256sum -c
+          echo "acd6f55cacb738d0f78a874fa889b8c0209bc08a1dafb0ffb82fdd7c727163c9  $setup" | sha256sum -c
           unzip -q "$module" -d module
           unzip -q "$setup" -d setup
           cd setup/terraform
