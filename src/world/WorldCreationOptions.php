@@ -27,6 +27,7 @@ use pocketmine\math\Vector3;
 use pocketmine\utils\Limits;
 use pocketmine\utils\Utils;
 use pocketmine\world\generator\Generator;
+use pocketmine\world\generator\GeneratorManager;
 use pocketmine\world\generator\normal\Normal;
 use function random_int;
 
@@ -39,12 +40,12 @@ final class WorldCreationOptions{
 	private string $generatorClass = Normal::class;
 	private int $seed;
 	private int $difficulty = World::DIFFICULTY_NORMAL;
+	private ?Dimension $dimension = null;
 	private string $generatorOptions = "";
-	private Vector3 $spawnPosition;
+	private ?Vector3 $spawnPosition = null;
 
 	public function __construct(){
 		$this->seed = random_int(Limits::INT32_MIN, Limits::INT32_MAX);
-		$this->spawnPosition = new Vector3(256, 70, 256);
 	}
 
 	public static function create() : self{
@@ -61,6 +62,19 @@ final class WorldCreationOptions{
 	public function setGeneratorClass(string $generatorClass) : self{
 		Utils::testValidInstance($generatorClass, Generator::class);
 		$this->generatorClass = $generatorClass;
+		return $this;
+	}
+
+	public function getDimension() : Dimension{
+		return $this->dimension ?? $this->generatorClass::getDefaultDimension();
+	}
+
+	/**
+	 * Use null to inherit the generator's default dimension.
+	 * @return $this
+	 */
+	public function setDimension(?Dimension $dimension) : self{
+		$this->dimension = $dimension;
 		return $this;
 	}
 
@@ -88,7 +102,14 @@ final class WorldCreationOptions{
 		return $this;
 	}
 
-	public function getSpawnPosition() : Vector3{ return $this->spawnPosition; }
+	public function getSpawnPosition() : Vector3{
+		if($this->spawnPosition !== null){
+			return $this->spawnPosition;
+		}
+		$manager = GeneratorManager::getInstance();
+		$entry = $manager->getGenerator($manager->getGeneratorName($this->generatorClass));
+		return $entry?->getSpawnPosition($this->seed, $this->getDimension()) ?? new Vector3(256, 70, 256);
+	}
 
 	/** @return $this */
 	public function setSpawnPosition(Vector3 $spawnPosition) : self{

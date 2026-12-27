@@ -94,6 +94,7 @@ use pocketmine\world\biome\Biome;
 use pocketmine\world\biome\BiomeRegistry;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\ChunkData;
+use pocketmine\world\format\io\DimensionedWorldData;
 use pocketmine\world\format\io\exception\CorruptedChunkException;
 use pocketmine\world\format\io\GlobalBlockStateHandlers;
 use pocketmine\world\format\io\leveldb\LevelDB;
@@ -235,6 +236,12 @@ class World implements ChunkManager{
 	private array $savedTileStates = [];
 
 	/**
+	 * Keep block entities outside the active dimension's height range intact when saving an existing map.
+	 * @phpstan-var array<ChunkPosHash, list<CompoundTag>>
+	 */
+	private array $inactiveTileNBT = [];
+
+	/**
 	 * @var Entity[] entity runtime ID => Entity
 	 * @phpstan-var array<int, Entity>
 	 */
@@ -259,6 +266,7 @@ class World implements ChunkManager{
 
 	private int $providerGarbageCollectionTicker = 0;
 
+	private readonly Dimension $dimension;
 	private int $minY;
 	private int $maxY;
 
@@ -545,22 +553,30 @@ class World implements ChunkManager{
 		private Server $server,
 		string $name, //TODO: this should be folderName (named arguments BC break)
 		private WritableWorldProvider $provider,
-		private AsyncPool $workerPool
+		private AsyncPool $workerPool,
+		?Dimension $dimension = null
 	){
 		$this->folderName = $name;
 		$this->worldId = self::$worldIdCounter++;
 
-		$this->displayName = $this->provider->getWorldData()->getName();
+		$data = $this->provider->getWorldData();
+		$this->displayName = $data->getName();
 		$this->logger = new \PrefixedLogger($server->getLogger(), "World: $this->displayName");
 
 		$this->blockStateRegistry = RuntimeBlockStateRegistry::getInstance();
-		$this->minY = $this->provider->getWorldMinY();
-		$this->maxY = $this->provider->getWorldMaxY();
 
 		$this->server->getLogger()->info($this->server->getLanguage()->translate(KnownTranslationFactory::pocketmine_level_preparing($this->displayName)));
-		$generator = GeneratorManager::getInstance()->getGenerator($this->provider->getWorldData()->getGenerator()) ??
+		$generator = GeneratorManager::getInstance()->getGenerator($data->getGenerator()) ??
 			throw new AssumptionFailedError("WorldManager should already have checked that the generator exists");
-		$generator->validateGeneratorOptions($this->provider->getWorldData()->getGeneratorOptions());
+		$generator->validateGeneratorOptions($data->getGeneratorOptions());
+
+		$dimension ??= $data instanceof DimensionedWorldData ? $data->getDimension() : null;
+		$this->dimension = $dimension ?? $generator->getGeneratorClass()::getDefaultDimension();
+		if($data instanceof DimensionedWorldData){
+			$data->setDimension($this->dimension);
+		}
+		$this->minY = max($this->provider->getWorldMinY(), $this->dimension->getMinY());
+		$this->maxY = min($this->provider->getWorldMaxY(), $this->dimension->getMaxY());
 
 		$cfg = $this->server->getConfigGroup();
 		$executorSetupParameters = new GeneratorExecutorSetupParameters(
@@ -568,7 +584,7 @@ class World implements ChunkManager{
 			worldMaxY: $this->maxY,
 			generatorSeed: $this->getSeed(),
 			generatorClass: $generator->getGeneratorClass(),
-			generatorSettings: $this->provider->getWorldData()->getGeneratorOptions()
+			generatorSettings: $data->getGeneratorOptions()
 		);
 		$this->generatorExecutor = $generator->isFast() ?
 			new SyncGeneratorExecutor($executorSetupParameters) :
@@ -603,7 +619,7 @@ class World implements ChunkManager{
 
 		$this->neighbourBlockUpdateQueue = new \SplQueue();
 
-		$this->time = $this->provider->getWorldData()->getTime();
+		$this->time = $data->getTime();
 
 		$this->chunkTickRadius = min($this->server->getViewDistance(), max(0, $cfg->getPropertyInt(YmlServerProperties::CHUNK_TICKING_TICK_RADIUS, 4)));
 		if($cfg->getPropertyInt("chunk-ticking.per-tick", 40) <= 0){
@@ -1087,7 +1103,7 @@ class World implements ChunkManager{
 		}
 
 		$this->sunAnglePercentage = $this->computeSunAnglePercentage(); //Sun angle depends on the current time
-		$this->skyLightReduction = $this->computeSkyLightReduction(); //Sky light reduction depends on the sun angle
+		$this->skyLightReduction = $this->dimension === Dimension::OVERWORLD ? $this->computeSkyLightReduction() : 0;
 
 		if(++$this->sendTimeTicker === 200){
 			$this->sendTime();
@@ -1553,7 +1569,9 @@ class World implements ChunkManager{
 		$chunkHash = World::chunkHash($chunkX, $chunkZ);
 		if(!isset($this->randomTickSubChunks[$chunkHash]) || ($currentTick + $chunkX * 7 + $chunkZ) % self::RANDOM_TICK_SUBCHUNKS_REFRESH_PERIOD === 0){
 			$this->randomTickSubChunks[$chunkHash] = [];
-			foreach($chunk->getSubChunks() as $Y => $subChunk){
+			$maxSection = $this->maxY >> SubChunk::COORD_BIT_SIZE;
+			for($Y = $this->minY >> SubChunk::COORD_BIT_SIZE; $Y < $maxSection; ++$Y){
+				$subChunk = $chunk->getSubChunk($Y);
 				if(!$subChunk->isEmptyFast() && $subChunk->mayContainStates($randomTickBlocks, $this->randomTickBlocksId)){
 					$this->randomTickSubChunks[$chunkHash][] = $Y;
 				}
@@ -1674,23 +1692,24 @@ class World implements ChunkManager{
 				$entityNBT[] = $entity->saveNBT();
 			}
 		}
+		$chunkHash = World::chunkHash($x, $z);
 		$tiles = array_values($chunk->getTiles());
 		$tileStates = null;
 		//shortcut: chunks with entities are always written, track entity changes too if those autosaves become a problem
 		if(count($entityNBT) === 0){
 			$tileStates = array_map(fn(Tile $tile) => $tile->getSaveState(), $tiles);
-			$savedTileStates = $this->savedTileStates[World::chunkHash($x, $z)] ?? null;
+			$savedTileStates = $this->savedTileStates[$chunkHash] ?? null;
 			if(count($tiles) > 0 && !$chunk->isTerrainDirty() && $savedTileStates !== null && self::tileStatesEqual($savedTileStates, $tileStates)){
 				return $savedTileStates;
 			}
 		}
-		$tileNBT = [];
+		$tileNBT = $this->inactiveTileNBT[$chunkHash] ?? [];
 		foreach($tiles as $k => $tile){
 			$state = $tileStates[$k] ?? null;
 			$tileNBT[] = $state !== null && $state[1] === null ? $state[0] : $tile->saveNBT();
 		}
 		//if anything fails from now on, we don't know what's on the disk
-		unset($this->savedTileStates[World::chunkHash($x, $z)]);
+		unset($this->savedTileStates[$chunkHash]);
 		$this->provider->saveChunk($x, $z, new ChunkData($subChunks, $populated, $entityNBT, $tileNBT, $chunk->getUnsavedSubChunks()), $chunk->getTerrainDirtyFlags());
 		//tiles could still modify the tags they gave us, which would hide the change from the next comparison
 		return $tileStates === null ? null : array_map(fn(array $state) => [clone $state[0], $state[1]], $tileStates);
@@ -2218,8 +2237,11 @@ class World implements ChunkManager{
 	 * @return int 0-15
 	 */
 	public function getPotentialBlockSkyLightAt(int $x, int $y, int $z) : int{
+		if($this->dimension !== Dimension::OVERWORLD){
+			return 0;
+		}
 		if(!$this->isInWorld($x, $y, $z)){
-			return $y >= self::Y_MAX ? 15 : 0;
+			return $y >= $this->maxY ? 15 : 0;
 		}
 		if(($chunk = $this->getChunk($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE)) !== null && $chunk->isLightPopulated() === true){
 			return $chunk->getSubChunk($y >> Chunk::COORD_BIT_SIZE)->getBlockSkyLightArray()->get($x & SubChunk::COORD_MASK, $y & SubChunk::COORD_MASK, $z & SubChunk::COORD_MASK);
@@ -2258,12 +2280,14 @@ class World implements ChunkManager{
 		}
 
 		$blockFactory = $this->blockStateRegistry;
-		$this->timings->doBlockSkyLightUpdates->startTiming();
-		if($this->skyLightUpdate === null){
-			$this->skyLightUpdate = new SkyLightUpdate(new SubChunkExplorer($this), $blockFactory->lightFilter, $blockFactory->blocksDirectSkyLight);
+		if($this->dimension === Dimension::OVERWORLD){
+			$this->timings->doBlockSkyLightUpdates->startTiming();
+			if($this->skyLightUpdate === null){
+				$this->skyLightUpdate = new SkyLightUpdate(new SubChunkExplorer($this), $blockFactory->lightFilter, $blockFactory->blocksDirectSkyLight);
+			}
+			$this->skyLightUpdate->recalculateNode($x, $y, $z);
+			$this->timings->doBlockSkyLightUpdates->stopTiming();
 		}
-		$this->skyLightUpdate->recalculateNode($x, $y, $z);
-		$this->timings->doBlockSkyLightUpdates->stopTiming();
 
 		$this->timings->doBlockLightUpdates->startTiming();
 		if($this->blockLightUpdate === null){
@@ -3157,12 +3181,15 @@ class World implements ChunkManager{
 	/**
 	 * Gets the highest block Y value at a specific $x and $z
 	 *
-	 * @return int|null 0-255, or null if the column is empty
+	 * @return int|null The highest non-air Y in this world, or null if the column is empty
 	 * @throws WorldException if the terrain is not generated
 	 */
 	public function getHighestBlockAt(int $x, int $z) : ?int{
 		if(($chunk = $this->loadChunk($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE)) !== null){
-			return $chunk->getHighestBlockAt($x & Chunk::COORD_MASK, $z & Chunk::COORD_MASK);
+			return $chunk->getHighestBlockAtInRange(
+				$x & Chunk::COORD_MASK, $z & Chunk::COORD_MASK,
+				$this->minY >> SubChunk::COORD_BIT_SIZE, ($this->maxY - 1) >> SubChunk::COORD_BIT_SIZE
+			);
 		}
 		throw new WorldException("Cannot get highest block in an ungenerated chunk");
 	}
@@ -3524,6 +3551,11 @@ class World implements ChunkManager{
 
 			$deletedTiles = [];
 			foreach($chunkData->getTileNBT() as $k => $nbt){
+				$y = $nbt->getTag(Tile::TAG_Y);
+				if($y instanceof IntTag && ($y->getValue() < $this->minY || $y->getValue() >= $this->maxY)){
+					$this->inactiveTileNBT[self::chunkHash($chunkX, $chunkZ)][] = $nbt;
+					continue;
+				}
 				try{
 					$tile = $tileFactory->createFromData($this, $nbt);
 				}catch(SavedDataLoadingException $e){
@@ -3644,6 +3676,7 @@ class World implements ChunkManager{
 		unset($this->chunks[$chunkHash]);
 		unset($this->deferredAutoSave[$chunkHash]);
 		unset($this->savedTileStates[$chunkHash]);
+		unset($this->inactiveTileNBT[$chunkHash]);
 		if($this->provider::class === LevelDB::class){
 			$this->provider->forgetEmptyChunkSave($x, $z);
 		}
@@ -3822,6 +3855,10 @@ class World implements ChunkManager{
 	 */
 	public function getSeed() : int{
 		return $this->provider->getWorldData()->getSeed();
+	}
+
+	public function getDimension() : Dimension{
+		return $this->dimension;
 	}
 
 	public function getMinY() : int{

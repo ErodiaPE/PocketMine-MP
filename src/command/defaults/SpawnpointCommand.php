@@ -30,7 +30,6 @@ use pocketmine\lang\KnownTranslationFactory;
 use pocketmine\permission\DefaultPermissionNames;
 use pocketmine\player\Player;
 use pocketmine\world\Position;
-use pocketmine\world\World;
 use function count;
 use function round;
 
@@ -58,7 +57,7 @@ class SpawnpointCommand extends VanillaCommand{
 			$world = $target->getWorld();
 			$pos = $sender instanceof Player ? $sender->getPosition() : $world->getSpawnLocation();
 			$x = $this->getRelativeDouble($pos->x, $sender, $args[1]);
-			$y = $this->getRelativeDouble($pos->y, $sender, $args[2], World::Y_MIN, World::Y_MAX);
+			$y = $this->getRelativeDouble($pos->y, $sender, $args[2], $world->getMinY(), $world->getMaxY() - 1);
 			$z = $this->getRelativeDouble($pos->z, $sender, $args[3]);
 			$target->setSpawn(new Position($x, $y, $z, $world));
 

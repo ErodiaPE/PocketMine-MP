@@ -32,7 +32,6 @@ use pocketmine\permission\DefaultPermissionNames;
 use pocketmine\player\Player;
 use pocketmine\utils\AssumptionFailedError;
 use pocketmine\utils\TextFormat;
-use pocketmine\world\World;
 use function array_shift;
 use function count;
 use function round;
@@ -105,9 +104,10 @@ class TeleportCommand extends VanillaCommand{
 				}
 
 				$x = $this->getRelativeDouble($base->x, $sender, $args[0]);
-				$y = $this->getRelativeDouble($base->y, $sender, $args[1], World::Y_MIN, World::Y_MAX);
+				$world = $base->getWorld();
+				$y = $this->getRelativeDouble($base->y, $sender, $args[1], $world->getMinY(), $world->getMaxY());
 				$z = $this->getRelativeDouble($base->z, $sender, $args[2]);
-				$targetLocation = new Location($x, $y, $z, $base->getWorld(), $yaw, $pitch);
+				$targetLocation = new Location($x, $y, $z, $world, $yaw, $pitch);
 
 				$subject->teleport($targetLocation);
 				Command::broadcastCommandMessage($sender, KnownTranslationFactory::commands_tp_success_coordinates(

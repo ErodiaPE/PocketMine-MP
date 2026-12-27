@@ -29,6 +29,7 @@ use pocketmine\block\tile\Container;
 use pocketmine\block\tile\Sign;
 use pocketmine\block\tile\Tile;
 use pocketmine\block\utils\SignText;
+use pocketmine\block\VanillaBlocks;
 use pocketmine\entity\projectile\Arrow;
 use pocketmine\inventory\SimpleInventory;
 use pocketmine\item\VanillaItems;
@@ -73,6 +74,25 @@ final class UnchangedTileSaveTest extends TestCase{
 
 	private function addTile(Tile $tile) : void{
 		$this->chunk->addTile($tile);
+	}
+
+	public function testNarrowerDimensionPreservesHiddenBlocksAndTilesOnSave() : void{
+		(new \ReflectionProperty(World::class, "logger"))->setValue($this->world, new \PrefixedLogger(new \SimpleLogger(), "test"));
+		(new \ReflectionProperty(World::class, "minY"))->setValue($this->world, Dimension::NETHER->getMinY());
+		(new \ReflectionProperty(World::class, "maxY"))->setValue($this->world, Dimension::NETHER->getMaxY());
+		$chest = VanillaBlocks::CHEST()->getStateId();
+		$this->chunk->setBlockStateId(1, 150, 1, $chest);
+		$this->chunk->setBlockStateId(1, 80, 1, VanillaBlocks::STONE()->getStateId());
+		$tile = new Chest($this->world, new Vector3(1, 150, 1));
+		$tile->getInventory()->setItem(0, VanillaItems::DIAMOND());
+		$nbt = $tile->saveNBT();
+		$data = new ChunkData($this->chunk->getSubChunks(), true, [], [$nbt]);
+		(new \ReflectionMethod(World::class, "initChunk"))->invoke($this->world, 0, 0, $data, $this->chunk);
+		self::assertSame([], $this->chunk->getTiles());
+		self::assertSame(80, $this->world->getHighestBlockAt(1, 1));
+		self::assertTrue($this->save());
+		self::assertSame([$nbt], $this->written[0]->getTileNBT());
+		self::assertSame($chest, $this->chunk->getBlockStateId(1, 150, 1));
 	}
 
 	public function testPendingDespawnIsNotSavedWithChunk() : void{

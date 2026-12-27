@@ -35,6 +35,7 @@ use pocketmine\nbt\TreeRoot;
 use pocketmine\network\mcpe\convert\BlockTranslator;
 use pocketmine\network\mcpe\protocol\serializer\NetworkNbtSerializer;
 use pocketmine\network\mcpe\protocol\types\DimensionIds;
+use pocketmine\world\Dimension;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\FastChunkSerializer;
 use pocketmine\world\format\PalettedBlockArray;
@@ -53,19 +54,15 @@ final class ChunkSerializer{
 
 	/**
 	 * Returns the min/max subchunk index expected in the protocol.
-	 * This has no relation to the world height supported by PM.
+	 * Providers may store more sections than are visible in this dimension.
 	 *
 	 * @phpstan-param DimensionIds::* $dimensionId
 	 * @return int[]
 	 * @phpstan-return array{int, int}
 	 */
 	public static function getDimensionChunkBounds(int $dimensionId) : array{
-		return match($dimensionId){
-			DimensionIds::OVERWORLD => [-4, 19],
-			DimensionIds::NETHER => [0, 7],
-			DimensionIds::THE_END => [0, 15],
-			default => throw new \InvalidArgumentException("Unknown dimension ID $dimensionId"),
-		};
+		$dimension = Dimension::tryFrom($dimensionId) ?? throw new \InvalidArgumentException("Unknown dimension ID $dimensionId");
+		return [$dimension->getMinY() >> SubChunk::COORD_BIT_SIZE, ($dimension->getMaxY() - 1) >> SubChunk::COORD_BIT_SIZE];
 	}
 
 	/**

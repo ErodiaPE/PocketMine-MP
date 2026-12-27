@@ -118,6 +118,7 @@ use pocketmine\utils\SignalHandler;
 use pocketmine\utils\Terminal;
 use pocketmine\utils\TextFormat;
 use pocketmine\utils\Utils;
+use pocketmine\world\Dimension;
 use pocketmine\world\format\io\WorldProviderManager;
 use pocketmine\world\format\io\WritableWorldProviderManagerEntry;
 use pocketmine\world\generator\Generator;
@@ -1189,13 +1190,22 @@ class Server{
 				//TODO: this probably should be an error
 				continue;
 			}
-			if(!$this->worldManager->loadWorld($name, true)){
+			$dimension = null;
+			if(isset($options["dimension"])){
+				$dimension = Dimension::fromConfig($options["dimension"]);
+				if($dimension === null){
+					$this->logger->error("Invalid dimension for world \"$name\". Expected overworld (0), nether (1) or the_end (2).");
+					$anyWorldFailedToLoad = true;
+					continue;
+				}
+			}
+			if(!$this->worldManager->loadWorld($name, true, $dimension)){
 				if($this->worldManager->isWorldGenerated($name)){
 					//allow checking if other worlds are loadable, so the user gets all the errors in one go
 					$anyWorldFailedToLoad = true;
 					continue;
 				}
-				$creationOptions = WorldCreationOptions::create();
+				$creationOptions = WorldCreationOptions::create()->setDimension($dimension);
 				//TODO: error checking
 
 				$generatorName = $options["generator"] ?? "default";
@@ -1219,11 +1229,6 @@ class Server{
 					if($convertedSeed !== null){
 						$creationOptions->setSeed($convertedSeed);
 					}
-				}
-
-				$spawnPosition = $generatorEntry->getSpawnPosition($creationOptions->getSeed());
-				if($spawnPosition !== null){
-					$creationOptions->setSpawnPosition($spawnPosition);
 				}
 
 				$this->worldManager->generateWorld($name, $creationOptions);
@@ -1259,11 +1264,6 @@ class Server{
 					$creationOptions->setSeed($convertedSeed);
 				}
 				$creationOptions->setDifficulty($this->getDifficulty());
-
-				$spawnPosition = $generatorEntry->getSpawnPosition($creationOptions->getSeed());
-				if($spawnPosition !== null){
-					$creationOptions->setSpawnPosition($spawnPosition);
-				}
 
 				$this->worldManager->generateWorld($default, $creationOptions);
 			}

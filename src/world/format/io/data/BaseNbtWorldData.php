@@ -26,13 +26,15 @@ namespace pocketmine\world\format\io\data;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\IntTag;
+use pocketmine\world\Dimension;
+use pocketmine\world\format\io\DimensionedWorldData;
 use pocketmine\world\format\io\exception\CorruptedWorldException;
 use pocketmine\world\format\io\exception\UnsupportedWorldFormatException;
-use pocketmine\world\format\io\WorldData;
 use function file_exists;
 
-abstract class BaseNbtWorldData implements WorldData{
+abstract class BaseNbtWorldData implements DimensionedWorldData{
 	protected const TAG_LEVEL_NAME = "LevelName";
+	protected const TAG_DIMENSION = "PMDimension";
 	protected const TAG_GENERATOR_NAME = "generatorName";
 	protected const TAG_GENERATOR_OPTIONS = "generatorOptions";
 	protected const TAG_RANDOM_SEED = "RandomSeed";
@@ -60,6 +62,10 @@ abstract class BaseNbtWorldData implements WorldData{
 			throw new CorruptedWorldException("Corrupted world data: " . $e->getMessage(), 0, $e);
 		}
 		$this->fix();
+		$dimension = $this->compoundTag->getTag(self::TAG_DIMENSION);
+		if($dimension !== null && (!$dimension instanceof IntTag || Dimension::tryFrom($dimension->getValue()) === null)){
+			throw new CorruptedWorldException("Invalid world dimension in $dataPath");
+		}
 	}
 
 	/**
@@ -114,6 +120,15 @@ abstract class BaseNbtWorldData implements WorldData{
 
 	public function getName() : string{
 		return $this->compoundTag->getString(self::TAG_LEVEL_NAME);
+	}
+
+	public function getDimension() : ?Dimension{
+		$tag = $this->compoundTag->getTag(self::TAG_DIMENSION);
+		return $tag instanceof IntTag ? Dimension::from($tag->getValue()) : null;
+	}
+
+	public function setDimension(Dimension $dimension) : void{
+		$this->compoundTag->setInt(self::TAG_DIMENSION, $dimension->value);
 	}
 
 	public function setName(string $value) : void{

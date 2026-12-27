@@ -174,10 +174,11 @@ class WorldManager{
 	 * Loads a world from the data directory
 	 *
 	 * @param bool $autoUpgrade Converts worlds to the default format if the world's format is not writable / deprecated
+	 * @param Dimension|null $dimension Override the saved dimension on load. Has no effect on already loaded worlds.
 	 *
 	 * @throws WorldException
 	 */
-	public function loadWorld(string $name, bool $autoUpgrade = false) : bool{
+	public function loadWorld(string $name, bool $autoUpgrade = false, ?Dimension $dimension = null) : bool{
 		if(trim($name) === ""){
 			throw new \InvalidArgumentException("Invalid empty world name");
 		}
@@ -252,7 +253,7 @@ class WorldManager{
 			$this->server->getLogger()->notice($this->server->getLanguage()->translate(KnownTranslationFactory::pocketmine_level_conversion_finish($name, $converter->getBackupPath())));
 		}
 
-		$world = new World($this->server, $name, $provider, $this->server->getAsyncPool());
+		$world = new World($this->server, $name, $provider, $this->server->getAsyncPool(), $dimension);
 
 		$this->worlds[$world->getId()] = $world;
 		$world->setAutoSave($this->autoSave);
@@ -277,7 +278,7 @@ class WorldManager{
 		$path = $this->getWorldPath($name);
 		$providerEntry->generate($path, $name, $options);
 
-		$world = new World($this->server, $name, $providerEntry->fromPath($path, new \PrefixedLogger($this->server->getLogger(), "World Provider: $name")), $this->server->getAsyncPool());
+		$world = new World($this->server, $name, $providerEntry->fromPath($path, new \PrefixedLogger($this->server->getLogger(), "World Provider: $name")), $this->server->getAsyncPool(), $options->getDimension());
 		$this->worlds[$world->getId()] = $world;
 
 		$world->setAutoSave($this->autoSave);

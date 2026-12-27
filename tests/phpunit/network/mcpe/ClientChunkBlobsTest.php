@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\network\mcpe\cache;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use pmmp\encoding\ByteBufferReader;
 use pocketmine\block\VanillaBlocks;
@@ -75,13 +76,22 @@ final class ClientChunkBlobsTest extends TestCase{
 		self::assertFalse($blobs->isFull());
 	}
 
-	public function testClientCanRebuildTheFullChunk() : void{
+	/** @return \Generator<string, array{DimensionIds::*, int}> */
+	public static function dimensions() : \Generator{
+		yield "overworld" => [DimensionIds::OVERWORLD, 9];
+		yield "nether" => [DimensionIds::NETHER, 5];
+		yield "end" => [DimensionIds::THE_END, 5];
+	}
+
+	/** @phpstan-param DimensionIds::* $dimension */
+	#[DataProvider('dimensions')]
+	public function testClientCanRebuildTheFullChunk(int $dimension, int $subChunks) : void{
 		$chunk = new Chunk([], true);
 		$chunk->setBlockStateId(1, 0, 1, VanillaBlocks::STONE()->getStateId());
 		$chunk->setBlockStateId(1, 64, 1, VanillaBlocks::DIRT()->getStateId()); //leaves identical empty subchunks in between
 		$compressor = new ZlibCompressor(6, 256, ZlibCompressor::DEFAULT_MAX_DECOMPRESSION_SIZE);
 		$promise = new CompressBatchPromise();
-		$task = new ChunkRequestTask(3, -4, DimensionIds::OVERWORLD, $chunk, $promise, $compressor, true);
+		$task = new ChunkRequestTask(3, -4, $dimension, $chunk, $promise, $compressor, true);
 		$task->onRun();
 		$task->onCompletion();
 
@@ -91,8 +101,9 @@ final class ClientChunkBlobsTest extends TestCase{
 			$packet->decode(new ByteBufferReader($buffer));
 		}
 		self::assertTrue($packet->isCacheEnabled());
-		self::assertSame(9, $packet->getSubChunkCount());
-		self::assertCount(10, $packet->getUsedBlobHashes());
+		self::assertSame($dimension, $packet->getDimensionId());
+		self::assertSame($subChunks, $packet->getSubChunkCount());
+		self::assertCount($subChunks + 1, $packet->getUsedBlobHashes());
 
 		$received = [];
 		foreach($blobs->resolve([], $packet->getUsedBlobHashes()) as $blob){
@@ -105,7 +116,7 @@ final class ClientChunkBlobsTest extends TestCase{
 			$payload .= $received[$hash];
 		}
 		self::assertSame(
-			ChunkSerializer::serializeFullChunk($chunk, DimensionIds::OVERWORLD, TypeConverter::getInstance()->getBlockTranslator()),
+			ChunkSerializer::serializeFullChunk($chunk, $dimension, TypeConverter::getInstance()->getBlockTranslator()),
 			$payload . $packet->getExtraPayload()
 		);
 	}

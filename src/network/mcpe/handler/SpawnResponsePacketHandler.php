@@ -27,6 +27,7 @@ use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\EmoteListPacket;
 use pocketmine\network\mcpe\protocol\InteractPacket;
 use pocketmine\network\mcpe\protocol\MobEquipmentPacket;
+use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
 use pocketmine\network\mcpe\protocol\ServerboundLoadingScreenPacket;
 use pocketmine\network\mcpe\protocol\SetLocalPlayerAsInitializedPacket;
@@ -58,6 +59,10 @@ final class SpawnResponsePacketHandler extends PacketHandler{
 		}
 		$this->session = $session;
 		$this->responseCallback = $responseCallback ?? throw new \TypeError("A response callback is required");
+	}
+
+	public function handlePlayerAction(PlayerActionPacket $packet) : bool{
+		return $this->session?->handleDimensionChangeAck($packet) ?? false;
 	}
 
 	public function handleSetLocalPlayerAsInitialized(SetLocalPlayerAsInitializedPacket $packet) : bool{
