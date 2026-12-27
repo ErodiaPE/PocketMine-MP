@@ -27,6 +27,7 @@ use PHPUnit\Framework\TestCase;
 use pocketmine\block\utils\CompostChance;
 use pocketmine\block\utils\CopperOxidation;
 use pocketmine\block\utils\CreakingHeartState;
+use pocketmine\inventory\Hand;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\Axis;
 use pocketmine\math\Facing;
@@ -147,6 +148,7 @@ class UtilityBlocksTest extends TestCase{
 		$world->expects(self::never())->method("addParticle");
 
 		$player = self::createPlayerStub();
+		$player->method("getInteractionHand")->willReturn(Hand::MAINHAND);
 		$player->method("isSpectator")->willReturn(true);
 		$honeycomb = VanillaItems::HONEYCOMB();
 		self::assertFalse($world->useItemOn($copper->getPosition(), $honeycomb, Facing::UP, player: $player));

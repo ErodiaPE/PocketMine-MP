@@ -50,6 +50,7 @@ use pocketmine\network\mcpe\protocol\types\BlockPosition;
 use pocketmine\network\mcpe\protocol\types\inventory\ContainerUIIds;
 use pocketmine\network\mcpe\protocol\types\inventory\WindowTypes;
 use pocketmine\PlayerStubTrait;
+use pocketmine\Server;
 use pocketmine\timings\Timings;
 use pocketmine\world\Position;
 use pocketmine\world\World;
@@ -86,6 +87,9 @@ final class CrafterWindowTest extends TestCase{
 		});
 
 		$player = self::createPlayerStub();
+		$server = self::createStub(Server::class);
+		$server->method("getExperiments")->willReturn(new BedrockExperiments([], self::createStub(\Logger::class)));
+		$player->method("getServer")->willReturn($server);
 		$this->window = $inventory = $tile->getInventory();
 		$inventory->setItem(1, VanillaItems::APPLE()->setCount(3));
 		$player->method("getCurrentWindow")->willReturnCallback($this->getCurrentWindow(...));

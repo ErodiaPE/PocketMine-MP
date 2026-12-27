@@ -47,6 +47,7 @@ class EntityDamageEvent extends EntityEvent implements Cancellable{
 	public const MODIFIER_WEAPON_ENCHANTMENTS = 9;
 	public const MODIFIER_PREVIOUS_DAMAGE_COOLDOWN = 10;
 	public const MODIFIER_ARMOR_HELMET = 11;
+	public const MODIFIER_SHIELD = 12;
 
 	public const CAUSE_CONTACT = 0;
 	public const CAUSE_ENTITY_ATTACK = 1;
@@ -190,6 +191,10 @@ class EntityDamageEvent extends EntityEvent implements Cancellable{
 
 	public function getFinalDamage() : float{
 		return $this->calculateDamage($this->modifiers);
+	}
+
+	public function isBlockedByShield() : bool{
+		return $this->getModifier(self::MODIFIER_SHIELD) < 0 && !$this->isCancelled() && $this->getFinalDamage() <= 0;
 	}
 
 	/**

@@ -451,13 +451,14 @@ final class VanillaItemsInputs extends RegistrySource{
 	}
 
 	private function registerMountArmor() : void{
+		// The armor material registry may not exist yet during a clean codegen run.
 		foreach([
-			"leather" => ArmorMaterials::LEATHER(...),
-			"copper" => ArmorMaterials::COPPER(...),
-			"iron" => ArmorMaterials::IRON(...),
-			"golden" => ArmorMaterials::GOLD(...),
-			"diamond" => ArmorMaterials::DIAMOND(...),
-			"netherite" => ArmorMaterials::NETHERITE(...)
+			"leather" => static fn() => ArmorMaterials::LEATHER(),
+			"copper" => static fn() => ArmorMaterials::COPPER(),
+			"iron" => static fn() => ArmorMaterials::IRON(),
+			"golden" => static fn() => ArmorMaterials::GOLD(),
+			"diamond" => static fn() => ArmorMaterials::DIAMOND(),
+			"netherite" => static fn() => ArmorMaterials::NETHERITE()
 		] as $name => $materialFactory){
 			$displayName = self::displayName($name);
 			$fireProof = $name === "netherite";

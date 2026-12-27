@@ -24,6 +24,13 @@ declare(strict_types=1);
 namespace pocketmine\inventory;
 
 use pocketmine\entity\Human;
+use pocketmine\inventory\transaction\action\validator\CallbackSlotValidator;
+use pocketmine\inventory\transaction\TransactionValidationException;
+use pocketmine\item\Item;
+use pocketmine\item\ItemTypeIds;
+use pocketmine\network\mcpe\BedrockExperiments;
+use pocketmine\player\Player;
+use function in_array;
 
 final class PlayerOffHandInventory extends SimpleInventory{
 	private Human $holder;
@@ -31,7 +38,35 @@ final class PlayerOffHandInventory extends SimpleInventory{
 	public function __construct(Human $player){
 		$this->holder = $player;
 		parent::__construct(1);
+
+		//Apply the same rules to inventory transfers and the swap key. Direct plugin writes and NBT loads
+		//don't go through transaction validation, so existing items can always be retrieved.
+		if($player instanceof Player && !$player->getServer()->getExperiments()->isEnabled(BedrockExperiments::OFFHAND_PARITY)){
+			$this->validators->add(new CallbackSlotValidator(static function(Inventory $inventory, Item $item, int $slot) : ?TransactionValidationException{
+				//Custom item definitions may opt into off-hand use independently of this experiment.
+				$id = $item->getTypeId();
+				if($id >= ItemTypeIds::FIRST_UNUSED_ITEM_ID || in_array($id, [
+					ItemTypeIds::ARROW, ItemTypeIds::TOTEM, ItemTypeIds::NAUTILUS_SHELL, ItemTypeIds::FIREWORK_ROCKET, ItemTypeIds::SHIELD
+				], true)){
+					return null;
+				}
+				//Allow partial withdrawals of items loaded from a save or placed by a plugin.
+				$current = $inventory->getItem($slot);
+				if($item->getCount() < $current->getCount() && $item->equals($current)){
+					return null;
+				}
+				return new TransactionValidationException("This item requires Off-hand Parity");
+			}));
+		}
 	}
 
 	public function getHolder() : Human{ return $this->holder; }
+
+	public function getItemInHand() : Item{
+		return $this->getItem(0);
+	}
+
+	public function setItemInHand(Item $item) : void{
+		$this->setItem(0, $item);
+	}
 }

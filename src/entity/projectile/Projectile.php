@@ -372,7 +372,7 @@ abstract class Projectile extends Entity{
 			}
 			$entityHit->attack($ev);
 
-			if(!$ev->isCancelled() && $this->isOnFire() && !$this->isRemoved() && !$entityHit->isClosed()){
+			if(!$ev->isCancelled() && !$ev->isBlockedByShield() && $this->isOnFire() && !$this->isRemoved() && !$entityHit->isClosed()){
 				$combust = new EntityCombustByEntityEvent($this, $entityHit, 5);
 				$combust->call();
 				if(!$combust->isCancelled() && !$this->isRemoved() && !$entityHit->isClosed()){

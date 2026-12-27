@@ -30,14 +30,17 @@ use function sort;
 
 /** @internal */
 trait RedstonePulseQueueTrait{
-	private const TAG_REDSTONE_PULSES = "PMMP_RedstonePulses"; // int[], remaining ticks
-
 	/** @var array<int, int> Due tick to number of queued pulses */
 	private array $redstonePulses = [];
 
+	// PHP 8.1 does not support constants in traits.
+	private static function redstonePulsesTag() : string{
+		return "PMMP_RedstonePulses"; // int[], remaining ticks
+	}
+
 	private function loadRedstonePulses(CompoundTag $nbt) : void{
 		$this->redstonePulses = [];
-		$delays = $nbt->getIntArray(self::TAG_REDSTONE_PULSES, []);
+		$delays = $nbt->getIntArray(self::redstonePulsesTag(), []);
 		sort($delays);
 		foreach($delays as $delay){
 			if($delay >= 1 && $delay <= 4){
@@ -57,14 +60,14 @@ trait RedstonePulseQueueTrait{
 					$delays[] = max(1, $due - $tick);
 				}
 			}
-			$nbt->setIntArray(self::TAG_REDSTONE_PULSES, $delays);
+			$nbt->setIntArray(self::redstonePulsesTag(), $delays);
 		}
 		return $nbt;
 	}
 
 	protected function readItemData(CompoundTag $nbt) : void{
 		$data = clone $nbt;
-		$data->removeTag(self::TAG_REDSTONE_PULSES);
+		$data->removeTag(self::redstonePulsesTag());
 		$this->readSaveData($data);
 	}
 

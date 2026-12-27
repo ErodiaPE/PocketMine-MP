@@ -84,11 +84,15 @@ abstract class Durable extends Item{
 	protected function getUnbreakingDamageReduction(int $amount) : int{
 		if(($unbreakingLevel = $this->getEnchantmentLevel(VanillaEnchantments::UNBREAKING())) > 0){
 			$negated = 0;
+			$remaining = $this->getMaxDurability() - $this->getDamage();
 
 			$chance = 1 / ($unbreakingLevel + 1);
 			for($i = 0; $i < $amount; ++$i){
 				if(Utils::getRandomFloat() > $chance){
 					$negated++;
+				}elseif($i + 1 - $negated >= $remaining){
+					//Stop rolling once the item breaks, even for an extremely strong hit on a shield.
+					return $amount - $remaining;
 				}
 			}
 

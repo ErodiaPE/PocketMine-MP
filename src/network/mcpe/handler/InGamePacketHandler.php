@@ -28,8 +28,10 @@ use pocketmine\block\Lectern;
 use pocketmine\block\tile\Sign;
 use pocketmine\block\utils\SignText;
 use pocketmine\entity\Attribute;
+use pocketmine\entity\Entity;
 use pocketmine\entity\InvalidSkinException;
 use pocketmine\event\player\PlayerEditBookEvent;
+use pocketmine\inventory\Hand;
 use pocketmine\inventory\transaction\action\DropItemAction;
 use pocketmine\inventory\transaction\InventoryTransaction;
 use pocketmine\inventory\transaction\TransactionBuilder;
@@ -44,6 +46,7 @@ use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\network\FilterNoisyPacketException;
+use pocketmine\network\mcpe\BedrockExperiments;
 use pocketmine\network\mcpe\convert\ItemTranslator;
 use pocketmine\network\mcpe\InventoryManager;
 use pocketmine\network\mcpe\NetworkSession;
@@ -81,6 +84,7 @@ use pocketmine\network\mcpe\protocol\SpawnExperienceOrbPacket;
 use pocketmine\network\mcpe\protocol\TextPacket;
 use pocketmine\network\mcpe\protocol\types\BlockPosition;
 use pocketmine\network\mcpe\protocol\types\inventory\ContainerIds;
+use pocketmine\network\mcpe\protocol\types\inventory\HandSlot;
 use pocketmine\network\mcpe\protocol\types\inventory\MismatchTransactionData;
 use pocketmine\network\mcpe\protocol\types\inventory\NetworkInventoryAction;
 use pocketmine\network\mcpe\protocol\types\inventory\NormalTransactionData;
@@ -142,6 +146,9 @@ class InGamePacketHandler extends PacketHandler{
 
 	protected float $lastRightClickTime = 0.0;
 	protected ?UseItemTransactionData $lastRightClickData = null;
+	private bool $lastRightClickSucceeded = false;
+	private int $lastOffHandSwapTick = -2;
+	private ?int $lastSwapInputTick = null;
 
 	protected ?Vector3 $lastPlayerAuthInputPosition = null;
 	protected ?float $lastPlayerAuthInputYaw = null;
@@ -253,6 +260,9 @@ class InGamePacketHandler extends PacketHandler{
 				$this->player->missSwing();
 			}
 		}
+		if($inputFlags->get(PlayerAuthInputFlags::SWAP_OFFHAND)){
+			$this->handleOffHandSwap($packet->getTick());
+		}
 
 		if(!$this->forceMoveSync && $hasMoved){
 			$this->lastPlayerAuthInputPosition = $rawPos;
@@ -270,7 +280,7 @@ class InGamePacketHandler extends PacketHandler{
 
 			$this->inventoryManager->setCurrentItemStackRequestId($useItemTransaction->getRequestId());
 			$this->inventoryManager->addRawPredictedSlotChanges($useItemTransaction->getTransactionData()->getActions());
-			if(!$this->handleUseItemTransaction($useItemTransaction->getTransactionData())){
+			if(!$this->handleItemInteraction($useItemTransaction->getTransactionData())){
 				$packetHandled = false;
 				$this->session->getLogger()->debug("Unhandled transaction in PlayerAuthInputPacket (type " . $useItemTransaction->getTransactionData()->getActionType() . ")");
 			}else{
@@ -329,12 +339,8 @@ class InGamePacketHandler extends PacketHandler{
 			$this->session->getLogger()->debug("Mismatch transaction received");
 			$this->inventoryManager->requestSyncAll();
 			$result = true;
-		}elseif($packet->trData instanceof UseItemTransactionData){
-			$result = $this->handleUseItemTransaction($packet->trData);
-		}elseif($packet->trData instanceof UseItemOnEntityTransactionData){
-			$result = $this->handleUseItemOnEntityTransaction($packet->trData);
-		}elseif($packet->trData instanceof ReleaseItemTransactionData){
-			$result = $this->handleReleaseItemTransaction($packet->trData);
+		}elseif($packet->trData instanceof UseItemTransactionData || $packet->trData instanceof UseItemOnEntityTransactionData || $packet->trData instanceof ReleaseItemTransactionData){
+			$result = $this->handleItemInteraction($packet->trData);
 		}
 
 		$this->inventoryManager->syncMismatchedPredictedSlotChanges();
@@ -463,20 +469,114 @@ class InGamePacketHandler extends PacketHandler{
 		return $this->executeInventoryTransaction($transaction, $itemStackRequestId);
 	}
 
-	private function handleUseItemTransaction(UseItemTransactionData $data) : bool{
-		$this->player->selectHotbarSlot($data->getHotbarSlot());
+	private function handleOffHandSwap(?int $inputTick) : void{
+		$tick = $this->player->getServer()->getTick();
+		//Only PlayerAuthInput identifies the client tick. Separate presses can arrive together.
+		if($inputTick !== null && $inputTick === $this->lastSwapInputTick){
+			return;
+		}
+		if($tick <= $this->lastOffHandSwapTick + 1){
+			//The same press may also arrive as a PlayerAction, in either order.
+			if($inputTick === null && ($this->lastSwapInputTick !== null || $tick === $this->lastOffHandSwapTick)){
+				return;
+			}
+			if($inputTick !== null && $this->lastSwapInputTick === null){
+				$this->lastSwapInputTick = $inputTick;
+				return;
+			}
+		}
+		$this->lastOffHandSwapTick = $tick;
+		$this->lastSwapInputTick = $inputTick;
 
+		if(!$this->player->swapOffHand()){
+			$inventory = $this->player->getInventory();
+			$this->inventoryManager->onSlotChange($inventory, $inventory->getHeldItemIndex());
+			$this->inventoryManager->onSlotChange($this->player->getOffHandInventory(), 0);
+		}
+	}
+
+	private function isCurrentItemRelease(ReleaseItemTransactionData $data, Hand $hand) : bool{
+		if(!$this->player->isUsingItem() || $this->player->getUsingItemHand() !== $hand ||
+			($hand === Hand::MAINHAND && $data->getHotbarSlot() !== $this->player->getInventory()->getHeldItemIndex())){
+			return false;
+		}
+
+		//A shield may have taken damage while raised. Only consumption requires an unchanged stack.
+		if($data->getActionType() !== ReleaseItemTransactionData::ACTION_CONSUME){
+			return true;
+		}
+		$converter = $this->session->getTypeConverter();
+		$held = $converter->coreItemStackToNet($hand->getInventory($this->player)->getItemInHand());
+		return $converter->itemStacksEqual($held, $data->getItemInHand()->getItemStack());
+	}
+
+	private function handleItemInteraction(UseItemTransactionData|UseItemOnEntityTransactionData|ReleaseItemTransactionData $data) : bool{
+		$hand = $data->getHand() === HandSlot::OFFHAND ? Hand::OFFHAND : Hand::MAINHAND;
+		if($data instanceof ReleaseItemTransactionData && !$this->isCurrentItemRelease($data, $hand)){
+			//A late release must not select the old slot or stop the new action.
+			if($data->getActionType() === ReleaseItemTransactionData::ACTION_CONSUME){
+				$this->syncPredictedHunger();
+				if($hand === Hand::OFFHAND){
+					$this->inventoryManager->onSlotChange($this->player->getOffHandInventory(), 0);
+				}elseif($this->player->getInventory()->isHotbarSlot($data->getHotbarSlot())){
+					$this->inventoryManager->onSlotChange($this->player->getInventory(), $data->getHotbarSlot());
+				}
+			}
+			return true;
+		}
+		if($data instanceof UseItemOnEntityTransactionData){
+			//An interaction with a despawned target must not change the selected slot or interrupt item use.
+			$target = $this->player->getWorld()->getEntity($data->getActorRuntimeId());
+			if($target === null || $target->isFlaggedForDespawn()){
+				return false;
+			}
+			$interact = fn() => $this->handleUseItemOnEntityTransaction($data, $target);
+		}elseif($data instanceof UseItemTransactionData){
+			$interact = fn() => $this->handleUseItemTransaction($data);
+		}else{
+			$interact = fn() => $this->handleReleaseItemTransaction($data);
+		}
+		if($hand === Hand::OFFHAND){
+			//The hotbar slot in an off-hand transaction must never change the selected slot.
+			if($this->session->getExperiments()->isEnabled(BedrockExperiments::OFFHAND_PARITY) && !$this->player->isSpectator() && $this->player->isAlive()){
+				return $this->player->withInteractionHand($hand, $interact);
+			}
+			$this->inventoryManager->onSlotChange($this->player->getOffHandInventory(), 0);
+		}else{
+			$this->inventoryManager->onClientSelectHotbarSlot($data->getHotbarSlot());
+			if($this->player->selectHotbarSlot($data->getHotbarSlot())){
+				return $interact();
+			}
+			$this->inventoryManager->syncSelectedHotbarSlot();
+		}
+
+		if($data instanceof UseItemTransactionData && $data->getActionType() === UseItemTransactionData::ACTION_CLICK_BLOCK && $data->getClientInteractPrediction() === PredictedResult::SUCCESS){
+			self::validateFacing($data->getFace());
+			$pos = $data->getBlockPosition();
+			$this->syncBlocksNearby(new Vector3($pos->getX(), $pos->getY(), $pos->getZ()), $data->getFace());
+		}
+		return true;
+	}
+
+	private function handleUseItemTransaction(UseItemTransactionData $data) : bool{
 		switch($data->getActionType()){
 			case UseItemTransactionData::ACTION_CLICK_BLOCK:
 				//TODO: start hack for client spam bug
 				$clickPos = $data->getClickPosition();
-				$spamBug = ($this->lastRightClickData !== null &&
+				$sameClick = ($this->lastRightClickData !== null &&
 					microtime(true) - $this->lastRightClickTime < 0.1 && //100ms
 					$this->lastRightClickData->getFace() === $data->getFace() &&
 					$this->lastRightClickData->getPlayerPosition()->distanceSquared($data->getPlayerPosition()) < 0.00001 &&
 					$this->lastRightClickData->getBlockPosition()->equals($data->getBlockPosition()) &&
 					$this->lastRightClickData->getClickPosition()->distanceSquared($clickPos) < 0.00001 //signature spam bug has 0 distance, but allow some error
 				);
+				$spamBug = $sameClick && $this->lastRightClickData->getHand() === $data->getHand();
+				//Bedrock can try the off-hand when it predicts that the main hand will do nothing.
+				//A server-side interaction may have already succeeded despite that prediction.
+				$alreadyHandled = $sameClick && $this->lastRightClickSucceeded &&
+					$this->lastRightClickData->getHand() === HandSlot::MAINHAND &&
+					$this->lastRightClickData->getClientInteractPrediction() === PredictedResult::FAILURE &&
+					$data->getHand() === HandSlot::OFFHAND;
 				//get rid of continued spam if the player clicks and holds right-click
 				$this->lastRightClickData = $data;
 				$this->lastRightClickTime = microtime(true);
@@ -489,7 +589,12 @@ class InGamePacketHandler extends PacketHandler{
 
 				$blockPos = $data->getBlockPosition();
 				$vBlockPos = new Vector3($blockPos->getX(), $blockPos->getY(), $blockPos->getZ());
-				$this->player->interactBlock($vBlockPos, $data->getFace(), $clickPos);
+				if($alreadyHandled){
+					$this->inventoryManager->onSlotChange($this->player->getOffHandInventory(), 0);
+					$this->syncBlocksNearby($vBlockPos, $data->getFace());
+					return true;
+				}
+				$this->lastRightClickSucceeded = $this->player->interactBlock($vBlockPos, $data->getFace(), $clickPos);
 				if($data->getClientInteractPrediction() === PredictedResult::SUCCESS){
 					//If the item has an associated blockstate ID, this means it will only place one block.
 					//We can avoid syncing the adjacent blocks of the place position in this case, since that's only
@@ -508,15 +613,11 @@ class InGamePacketHandler extends PacketHandler{
 				return true;
 			case UseItemTransactionData::ACTION_CLICK_AIR:
 				if($this->player->isUsingItem()){
-					if(!$this->player->consumeHeldItem()){
-						$hungerAttr = $this->player->getAttributeMap()->get(Attribute::HUNGER) ?? throw new AssumptionFailedError();
-						$hungerAttr->markSynchronized(false);
+					if($this->player->getUsingItemHand() === $this->player->getInteractionHand()){
+						$this->finishItemConsumption();
+						return true;
 					}
-					//TODO: workaround goat horns getting stuck in the "using item" state
-					//this timed-trigger behaviour is also used for other items apart from food
-					//in the future we'll generalise this logic and add proper hooks for it
 					$this->player->setUsingItem(false);
-					return true;
 				}
 				$this->player->useHeldItem();
 				return true;
@@ -554,18 +655,10 @@ class InGamePacketHandler extends PacketHandler{
 		}
 	}
 
-	private function handleUseItemOnEntityTransaction(UseItemOnEntityTransactionData $data) : bool{
-		$target = $this->player->getWorld()->getEntity($data->getActorRuntimeId());
-		//TODO: HACK! We really shouldn't be keeping disconnected players (and generally flagged-for-despawn entities)
-		//in the world's entity table, but changing that is too risky for a hotfix. This workaround will do for now.
-		if($target === null || $target->isFlaggedForDespawn()){
-			return false;
-		}
-
-		$this->player->selectHotbarSlot($data->getHotbarSlot());
-
+	private function handleUseItemOnEntityTransaction(UseItemOnEntityTransactionData $data, Entity $target) : bool{
 		switch($data->getActionType()){
 			case UseItemOnEntityTransactionData::ACTION_INTERACT:
+			case UseItemOnEntityTransactionData::ACTION_ITEM_INTERACT:
 				$this->player->interactEntity($target, $data->getClickPosition());
 				return true;
 			case UseItemOnEntityTransactionData::ACTION_ATTACK:
@@ -576,11 +669,26 @@ class InGamePacketHandler extends PacketHandler{
 		return false;
 	}
 
-	private function handleReleaseItemTransaction(ReleaseItemTransactionData $data) : bool{
-		$this->player->selectHotbarSlot($data->getHotbarSlot());
+	private function syncPredictedHunger() : void{
+		$hungerAttr = $this->player->getAttributeMap()->get(Attribute::HUNGER) ?? throw new AssumptionFailedError();
+		$hungerAttr->markSynchronized(false);
+	}
 
+	private function finishItemConsumption() : void{
+		if(!$this->player->consumeHeldItem()){
+			$this->syncPredictedHunger();
+		}
+		//Other timed actions like goat horns also end on the second click.
+		$this->player->setUsingItem(false);
+	}
+
+	private function handleReleaseItemTransaction(ReleaseItemTransactionData $data) : bool{
 		if($data->getActionType() === ReleaseItemTransactionData::ACTION_RELEASE){
 			$this->player->releaseHeldItem();
+			return true;
+		}
+		if($data->getActionType() === ReleaseItemTransactionData::ACTION_CONSUME){
+			$this->finishItemConsumption();
 			return true;
 		}
 
@@ -735,6 +843,9 @@ class InGamePacketHandler extends PacketHandler{
 			case PlayerAction::STOP_ITEM_USE_ON:
 				//TODO: this has no obvious use and seems only used for analytics in vanilla - ignore it
 				break;
+			case PlayerAction::SWAP_OFFHAND:
+				$this->handleOffHandSwap(null);
+				return true;
 			default:
 				$this->session->getLogger()->debug("Unhandled/unknown player action type " . $action);
 				return false;

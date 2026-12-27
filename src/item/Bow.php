@@ -82,7 +82,7 @@ class Bow extends Tool implements Releasable{
 		if($this->hasEnchantment(VanillaEnchantments::FLAME())){
 			$entity->setOnFire(intdiv($entity->getFireTicks(), 20) + 100);
 		}
-		$ev = new EntityShootBowEvent($player, $this, $entity, $baseForce * 3);
+		$ev = new EntityShootBowEvent($player, $this, $entity, $baseForce * 3, $player->getInteractionHand());
 
 		if($baseForce < 0.1 || $diff < 5 || $player->isSpectator()){
 			$ev->cancel();

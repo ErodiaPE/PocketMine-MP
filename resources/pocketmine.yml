@@ -22,6 +22,17 @@ settings:
   #It is recommended to avoid using development builds where possible.
   enable-dev-builds: false
 
+experiments:
+  #Use Bedrock experiment IDs and true or false. Restart the server after changing these settings.
+  #Allow players to swap hands and use any item in the off-hand. Also enables data_driven_vanilla_blocks_and_items.
+  offhand_parity: false
+  #The following switches enable client features for compatible packs and plugins.
+  #They do not load behaviour packs or change server-side collision boxes.
+  upcoming_creator_features: false
+  experimental_creator_cameras: false
+  voxel_shapes: false
+  #Other IDs may be added here. Plugins must provide any missing server-side mechanics.
+
 memory:
   #Global soft memory limit in megabytes. Set to 0 to disable
   #This will trigger low-memory-triggers and fire an event to free memory when the usage goes over this
