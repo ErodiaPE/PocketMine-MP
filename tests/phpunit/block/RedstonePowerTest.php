@@ -288,7 +288,7 @@ final class RedstonePowerTest extends TestCase{
 			->setPhase(SculkSensorPhase::ACTIVE)
 			->setOutputSignalStrength(7);
 		foreach(Facing::ALL as $face){
-			self::assertSame($face === Facing::WEST ? 0 : 7, RedstonePower::getOutput($sensor, $face));
+			self::assertSame($face === Facing::EAST ? 0 : 7, RedstonePower::getOutput($sensor, $face));
 			self::assertSame(0, RedstonePower::getOutput($sensor, $face, true));
 		}
 	}

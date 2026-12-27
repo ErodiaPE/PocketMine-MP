@@ -33,8 +33,4 @@ class BeeNest extends Beehive{
 	public function getDropsForCompatibleTool(Item $item) : array{
 		return [];
 	}
-
-	public function getFlameEncouragement() : int{
-		return 30;
-	}
 }

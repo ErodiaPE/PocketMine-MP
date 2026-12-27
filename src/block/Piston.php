@@ -26,7 +26,7 @@ namespace pocketmine\block;
 use pocketmine\block\tile\PistonArm as TilePistonArm;
 use pocketmine\block\utils\AnyFacing;
 use pocketmine\block\utils\AnyFacingTrait;
-use pocketmine\block\utils\PlayerLookFacingTrait;
+use pocketmine\block\utils\FacingTowardsPlayerTrait;
 use pocketmine\block\utils\RedstonePower;
 use pocketmine\item\Item;
 use pocketmine\math\AxisAlignedBB;
@@ -42,7 +42,7 @@ use function in_array;
 
 class Piston extends Transparent implements AnyFacing, Waterloggable{
 	use AnyFacingTrait;
-	use PlayerLookFacingTrait;
+	use FacingTowardsPlayerTrait;
 
 	private const UPDATE_DELAY = 2;
 	private const MAX_MOVED_BLOCKS = 12;
@@ -57,7 +57,7 @@ class Piston extends Transparent implements AnyFacing, Waterloggable{
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
 		if($player !== null){
-			$this->facing = Facing::opposite($this->getLookFacing($player));
+			$this->facing = $this->getFacingTowardsPlayer($blockReplace, $player);
 		}
 		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
 	}

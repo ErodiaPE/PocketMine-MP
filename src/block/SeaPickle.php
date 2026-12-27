@@ -23,14 +23,20 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
+use pocketmine\block\utils\StaticSupportTrait;
 use pocketmine\block\utils\SupportType;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\item\Item;
+use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 
 class SeaPickle extends Transparent implements Waterloggable{
+	use StaticSupportTrait {
+		canBePlacedAt as private canBePlacedOnSupport;
+	}
+
 	public const MIN_COUNT = 1;
 	public const MAX_COUNT = 4;
 
@@ -81,8 +87,11 @@ class SeaPickle extends Transparent implements Waterloggable{
 		if($blockReplace instanceof Water && !$blockReplace->canSupportAquaticPlants()){
 			return false;
 		}
-		//TODO: proper placement logic (needs a supporting face below)
-		return ($blockReplace instanceof SeaPickle && $blockReplace->count < self::MAX_COUNT) || parent::canBePlacedAt($blockReplace, $clickVector, $face, $isClickedBlock);
+		return ($blockReplace instanceof SeaPickle && $blockReplace->count < self::MAX_COUNT) || $this->canBePlacedOnSupport($blockReplace, $clickVector, $face, $isClickedBlock);
+	}
+
+	private function canBeSupportedAt(Block $block) : bool{
+		return $block->getAdjacentSupportType(Facing::DOWN)->hasCenterSupport();
 	}
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
@@ -105,5 +114,13 @@ class SeaPickle extends Transparent implements Waterloggable{
 
 	public function canBeFlowedInto() : bool{
 		return true;
+	}
+
+	public function getFlameEncouragement() : int{
+		return 15;
+	}
+
+	public function getFlammability() : int{
+		return 100;
 	}
 }

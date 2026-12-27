@@ -68,7 +68,7 @@ class TurtleEgg extends Transparent implements Waterloggable{
 
 	public function canBePlacedAt(Block $blockReplace, Vector3 $clickVector, int $face, bool $isClickedBlock) : bool{
 		return ($blockReplace instanceof TurtleEgg && $blockReplace->count < self::MAX_COUNT) ||
-			$this->canEggBePlacedAt($blockReplace, $clickVector, $face, $isClickedBlock);
+			($blockReplace->getSide(Facing::DOWN)->isFullCube() && $this->canEggBePlacedAt($blockReplace, $clickVector, $face, $isClickedBlock));
 	}
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{

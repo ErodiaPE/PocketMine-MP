@@ -215,6 +215,6 @@ class Scaffolding extends Transparent implements Fallable, Waterloggable{
 	}
 
 	public function getFlammability() : int{
-		return 60;
+		return 20;
 	}
 }

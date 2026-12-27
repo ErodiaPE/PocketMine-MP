@@ -67,12 +67,4 @@ class Target extends Opaque implements AnalogRedstoneSignalEmitter{
 			$this->position->getWorld()->setBlock($this->position, $this->setOutputSignalStrength(0));
 		}
 	}
-
-	public function getFlameEncouragement() : int{
-		return 15;
-	}
-
-	public function getFlammability() : int{
-		return 20;
-	}
 }

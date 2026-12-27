@@ -27,6 +27,7 @@ use pocketmine\block\utils\BlockEventHelper;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\entity\Entity;
 use pocketmine\item\Item;
+use pocketmine\math\Axis;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
@@ -107,19 +108,15 @@ class Vine extends Flowable implements Waterloggable{
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
 		$supportFace = Facing::opposite($face);
-		if($supportFace === Facing::DOWN || !$blockReplace->getSide($supportFace)->isFullCube()){
+		if(Facing::axis($face) === Axis::Y || !$blockReplace->getSide($supportFace)->isFullCube()){
 			return false;
 		}
 
 		$this->faces = $blockReplace instanceof Vine ? $blockReplace->faces : [];
-		if($supportFace !== Facing::UP){
-			if($this->hasFace($supportFace)){
-				return false;
-			}
-			$this->faces[$supportFace] = $supportFace;
-		}elseif($blockReplace instanceof Vine){
-			return false; // The ceiling face is implicit in Bedrock.
+		if($this->hasFace($supportFace)){
+			return false;
 		}
+		$this->faces[$supportFace] = $supportFace;
 
 		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
 	}

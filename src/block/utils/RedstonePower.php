@@ -72,7 +72,7 @@ final class RedstonePower{
 		if(!$source instanceof RedstoneSignalEmitter){
 			return 0;
 		}
-		if($source instanceof CalibratedSculkSensor && $source->getFacing() === $face){
+		if($source instanceof CalibratedSculkSensor && $source->getFacing() === Facing::opposite($face)){
 			return 0;
 		}
 		if($source instanceof RedstoneWire){

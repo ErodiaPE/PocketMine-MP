@@ -23,20 +23,26 @@ declare(strict_types=1);
 
 namespace pocketmine\block\utils;
 
+use pocketmine\block\Block;
 use pocketmine\math\Facing;
 use pocketmine\player\Player;
+use function abs;
 
-trait PlayerLookFacingTrait{
+trait FacingTowardsPlayerTrait{
 
-	/** Returns the face the player is mostly looking towards, including up and down. */
-	private function getLookFacing(Player $player) : int{
-		$pitch = $player->getLocation()->getPitch();
-		if($pitch > 45){
-			return Facing::DOWN;
+	/** Returns the face of the placed block that points towards the player, including up and down when close to it. */
+	private function getFacingTowardsPlayer(Block $blockReplace, Player $player) : int{
+		$pos = $blockReplace->getPosition();
+		$playerPos = $player->getPosition();
+		if(abs($playerPos->x - $pos->x) < 2 && abs($playerPos->z - $pos->z) < 2){
+			$y = $player->getEyePos()->y;
+			if($y - $pos->y > 2){
+				return Facing::UP;
+			}
+			if($pos->y - $y > 0){
+				return Facing::DOWN;
+			}
 		}
-		if($pitch < -45){
-			return Facing::UP;
-		}
-		return $player->getHorizontalFacing();
+		return Facing::opposite($player->getHorizontalFacing());
 	}
 }

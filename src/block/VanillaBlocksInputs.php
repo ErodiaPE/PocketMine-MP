@@ -375,7 +375,7 @@ final class VanillaBlocksInputs extends RegistrySource{
 		$quartzBreakInfo = new Info(BreakInfo::pickaxe(0.8, ToolTier::WOOD));
 		$smoothQuartzBreakInfo = new Info(BreakInfo::pickaxe(2.0, ToolTier::WOOD, 30.0));
 		self::register("quartz", fn(BID $id) => new Opaque($id, "Quartz Block", $quartzBreakInfo));
-		self::register("chiseled_quartz", fn(BID $id) => new SimplePillar($id, "Chiseled Quartz Block", $quartzBreakInfo));
+		self::register("chiseled_quartz", fn(BID $id) => new ChiseledQuartz($id, "Chiseled Quartz Block", $quartzBreakInfo));
 		self::register("quartz_pillar", fn(BID $id) => new SimplePillar($id, "Quartz Pillar", $quartzBreakInfo));
 		self::register("smooth_quartz", fn(BID $id) => new Opaque($id, "Smooth Quartz Block", $smoothQuartzBreakInfo));
 		self::register("quartz_bricks", fn(BID $id) => new Opaque($id, "Quartz Bricks", $quartzBreakInfo));
@@ -1041,7 +1041,7 @@ final class VanillaBlocksInputs extends RegistrySource{
 		self::register("polished_blackstone_brick_wall", fn(BID $id) => new Wall($id, $prefix("Wall"), $blackstoneBreakInfo));
 		self::register("cracked_polished_blackstone_bricks", fn(BID $id) => new Opaque($id, "Cracked Polished Blackstone Bricks", $blackstoneBreakInfo));
 
-		self::register("soul_torch", fn(BID $id) => new Torch($id, "Soul Torch", new Info(BreakInfo::instant())));
+		self::register("soul_torch", fn(BID $id) => new SoulTorch($id, "Soul Torch", new Info(BreakInfo::instant())));
 		self::register("soul_fire", fn(BID $id) => new SoulFire($id, "Soul Fire", new Info(BreakInfo::instant(), [Tags::FIRE])));
 
 		self::register("soul_soil", fn(BID $id) => new Opaque($id, "Soul Soil", new Info(BreakInfo::shovel(0.5))));
@@ -1142,7 +1142,7 @@ final class VanillaBlocksInputs extends RegistrySource{
 		self::register("chiseled_copper", fn(BID $id) => new Copper($id, "Chiseled Copper", $copperBreakInfo));
 		self::register("copper_grate", fn(BID $id) => new CopperGrate($id, "Copper Grate", $copperBreakInfo));
 		self::register("copper_chest", fn(BID $id) => new CopperChest($id, "Copper Chest", $copperBreakInfo), TileChest::class);
-		self::register("copper_golem_statue", fn(BID $id) => new CopperGolemStatue($id, "Copper Golem Statue", $copperBreakInfo), TileCopperGolemStatue::class);
+		self::register("copper_golem_statue", fn(BID $id) => new CopperGolemStatue($id, "Copper Golem Statue", new Info(BreakInfo::pickaxe(3.0, null, 30.0))), TileCopperGolemStatue::class);
 		self::register("cut_copper", fn(BID $id) => new Copper($id, "Cut Copper Block", $copperBreakInfo));
 		self::register("cut_copper_slab", fn(BID $id) => new CopperSlab($id, "Cut Copper Slab", $copperBreakInfo));
 		self::register("cut_copper_stairs", fn(BID $id) => new CopperStairs($id, "Cut Copper Stairs", $copperBreakInfo));
@@ -1241,15 +1241,15 @@ final class VanillaBlocksInputs extends RegistrySource{
 
 	private function registerDecorativeBlocks() : void{
 		$calciteInfo = new Info(BreakInfo::pickaxe(0.75, ToolTier::WOOD));
-		$iceInfo = new Info(BreakInfo::pickaxe(0.5));
-		$snowInfo = new Info(BreakInfo::shovel(0.5));
+		$iceInfo = new Info(BreakInfo::pickaxe(0.5, ToolTier::WOOD));
+		$snowInfo = new Info(BreakInfo::shovel(0.5, ToolTier::WOOD));
 
 		self::register("calcite_pillar", fn(BID $id) => new SimplePillar($id, "Calcite Pillar", $calciteInfo));
 		self::register("calcite_slab", fn(BID $id) => new Slab($id, "Calcite", $calciteInfo));
 		self::register("calcite_stairs", fn(BID $id) => new Stair($id, "Calcite Stairs", $calciteInfo));
 		self::register("calcite_wall", fn(BID $id) => new Wall($id, "Calcite Wall", $calciteInfo));
 		self::register("chiseled_packed_ice", fn(BID $id) => new Opaque($id, "Chiseled Packed Ice", $iceInfo));
-		self::register("chiseled_soulshale", fn(BID $id) => new Opaque($id, "Chiseled Soulshale", new Info(BreakInfo::pickaxe(2.0, ToolTier::WOOD, 30.0))));
+		self::register("chiseled_soulshale", fn(BID $id) => new Opaque($id, "Chiseled Soulshale", new Info(BreakInfo::pickaxe(2.0, null, 30.0))));
 		self::register("packed_ice_bricks", fn(BID $id) => new Opaque($id, "Packed Ice Bricks", $iceInfo));
 		self::register("packed_ice_brick_slab", fn(BID $id) => new Slab($id, "Packed Ice Brick", $iceInfo));
 		self::register("packed_ice_brick_stairs", fn(BID $id) => new Stair($id, "Packed Ice Brick Stairs", $iceInfo));
@@ -1271,7 +1271,7 @@ final class VanillaBlocksInputs extends RegistrySource{
 	private function registerMechanismBlocks() : void{
 		$pistonInfo = new Info(BreakInfo::pickaxe(1.5));
 
-		self::register("crafter", fn(BID $id) => new Crafter($id, "Crafter", new Info(BreakInfo::pickaxe(1.5, ToolTier::WOOD, 17.5))), TileCrafter::class);
+		self::register("crafter", fn(BID $id) => new Crafter($id, "Crafter", new Info(BreakInfo::pickaxe(1.5, null, 17.5))), TileCrafter::class);
 		self::register("dispenser", fn(BID $id) => new Dispenser($id, "Dispenser", new Info(BreakInfo::pickaxe(3.5, ToolTier::WOOD))), TileDispenser::class);
 		self::register("dropper", fn(BID $id) => new Dropper($id, "Dropper", new Info(BreakInfo::pickaxe(3.5, ToolTier::WOOD))), TileDropper::class);
 		self::register("moving_block", fn(BID $id) => new MovingBlock($id, "Moving Block", new Info(BreakInfo::indestructible(0.0))), TileMovingBlock::class);

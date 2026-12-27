@@ -25,12 +25,13 @@ namespace pocketmine\block;
 
 use pocketmine\block\utils\AnyFacing;
 use pocketmine\block\utils\AnyFacingTrait;
-use pocketmine\block\utils\PlayerLookFacingTrait;
+use pocketmine\block\utils\FacingTowardsPlayerTrait;
 use pocketmine\block\utils\PoweredByRedstone;
 use pocketmine\block\utils\PoweredByRedstoneTrait;
 use pocketmine\block\utils\RedstoneSignalEmitter;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\item\Item;
+use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
@@ -38,7 +39,7 @@ use pocketmine\world\BlockTransaction;
 /** The facing is the observing side. The output is on the opposite side. */
 class Observer extends Opaque implements AnyFacing, PoweredByRedstone, RedstoneSignalEmitter{
 	use AnyFacingTrait;
-	use PlayerLookFacingTrait;
+	use FacingTowardsPlayerTrait;
 	use PoweredByRedstoneTrait;
 
 	protected function describeBlockOnlyState(RuntimeDataDescriber $w) : void{
@@ -63,7 +64,7 @@ class Observer extends Opaque implements AnyFacing, PoweredByRedstone, RedstoneS
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
 		if($player !== null){
-			$this->facing = $this->getLookFacing($player);
+			$this->facing = Facing::opposite($this->getFacingTowardsPlayer($blockReplace, $player));
 		}
 		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
 	}

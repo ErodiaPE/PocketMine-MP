@@ -66,9 +66,12 @@ final class WallHangingSign extends BaseSign implements HorizontalFacing{
 		}
 
 		$this->facing = Facing::rotateY(Facing::opposite($direction), clockwise: true);
-		//the front should always face the player if possible
-		if($this->facing === $player->getHorizontalFacing()){
-			$this->facing = Facing::opposite($this->facing);
+		//the front faces the player, however slightly they are turned towards one side
+		$look = $player->getDirectionVector();
+		if(Facing::axis($this->facing) === Axis::X){
+			$this->facing = $look->x > 1e-6 ? Facing::WEST : Facing::EAST;
+		}else{
+			$this->facing = $look->z > 1e-6 ? Facing::NORTH : Facing::SOUTH;
 		}
 
 		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);

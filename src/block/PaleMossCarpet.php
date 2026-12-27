@@ -173,7 +173,11 @@ class PaleMossCarpet extends Flowable implements Waterloggable{
 		return $this->top ? [] : [$this->asItem()];
 	}
 
-	public function getFlameEncouragement() : int{ return 5; }
+	public function getFlameEncouragement() : int{
+		return 15;
+	}
 
-	public function getFlammability() : int{ return 100; }
+	public function getFlammability() : int{
+		return 100;
+	}
 }

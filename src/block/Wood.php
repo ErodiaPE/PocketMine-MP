@@ -26,6 +26,7 @@ namespace pocketmine\block;
 use pocketmine\block\utils\PillarRotation;
 use pocketmine\block\utils\PillarRotationTrait;
 use pocketmine\block\utils\WoodMaterial;
+use pocketmine\block\utils\WoodType;
 use pocketmine\block\utils\WoodTypeTrait;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\item\Axe;
@@ -61,6 +62,9 @@ class Wood extends Opaque implements PillarRotation, WoodMaterial{
 	}
 
 	public function getFlammability() : int{
+		if($this->woodType === WoodType::BAMBOO){
+			return 20;
+		}
 		return $this->woodType->isFlammable() ? 5 : 0;
 	}
 

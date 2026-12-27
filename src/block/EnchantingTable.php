@@ -33,6 +33,10 @@ use pocketmine\player\Player;
 
 class EnchantingTable extends Transparent implements Waterloggable{
 
+	public function getLightLevel() : int{
+		return 7;
+	}
+
 	protected function recalculateCollisionBoxes() : array{
 		return [AxisAlignedBB::one()->trim(Facing::UP, 0.25)];
 	}

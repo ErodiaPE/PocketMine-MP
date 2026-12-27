@@ -28,7 +28,7 @@ namespace pocketmine\block;
 
 use pocketmine\block\utils\AnyFacing;
 use pocketmine\block\utils\AnyFacingTrait;
-use pocketmine\block\utils\PlayerLookFacingTrait;
+use pocketmine\block\utils\FacingTowardsPlayerTrait;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\item\Item;
 use pocketmine\math\Vector3;
@@ -38,7 +38,7 @@ use pocketmine\world\BlockTransaction;
 /** Stores the orientation and conditional flag. Commands in imported worlds are never run. */
 class CommandBlock extends Opaque implements AnyFacing{
 	use AnyFacingTrait;
-	use PlayerLookFacingTrait;
+	use FacingTowardsPlayerTrait;
 
 	private bool $conditional = false;
 
@@ -57,7 +57,7 @@ class CommandBlock extends Opaque implements AnyFacing{
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
 		if($player !== null){
-			$this->facing = $this->getLookFacing($player);
+			$this->facing = $this->getFacingTowardsPlayer($blockReplace, $player);
 		}
 		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
 	}

@@ -39,8 +39,4 @@ class MossCarpet extends Flowable implements Waterloggable{
 	private function canBeSupportedAt(Block $block) : bool{
 		return $block->getSide(Facing::DOWN)->getTypeId() !== BlockTypeIds::AIR;
 	}
-
-	public function getFlameEncouragement() : int{ return 5; }
-
-	public function getFlammability() : int{ return 100; }
 }
