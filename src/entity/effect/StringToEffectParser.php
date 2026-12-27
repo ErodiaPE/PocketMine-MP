@@ -43,9 +43,11 @@ final class StringToEffectParser extends StringToTParser{
 		$result->register("darkness", fn() => VanillaEffects::DARKNESS());
 		$result->register("fatal_poison", fn() => VanillaEffects::FATAL_POISON());
 		$result->register("fire_resistance", fn() => VanillaEffects::FIRE_RESISTANCE());
+		$result->register("freezing", fn() => VanillaEffects::FREEZING());
 		$result->register("haste", fn() => VanillaEffects::HASTE());
 		$result->register("health_boost", fn() => VanillaEffects::HEALTH_BOOST());
 		$result->register("hunger", fn() => VanillaEffects::HUNGER());
+		$result->register("infested", fn() => VanillaEffects::INFESTED());
 		$result->register("instant_damage", fn() => VanillaEffects::INSTANT_DAMAGE());
 		$result->register("instant_health", fn() => VanillaEffects::INSTANT_HEALTH());
 		$result->register("invisibility", fn() => VanillaEffects::INVISIBILITY());
@@ -54,6 +56,7 @@ final class StringToEffectParser extends StringToTParser{
 		$result->register("mining_fatigue", fn() => VanillaEffects::MINING_FATIGUE());
 		$result->register("nausea", fn() => VanillaEffects::NAUSEA());
 		$result->register("night_vision", fn() => VanillaEffects::NIGHT_VISION());
+		$result->register("oozing", fn() => VanillaEffects::OOZING());
 		$result->register("poison", fn() => VanillaEffects::POISON());
 		$result->register("regeneration", fn() => VanillaEffects::REGENERATION());
 		$result->register("resistance", fn() => VanillaEffects::RESISTANCE());
@@ -64,6 +67,8 @@ final class StringToEffectParser extends StringToTParser{
 		$result->register("strength", fn() => VanillaEffects::STRENGTH());
 		$result->register("water_breathing", fn() => VanillaEffects::WATER_BREATHING());
 		$result->register("weakness", fn() => VanillaEffects::WEAKNESS());
+		$result->register("weaving", fn() => VanillaEffects::WEAVING());
+		$result->register("wind_charged", fn() => VanillaEffects::WIND_CHARGED());
 		$result->register("wither", fn() => VanillaEffects::WITHER());
 
 		return $result;

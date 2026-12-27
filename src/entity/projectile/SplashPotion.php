@@ -98,6 +98,11 @@ class SplashPotion extends Throwable{
 
 		if(!$this->willLinger()){
 			if($hasEffects){
+				$durationMultiplier = match($this->potionType){
+					PotionType::WIND_CHARGED, PotionType::WEAVING, PotionType::OOZING, PotionType::INFESTED,
+					PotionType::FREEZING, PotionType::LONG_FREEZING => 1.0,
+					default => 0.75
+				};
 				foreach($this->getWorld()->getCollidingEntities($this->boundingBox->expandedCopy(4.125, 2.125, 4.125), $this) as $entity){
 					if($entity instanceof Living){
 						$distanceSquared = $entity->getEyePos()->distanceSquared($this->location);
@@ -114,7 +119,7 @@ class SplashPotion extends Throwable{
 							//getPotionEffects() is used to get COPIES to avoid accidentally modifying the same effect instance already applied to another entity
 
 							if(!($effect->getType() instanceof InstantEffect)){
-								$newDuration = (int) round($effect->getDuration() * 0.75 * $distanceMultiplier);
+								$newDuration = (int) round($effect->getDuration() * $durationMultiplier * $distanceMultiplier);
 								if($newDuration < 20){
 									continue;
 								}

@@ -122,4 +122,12 @@ class Effect{
 	public function remove(Living $entity, EffectInstance $instance) : void{
 
 	}
+
+	/**
+	 * Replaces an active instance with a new instance of the same effect type.
+	 */
+	public function refresh(Living $entity, EffectInstance $oldEffect, EffectInstance $newEffect) : void{
+		$this->remove($entity, $oldEffect);
+		$this->add($entity, $newEffect);
+	}
 }

@@ -663,6 +663,10 @@ abstract class Living extends Entity{
 			return;
 		}
 
+		if($this->effectManager->has(VanillaEffects::INFESTED())){
+			VanillaEffects::INFESTED()->onHurt($this);
+		}
+
 		// A stronger hit during immunity restarts the window, but doesn't repeat the initial knockback.
 		$firstHit = $this->attackTime <= 0;
 		$this->attackTime = $source->getAttackCooldown();
@@ -751,6 +755,31 @@ abstract class Living extends Entity{
 	/** The vanilla looting_enchant function rounds a continuous roll, so the two endpoints have half the weight. */
 	protected function getLootingBonus(int $level) : int{
 		return $level > 0 ? (int) round(Utils::getRandomFloat() * $level) : 0;
+	}
+
+	public function kill() : void{
+		if(!$this->isAlive()){
+			return;
+		}
+
+		$wind = $this->effectManager->has(VanillaEffects::WIND_CHARGED());
+		$weaving = $this->effectManager->has(VanillaEffects::WEAVING());
+		$oozing = $this->effectManager->has(VanillaEffects::OOZING());
+		$position = $wind || $weaving || $oozing ? $this->getPosition() : null;
+		parent::kill();
+
+		if($position === null || !$position->isValid()){
+			return;
+		}
+		if($wind){
+			VanillaEffects::WIND_CHARGED()->onDeath($this, $position);
+		}
+		if($weaving){
+			VanillaEffects::WEAVING()->onDeath($position);
+		}
+		if($oozing){
+			VanillaEffects::OOZING()->onDeath($this, $position);
+		}
 	}
 
 	protected function onDeath() : void{

@@ -28,12 +28,11 @@ use pocketmine\entity\effect\EffectInstance;
 use pocketmine\entity\effect\VanillaEffects as Effects;
 use pocketmine\item\PotionType as Potion;
 use function array_map;
-use function in_array;
 
 final class PotionTypeTest extends TestCase{
 
 	public function testImplementedDrinkablePotionEffectsMatchBedrock() : void{
-		// Effect types, durations in ticks and amplifiers measured on Bedrock 1.26.70.3.
+		// Effect types, durations in ticks and amplifiers for Bedrock 1.26.70.3.
 		$expected = [];
 		foreach([Potion::WATER, Potion::MUNDANE, Potion::LONG_MUNDANE, Potion::THICK, Potion::AWKWARD] as $potion){
 			$expected[$potion->name] = [];
@@ -55,6 +54,11 @@ final class PotionTypeTest extends TestCase{
 			[Effects::WEAKNESS(), [[Potion::WEAKNESS, 1800], [Potion::LONG_WEAKNESS, 4800]]],
 			[Effects::WITHER(), [[Potion::WITHER, 800, 1]]],
 			[Effects::SLOW_FALLING(), [[Potion::SLOW_FALLING, 1800], [Potion::LONG_SLOW_FALLING, 4800]]],
+			[Effects::WIND_CHARGED(), [[Potion::WIND_CHARGED, 3600]]],
+			[Effects::WEAVING(), [[Potion::WEAVING, 3600]]],
+			[Effects::OOZING(), [[Potion::OOZING, 3600]]],
+			[Effects::INFESTED(), [[Potion::INFESTED, 3600]]],
+			[Effects::FREEZING(), [[Potion::FREEZING, 900], [Potion::LONG_FREEZING, 1800]]],
 		] as [$effect, $variants]){
 			foreach($variants as $variant){
 				[$potion, $duration] = $variant;
@@ -73,17 +77,7 @@ final class PotionTypeTest extends TestCase{
 			];
 		}
 
-		// These types currently have Bedrock IDs only. Move each into the
-		// measured cases above when the engine implements its effect.
-		$pending = [
-			Potion::WIND_CHARGED, Potion::WEAVING, Potion::OOZING,
-			Potion::INFESTED, Potion::FREEZING, Potion::LONG_FREEZING
-		];
 		foreach(Potion::cases() as $potion){
-			if(in_array($potion, $pending, true)){
-				self::assertSame([], $potion->getEffects(), $potion->name);
-				continue;
-			}
 			self::assertArrayHasKey($potion->name, $expected);
 			$actual = array_map(
 				static fn(EffectInstance $instance) => [$instance->getType(), $instance->getDuration(), $instance->getAmplifier()],

@@ -63,5 +63,10 @@ final class EffectIdMap{
 		//TODO: BAD_OMEN
 		//TODO: VILLAGE_HERO
 		$this->register(EffectIds::DARKNESS, VanillaEffects::DARKNESS());
+		$this->register(EffectIds::WIND_CHARGED, VanillaEffects::WIND_CHARGED());
+		$this->register(EffectIds::WEAVING, VanillaEffects::WEAVING());
+		$this->register(EffectIds::OOZING, VanillaEffects::OOZING());
+		$this->register(EffectIds::INFESTED, VanillaEffects::INFESTED());
+		$this->register(EffectIds::FREEZING, VanillaEffects::FREEZING());
 	}
 }

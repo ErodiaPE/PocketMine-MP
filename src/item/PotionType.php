@@ -267,13 +267,24 @@ enum PotionType{
 			self::STRONG_SLOWNESS => ["Strong Slowness", fn() => [
 				new EffectInstance(VanillaEffects::SLOWNESS(), 20 * 20, 3)
 			]],
-			//TODO: these effects don't exist in the engine yet
-			self::WIND_CHARGED => ["Wind Charging", fn() => []],
-			self::WEAVING => ["Weaving", fn() => []],
-			self::OOZING => ["Oozing", fn() => []],
-			self::INFESTED => ["Infestation", fn() => []],
-			self::FREEZING => ["Freezing", fn() => []],
-			self::LONG_FREEZING => ["Long Freezing", fn() => []]
+			self::WIND_CHARGED => ["Wind Charging", fn() => [
+				new EffectInstance(VanillaEffects::WIND_CHARGED(), 3600)
+			]],
+			self::WEAVING => ["Weaving", fn() => [
+				new EffectInstance(VanillaEffects::WEAVING(), 3600)
+			]],
+			self::OOZING => ["Oozing", fn() => [
+				new EffectInstance(VanillaEffects::OOZING(), 3600)
+			]],
+			self::INFESTED => ["Infestation", fn() => [
+				new EffectInstance(VanillaEffects::INFESTED(), 3600)
+			]],
+			self::FREEZING => ["Freezing", fn() => [
+				new EffectInstance(VanillaEffects::FREEZING(), 900)
+			]],
+			self::LONG_FREEZING => ["Long Freezing", fn() => [
+				new EffectInstance(VanillaEffects::FREEZING(), 1800)
+			]]
 		};
 	}
 
