@@ -121,9 +121,9 @@ class ExperienceManager{
 	public function getRemainderXp() : int{
 		$level = $this->getXpLevel();
 		$progress = $this->getXpProgress();
-		// Allow for rounding when saving XpP as float32 or subtracting the level
-		// from a double in setCurrentTotalXp(). Otherwise truncate fractional XP.
-		$tolerance = max($progress * 2 ** -24, $level * PHP_FLOAT_EPSILON);
+		// Subtracting the level from a double in setCurrentTotalXp() and then
+		// saving XpP as float32 can both round down. Allow for both errors.
+		$tolerance = $level * PHP_FLOAT_EPSILON + $progress * 2 ** -24;
 		return (int) (ExperienceUtils::getXpToCompleteLevel($level) * ($progress + $tolerance));
 	}
 

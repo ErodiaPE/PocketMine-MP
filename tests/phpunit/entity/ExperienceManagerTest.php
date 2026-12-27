@@ -51,6 +51,7 @@ final class ExperienceManagerTest extends TestCase{
 			"level 31" => [1507, 31, 0, 121],
 			"partway through level 31" => [1567, 31, 60, 121],
 			"level 32" => [1628, 32, 0, 130],
+			"combined level and save rounding" => [14791208, 1831, 1, 16321],
 			"maximum lifetime XP" => [Limits::INT32_MAX, 21863, 75704, 196609],
 		];
 	}
