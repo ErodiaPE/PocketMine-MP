@@ -28,7 +28,7 @@ use pocketmine\block\utils\MultiAnySupportTrait;
 use pocketmine\block\utils\SupportType;
 use pocketmine\item\Item;
 
-final class SculkVein extends Transparent implements MultiAnyFacing{
+final class SculkVein extends Transparent implements MultiAnyFacing, Waterloggable{
 	use MultiAnySupportTrait;
 
 	public function isSolid() : bool{

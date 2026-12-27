@@ -33,7 +33,7 @@ use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 
-abstract class BaseCake extends Transparent implements FoodSource{
+abstract class BaseCake extends Transparent implements FoodSource, Waterloggable{
 	use StaticSupportTrait;
 
 	public function getSupportType(int $facing) : SupportType{

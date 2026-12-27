@@ -74,7 +74,8 @@ class Main extends PluginBase implements Listener{
 				}
 			),
 			new ProjectileTest($this),
-			new FishingTest($this)
+			new FishingTest($this),
+			new WaterloggingTest($this)
 		];
 	}
 

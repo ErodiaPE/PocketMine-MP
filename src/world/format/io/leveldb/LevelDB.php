@@ -24,6 +24,8 @@ declare(strict_types=1);
 namespace pocketmine\world\format\io\leveldb;
 
 use pocketmine\block\Block;
+use pocketmine\block\BlockTypeIds;
+use pocketmine\block\VanillaBlocks;
 use pocketmine\data\bedrock\BiomeIds;
 use pocketmine\data\bedrock\block\BlockStateDeserializeException;
 use pocketmine\data\bedrock\block\convert\BlockStateToObjectDeserializer;
@@ -722,9 +724,44 @@ class LevelDB extends BaseWorldProvider implements WritableWorldProvider{
 				$biomeArrays[$y],
 				new \PrefixedLogger($logger, "Subchunk y=$y v$subChunkVersion")
 			);
+			if(self::restoreAquaticPlantWater($subChunks[$y])){
+				$hasBeenUpgraded = true;
+			}
 		}
 
 		return $subChunks;
+	}
+
+	/** Older PocketMine worlds stored kelp and seagrass in place of their water source. */
+	private static function restoreAquaticPlantWater(SubChunk $section) : bool{
+		$baseLayer = $section->getBlockLayersReadOnly()[0] ?? null;
+		if($baseLayer === null){
+			return false;
+		}
+		$plants = [];
+		foreach($baseLayer->getPalette() as $state){
+			$type = $state >> Block::INTERNAL_STATE_DATA_BITS;
+			if($type === BlockTypeIds::KELP || $type === BlockTypeIds::SEAGRASS){
+				$plants[$state] = true;
+			}
+		}
+		if($plants === []){
+			return false;
+		}
+		$water = VanillaBlocks::WATER()->setStill()->getStateId();
+		$empty = $section->getEmptyBlockId();
+		$restored = false;
+		for($x = 0; $x < SubChunk::EDGE_LENGTH; ++$x){
+			for($z = 0; $z < SubChunk::EDGE_LENGTH; ++$z){
+				for($y = 0; $y < SubChunk::EDGE_LENGTH; ++$y){
+					if(isset($plants[$baseLayer->get($x, $y, $z)]) && $section->getExtraBlockStateId($x, $y, $z) === $empty){
+						$section->setExtraBlockStateId($x, $y, $z, $water);
+						$restored = true;
+					}
+				}
+			}
+		}
+		return $restored;
 	}
 
 	/**

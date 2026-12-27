@@ -42,7 +42,7 @@ use function max;
 use function min;
 use function mt_rand;
 
-class Leaves extends Transparent{
+class Leaves extends Transparent implements Waterloggable{
 	private const MAX_LOG_DISTANCE = 4;
 
 	protected LeavesType $leavesType; //immutable for now

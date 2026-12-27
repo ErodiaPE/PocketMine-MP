@@ -51,7 +51,7 @@ use pocketmine\world\Position;
 use function count;
 use function min;
 
-class Hopper extends Transparent implements PoweredByRedstone{
+class Hopper extends Transparent implements PoweredByRedstone, Waterloggable{
 	use PoweredByRedstoneTrait;
 
 	private int $facing = Facing::DOWN;

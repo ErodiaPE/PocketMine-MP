@@ -40,7 +40,7 @@ use function mt_rand;
 /**
  * Either planted on the ground like a sapling, or hanging under mangrove leaves while it matures.
  */
-class MangrovePropagule extends Flowable{
+class MangrovePropagule extends Flowable implements FlowingWaterloggable{
 	use StaticSupportTrait;
 
 	public const MAX_STAGE = 4;

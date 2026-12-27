@@ -32,7 +32,7 @@ use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 
-class Chalkboard extends Flowable{
+class Chalkboard extends Flowable implements Waterloggable{
 	use SignLikeRotationTrait;
 
 	public function place(BlockTransaction $tx, Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, ?Player $player = null) : bool{
@@ -40,5 +40,9 @@ class Chalkboard extends Flowable{
 			$this->setRotation(self::getRotationFromYaw($player->getLocation()->getYaw()));
 		}
 		return parent::place($tx, $item, $blockReplace, $blockClicked, $face, $clickVector, $player);
+	}
+
+	public function canBeFlowedInto() : bool{
+		return false;
 	}
 }

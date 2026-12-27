@@ -50,8 +50,7 @@ trait CrackableEggTrait{
 	}
 
 	public function canBePlacedAt(Block $blockReplace, Vector3 $clickVector, int $face, bool $isClickedBlock) : bool{
-		//eggs can't be waterlogged, so don't let them destroy water sources
-		return !($blockReplace instanceof Water && $blockReplace->isSource()) &&
+		return ($this->canBeWaterlogged() || !($blockReplace instanceof Water && $blockReplace->isSource())) &&
 			parent::canBePlacedAt($blockReplace, $clickVector, $face, $isClickedBlock);
 	}
 

@@ -140,6 +140,13 @@ abstract class Liquid extends Transparent{
 		return $this;
 	}
 
+	private function getFlowBlock(Block $block, ?int $exitFace = null) : Block{
+		if($this instanceof Water && $block->canBeWaterlogged() && ($exitFace === null || !$block->blocksWaterFlow($exitFace))){
+			return $block->getWater() ?? $block;
+		}
+		return $block;
+	}
+
 	protected function getEffectiveFlowDecay(Block $block) : int{
 		if(!($block instanceof Liquid) || !$block->hasSameTypeId($this)){
 			return -1;
@@ -170,7 +177,11 @@ abstract class Liquid extends Transparent{
 
 		$world = $this->position->getWorld();
 
+		$host = $this instanceof Water ? $world->getBlockAt($x, $y, $z) : null;
 		foreach(Facing::HORIZONTAL as $j){
+			if($host?->blocksWaterFlow($j) === true){
+				continue;
+			}
 			[$dx, $dy, $dz] = Facing::OFFSET[$j];
 
 			$sideX = $x + $dx;
@@ -178,14 +189,14 @@ abstract class Liquid extends Transparent{
 			$sideZ = $z + $dz;
 
 			$sideBlock = $world->getBlockAt($sideX, $sideY, $sideZ);
-			$blockDecay = $this->getEffectiveFlowDecay($sideBlock);
+			$blockDecay = $this->getEffectiveFlowDecay($this->getFlowBlock($sideBlock, Facing::opposite($j)));
 
 			if($blockDecay < 0){
-				if(!$sideBlock->canBeFlowedInto()){
+				if(!$this->canFlowInto($sideBlock)){
 					continue;
 				}
 
-				$blockDecay = $this->getEffectiveFlowDecay($world->getBlockAt($sideX, $sideY - 1, $sideZ));
+				$blockDecay = $this->getEffectiveFlowDecay($this->getFlowBlock($world->getBlockAt($sideX, $sideY - 1, $sideZ)));
 
 				if($blockDecay >= 0){
 					$realDecay = $blockDecay - ($decay - 8);
@@ -263,10 +274,11 @@ abstract class Liquid extends Transparent{
 		if(!$this->isSource()){
 			$smallestFlowDecay = -100;
 			$this->adjacentSources = 0;
-			$smallestFlowDecay = $this->getSmallestFlowDecay($world->getBlockAt($x, $y, $z - 1), $smallestFlowDecay);
-			$smallestFlowDecay = $this->getSmallestFlowDecay($world->getBlockAt($x, $y, $z + 1), $smallestFlowDecay);
-			$smallestFlowDecay = $this->getSmallestFlowDecay($world->getBlockAt($x - 1, $y, $z), $smallestFlowDecay);
-			$smallestFlowDecay = $this->getSmallestFlowDecay($world->getBlockAt($x + 1, $y, $z), $smallestFlowDecay);
+			foreach(Facing::HORIZONTAL as $face){
+				[$dx, , $dz] = Facing::OFFSET[$face];
+				$side = $this->getFlowBlock($world->getBlockAt($x + $dx, $y, $z + $dz), Facing::opposite($face));
+				$smallestFlowDecay = $this->getSmallestFlowDecay($side, $smallestFlowDecay);
+			}
 
 			$newDecay = $smallestFlowDecay + $multiplier;
 			$falling = false;
@@ -275,13 +287,13 @@ abstract class Liquid extends Transparent{
 				$newDecay = -1;
 			}
 
-			if($this->getEffectiveFlowDecay($world->getBlockAt($x, $y + 1, $z)) >= 0){
+			if($this->getEffectiveFlowDecay($this->getFlowBlock($world->getBlockAt($x, $y + 1, $z), Facing::DOWN)) >= 0){
 				$falling = true;
 			}
 
 			$minAdjacentSources = $this->getMinAdjacentSourcesToFormSource();
 			if($minAdjacentSources !== null && $this->adjacentSources >= $minAdjacentSources){
-				$bottomBlock = $world->getBlockAt($x, $y - 1, $z);
+				$bottomBlock = $this->getFlowBlock($world->getBlockAt($x, $y - 1, $z));
 				if($bottomBlock->isSolid() || ($bottomBlock instanceof Liquid && $bottomBlock->hasSameTypeId($this) && $bottomBlock->isSource())){
 					$newDecay = 0;
 					$falling = false;
@@ -289,22 +301,35 @@ abstract class Liquid extends Transparent{
 			}
 
 			if($falling !== $this->falling || (!$falling && $newDecay !== $this->decay)){
+				$waterlogged = $this instanceof Water && $world->getWaterloggingAt($x, $y, $z) !== null;
 				if(!$falling && $newDecay < 0){
-					$world->setBlockAt($x, $y, $z, VanillaBlocks::AIR());
+					if($waterlogged){
+						$world->setWaterloggingAt($x, $y, $z, null);
+					}else{
+						$world->setBlockAt($x, $y, $z, VanillaBlocks::AIR());
+					}
 					return;
 				}
 
 				$this->falling = $falling;
 				$this->decay = $falling ? 0 : $newDecay;
-				$world->setBlockAt($x, $y, $z, $this); //local block update will cause an update to be scheduled
+				if($waterlogged){
+					$world->setWaterloggingAt($x, $y, $z, $this);
+				}else{
+					$world->setBlockAt($x, $y, $z, $this);
+				}
 			}
 		}
 
 		$bottomBlock = $world->getBlockAt($x, $y - 1, $z);
 
-		$this->flowIntoBlock($bottomBlock, 0, true);
+		$host = $this instanceof Water ? $world->getBlockAt($x, $y, $z) : null;
+		$blockedBelow = $host?->blocksWaterFlow(Facing::DOWN) === true;
+		if(!$blockedBelow){
+			$this->flowIntoBlock($bottomBlock, 0, true);
+		}
 
-		if($this->isSource() || !$bottomBlock->canBeFlowedInto()){
+		if($this->isSource() || $blockedBelow || !($bottomBlock instanceof Liquid || $this->canFlowInto($bottomBlock))){
 			if($this->falling){
 				$adjacentDecay = 1; //falling liquid behaves like source block
 			}else{
@@ -313,7 +338,7 @@ abstract class Liquid extends Transparent{
 
 			if($adjacentDecay <= self::MAX_DECAY && $this->canFlowSideways($world, $x, $y, $z)){
 				$calculator = new MinimumCostFlowCalculator($world, $this->getFlowDecayPerBlock(), $this->canFlowInto(...));
-				foreach($calculator->getOptimalFlowDirections($x, $y, $z) as $facing){
+				foreach($calculator->getOptimalFlowDirections($x, $y, $z, $host) as $facing){
 					[$dx, $dy, $dz] = Facing::OFFSET[$facing];
 					$this->flowIntoBlock($world->getBlockAt($x + $dx, $y + $dy, $z + $dz), $adjacentDecay, false);
 				}
@@ -343,7 +368,7 @@ abstract class Liquid extends Transparent{
 	}
 
 	protected function flowIntoBlock(Block $block, int $newFlowDecay, bool $falling) : void{
-		if($this->canFlowInto($block) && !($block instanceof Liquid)){
+		if($this->canFlowInto($block) && !($this->getFlowBlock($block) instanceof Liquid)){
 			$new = clone $this;
 			$new->falling = $falling;
 			$new->decay = $falling ? 0 : $newFlowDecay;
@@ -352,11 +377,17 @@ abstract class Liquid extends Transparent{
 			$ev->call();
 			if(!$ev->isCancelled()){
 				$world = $this->position->getWorld();
+				$result = $ev->getNewState();
+				if($result instanceof Water && $block instanceof FlowingWaterloggable){
+					$pos = $block->position;
+					$world->setWaterloggingAt($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ(), $result);
+					return;
+				}
 				if($block->getTypeId() !== BlockTypeIds::AIR){
 					$world->useBreakOn($block->position);
 				}
 
-				$world->setBlock($block->position, $ev->getNewState());
+				$world->setBlock($block->position, $result);
 			}
 		}
 	}
@@ -390,9 +421,16 @@ abstract class Liquid extends Transparent{
 	}
 
 	protected function canFlowInto(Block $block) : bool{
-		return
-			$this->position->getWorld()->isInWorld($block->position->x, $block->position->y, $block->position->z) &&
-			$block->canBeFlowedInto() &&
+		if(!$this->position->getWorld()->isInWorld($block->position->x, $block->position->y, $block->position->z)){
+			return false;
+		}
+		if($block->canBeWaterlogged()){
+			if(($water = $block->getWater()) !== null && (!$this instanceof Water || $water->isSource())){
+				return false;
+			}
+			return ($this instanceof Water && $block instanceof FlowingWaterloggable) || $block->canBeFlowedInto();
+		}
+		return $block->canBeFlowedInto() &&
 			!($block instanceof Liquid && $block->isSource()); //TODO: I think this should only be liquids of the same type
 	}
 }

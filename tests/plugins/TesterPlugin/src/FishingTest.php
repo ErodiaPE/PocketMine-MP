@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pmmp\TesterPlugin;
 
+use pocketmine\block\utils\SlabType;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\block\Water;
 use pocketmine\entity\Entity;
@@ -94,6 +95,8 @@ final class FishingTest extends Test{
 				$world->setBlock($position, $block, false);
 			}
 
+			$this->checkWaterloggedSlabs($player, new Location($x + 0.5, $y + 1.25, $z + 0.5, $world, 0, 0));
+
 			if(!$player->useHeldItem()){
 				throw new TestFailedException("Failed to cast the fishing rod");
 			}
@@ -164,6 +167,35 @@ final class FishingTest extends Test{
 			}
 		}
 		$this->setResult(self::RESULT_OK);
+	}
+
+	private function checkWaterloggedSlabs(Player $player, Location $start) : void{
+		$world = $start->getWorld();
+		$position = $start->down();
+		$water = VanillaBlocks::WATER();
+		foreach([SlabType::BOTTOM, SlabType::TOP] as $slabType){
+			$world->setBlock($position, VanillaBlocks::OAK_SLAB()->setSlabType($slabType), false);
+			$hook = new FishingHook($start, $player, 0, 0);
+			try{
+				$hook->setMotion(new Vector3(0, -0.75, 0));
+				$hook->launch();
+				$tick = $this->plugin->getServer()->getTick();
+				for($i = 0; $i < 20; ++$i){
+					$hook->onUpdate(++$tick);
+				}
+				if($slabType === SlabType::BOTTOM){
+					$surface = $position->getFloorY() + 1 - $water->getFluidHeightPercent();
+					if($hook->hasGravity() || abs($hook->getPosition()->y - $surface) > 0.05 || $hook->reel($player) !== 0){
+						throw new TestFailedException("The hook should float above a waterlogged bottom slab");
+					}
+				}elseif($hook->reel($player) !== 2){
+					throw new TestFailedException("The hook should hit a waterlogged top slab");
+				}
+			}finally{
+				$hook->close();
+			}
+		}
+		$world->setBlock($position, $water, false);
 	}
 
 	private function checkCollisions(Player $player, Location $start) : void{

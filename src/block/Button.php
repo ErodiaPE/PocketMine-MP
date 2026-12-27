@@ -35,7 +35,7 @@ use pocketmine\world\BlockTransaction;
 use pocketmine\world\sound\RedstonePowerOffSound;
 use pocketmine\world\sound\RedstonePowerOnSound;
 
-abstract class Button extends Flowable implements AnyFacing, RedstoneSignalEmitter{
+abstract class Button extends Flowable implements AnyFacing, RedstoneSignalEmitter, Waterloggable{
 	use AnyFacingTrait;
 
 	protected bool $pressed = false;
@@ -92,5 +92,9 @@ abstract class Button extends Flowable implements AnyFacing, RedstoneSignalEmitt
 
 	private function canBeSupportedAt(Block $block, int $face) : bool{
 		return $block->getAdjacentSupportType(Facing::opposite($face))->hasCenterSupport();
+	}
+
+	public function canBeFlowedInto() : bool{
+		return false;
 	}
 }

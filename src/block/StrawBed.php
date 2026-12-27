@@ -29,6 +29,10 @@ namespace pocketmine\block;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 
 final class StrawBed extends Bed{
+	public function canBeFlowedInto() : bool{
+		return true;
+	}
+
 	public function describeBlockItemState(RuntimeDataDescriber $w) : void{
 		// Straw beds have no dye variants.
 	}

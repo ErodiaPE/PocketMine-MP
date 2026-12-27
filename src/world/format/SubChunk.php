@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\world\format;
 
 use function array_map;
+use function array_slice;
 use function count;
 
 class SubChunk{
@@ -124,6 +125,21 @@ class SubChunk{
 		++$this->blockRevision;
 	}
 
+	public function getExtraBlockStateId(int $x, int $y, int $z) : int{
+		return isset($this->blockLayers[1]) ? $this->blockLayers[1]->get($x, $y, $z) : $this->emptyBlockId;
+	}
+
+	public function setExtraBlockStateId(int $x, int $y, int $z, int $block) : void{
+		if($this->getExtraBlockStateId($x, $y, $z) === $block){
+			return;
+		}
+		while(count($this->blockLayers) < 2){
+			$this->blockLayers[] = new PalettedBlockArray($this->emptyBlockId);
+		}
+		$this->blockLayers[1]->set($x, $y, $z, $block);
+		++$this->blockRevision;
+	}
+
 	/**
 	 * @return PalettedBlockArray[]
 	 * @phpstan-return list<PalettedBlockArray>
@@ -218,18 +234,19 @@ class SubChunk{
 	}
 
 	public function collectGarbage() : void{
-		$cleanedLayers = [];
-		foreach($this->blockLayers as $layer){
+		// Only trim trailing empty layers. Removing an empty base would promote the liquid to layer 0.
+		$layerCount = 0;
+		foreach($this->blockLayers as $index => $layer){
 			$layer->collectGarbage();
 
 			if($layer->getBitsPerBlock() !== 0 || $layer->get(0, 0, 0) !== $this->emptyBlockId){
-				$cleanedLayers[] = $layer;
+				$layerCount = $index + 1;
 			}
 		}
-		if(count($cleanedLayers) !== count($this->blockLayers)){
-			++$this->blockRevision; //the first layer may be a different one now
+		if($layerCount !== count($this->blockLayers)){
+			$this->blockLayers = array_slice($this->blockLayers, 0, $layerCount);
+			++$this->blockRevision;
 		}
-		$this->blockLayers = $cleanedLayers;
 		$this->biomes->collectGarbage();
 
 		if($this->skyLight !== null && $this->skyLight->isUniform(0)){

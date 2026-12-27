@@ -27,7 +27,7 @@ use pocketmine\block\utils\StaticSupportTrait;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 
-class MossCarpet extends Flowable{
+class MossCarpet extends Flowable implements Waterloggable{
 	use StaticSupportTrait;
 
 	public function isSolid() : bool{ return true; }

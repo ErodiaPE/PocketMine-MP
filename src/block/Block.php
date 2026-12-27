@@ -606,6 +606,27 @@ class Block{
 		return false;
 	}
 
+	/** Whether this state can share its cell with water in Bedrock's second block layer. */
+	public function canBeWaterlogged() : bool{
+		return $this instanceof Waterloggable;
+	}
+
+	/** Whether water inside this block is prevented from flowing out through this face. */
+	public function blocksWaterFlow(int $face) : bool{
+		return false;
+	}
+
+	/** Returns the water at this block, including water in the second layer. */
+	public function getWater() : ?Water{
+		if($this instanceof Water){
+			return $this;
+		}
+		if(!$this->canBeWaterlogged() || !$this->position->isValid()){
+			return null;
+		}
+		return $this->position->getWorld()->getWaterloggingAt($this->position->getFloorX(), $this->position->getFloorY(), $this->position->getFloorZ());
+	}
+
 	/**
 	 * Returns whether entities can climb up this block.
 	 */
@@ -757,7 +778,7 @@ class Block{
 	 * Returns whether this block can catch fire.
 	 */
 	public function isFlammable() : bool{
-		return $this->getFlammability() > 0;
+		return $this->getFlammability() > 0 && $this->getWater() === null;
 	}
 
 	/**

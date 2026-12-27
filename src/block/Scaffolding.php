@@ -38,7 +38,7 @@ use pocketmine\world\BlockTransaction;
 use pocketmine\world\format\Chunk;
 use function min;
 
-class Scaffolding extends Transparent implements Fallable{
+class Scaffolding extends Transparent implements Fallable, Waterloggable{
 	use FallableTrait {
 		onNearbyBlockChange as private startFalling;
 	}

@@ -69,6 +69,7 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 	private ?Item $pendingCatch = null;
 	private int $pendingXp = 0;
 	private bool $floating = false;
+	private ?RayTraceResult $waterHit = null;
 	private bool $launched = false;
 	private bool $reeling = false;
 	private Random $random;
@@ -183,20 +184,28 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 	}
 
 	protected function calculateInterceptWithBlock(Block $block, Vector3 $start, Vector3 $end) : ?RayTraceResult{
-		if($block instanceof Water && !$this->floating){
-			$position = $block->getPosition();
+		$this->waterHit = null;
+		$solidHit = parent::calculateInterceptWithBlock($block, $start, $end);
+		if(!$this->floating && ($water = $block->getWater()) !== null){
+			$position = $water->getPosition();
 			$bounds = new AxisAlignedBB(
 				$position->x, $position->y, $position->z,
-				$position->x + 1, self::getWaterSurface($block), $position->z + 1
+				$position->x + 1, self::getWaterSurface($water), $position->z + 1
 			);
 			// An outward crossing from a submerged cast is not an impact.
-			return $bounds->isVectorInside($start) ? null : $bounds->calculateIntercept($start, $end);
+			$waterHit = $bounds->isVectorInside($start) ? null : $bounds->calculateIntercept($start, $end);
+			if($waterHit !== null && ($solidHit === null ||
+				$start->distanceSquared($waterHit->hitVector) < $start->distanceSquared($solidHit->hitVector))
+			){
+				return $this->waterHit = $waterHit;
+			}
 		}
-		return parent::calculateInterceptWithBlock($block, $start, $end);
+		return $solidHit;
 	}
 
 	protected function onHitBlock(Block $blockHit, RayTraceResult $hitResult) : void{
-		if($blockHit instanceof Water){
+		if($this->waterHit === $hitResult){
+			$this->waterHit = null;
 			// A hit at the side of the water has to move slightly inward before it can float.
 			$this->setPosition($this->location->addVector($this->motion->normalize()->multiply(0.001)));
 			$this->motion = Vector3::zero();
@@ -233,8 +242,8 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 
 	private function tickWater(int $tickDiff) : void{
 		$world = $this->getWorld();
-		$water = $world->getBlock($this->location);
-		if(!$water instanceof Water || (!$this->floating && $this->location->y > self::getWaterSurface($water))){
+		$water = $world->getBlock($this->location)->getWater();
+		if($water === null || (!$this->floating && $this->location->y > self::getWaterSurface($water))){
 			$this->onGround = false;
 			if(!$this->hasGravity()){
 				$this->setHasGravity(true);
@@ -253,7 +262,7 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 			$this->networkPropertiesDirty = true;
 		}
 		$surface = self::getWaterSurface($water);
-		if($world->getBlockAt($this->location->getFloorX(), $this->location->getFloorY() + 1, $this->location->getFloorZ()) instanceof Water){
+		if($world->getBlockAt($this->location->getFloorX(), $this->location->getFloorY() + 1, $this->location->getFloorZ())->getWater() !== null){
 			// Rise through deep water without starting a catch under the surface.
 			$this->motion = new Vector3(0, 0.15, 0);
 			$this->waitTicks = null;
@@ -304,7 +313,7 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 			$this->location->z + sin($this->approachAngle) * $distance
 		);
 		$world = $this->getWorld();
-		if($world->getBlock($wakePosition->subtract(0, 0.1, 0)) instanceof Water){
+		if($world->getBlock($wakePosition->subtract(0, 0.1, 0))->getWater() !== null){
 			$world->addParticle($wakePosition, new WaterParticle());
 			if($this->random->nextBoolean()){
 				$world->addParticle($wakePosition, new BubbleParticle());
@@ -379,7 +388,7 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 		$wear = $this->blockHit !== null ? 2 : 0;
 		$caughtItem = null;
 		$xp = 0;
-		if($this->biteTicks > 0 && $world->getBlock($location) instanceof Water){
+		if($this->biteTicks > 0 && $world->getBlock($location)->getWater() !== null){
 			if($this->pendingCatch === null){
 				$this->pendingCatch = FishingLoot::roll($this->random, $world->getBiomeId($location->getFloorX(), $location->getFloorY(), $location->getFloorZ()), $this->luckLevel);
 				$this->pendingXp = $this->random->nextRange(1, 6);
@@ -392,7 +401,7 @@ final class FishingHook extends Projectile implements NeverSavedWithChunkEntity{
 		$event = new PlayerFishEvent($player, $this, $caughtItem, $xp);
 		$event->call();
 		if($event->isCancelled() || !$this->isUsableBy($player) || $world !== $this->getWorld() ||
-			($caughtItem !== null && !$world->getBlock($location) instanceof Water)
+			($caughtItem !== null && $world->getBlock($location)->getWater() === null)
 		){
 			return null;
 		}

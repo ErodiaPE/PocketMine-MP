@@ -37,7 +37,7 @@ use pocketmine\network\mcpe\protocol\types\LevelEvent;
 use pocketmine\network\mcpe\protocol\types\LevelSoundEvent;
 use pocketmine\player\Player;
 
-final class SculkShrieker extends Transparent{
+final class SculkShrieker extends Transparent implements Waterloggable{
 	private const SHRIEK_TICKS = 90;
 
 	protected bool $active = false;
@@ -102,7 +102,9 @@ final class SculkShrieker extends Transparent{
 		$world->scheduleDelayedBlockUpdate($this->position, self::SHRIEK_TICKS);
 		$centre = $this->position->add(0.5, 0.5, 0.5);
 		$world->broadcastPacketToViewers($centre, LevelEventPacket::create(LevelEvent::PARTICLE_SCULK_SHRIEK, 0, $centre));
-		$world->broadcastPacketToViewers($centre, LevelSoundEventPacket::nonActorSound(LevelSoundEvent::BLOCK_SCULK_SHRIEKER_SHRIEK, $centre, false));
+		if($this->getWater() === null){
+			$world->broadcastPacketToViewers($centre, LevelSoundEventPacket::nonActorSound(LevelSoundEvent::BLOCK_SCULK_SHRIEKER_SHRIEK, $centre, false));
+		}
 		if($this->canSummon){
 			$radius = 40;
 			$area = (new AxisAlignedBB($centre->x, $centre->y, $centre->z, $centre->x, $centre->y, $centre->z))->expandedCopy($radius, $radius, $radius);

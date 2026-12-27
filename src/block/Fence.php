@@ -31,7 +31,7 @@ use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 use function count;
 
-class Fence extends Transparent implements HorizontalConnectable{
+class Fence extends Transparent implements HorizontalConnectable, Waterloggable{
 	use HorizontalConnectableTrait;
 
 	public function getThickness() : float{

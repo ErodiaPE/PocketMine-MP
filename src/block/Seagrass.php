@@ -34,7 +34,7 @@ use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 
-class Seagrass extends Transparent{
+class Seagrass extends Transparent implements Waterloggable{
 	use AquaticPlantTrait;
 
 	protected SeagrassType $seagrassType = SeagrassType::DEFAULT;
@@ -88,7 +88,7 @@ class Seagrass extends Transparent{
 		$up = $this->position->up();
 		if($world->isInWorld($up->getFloorX(), $up->getFloorY(), $up->getFloorZ())){
 			$above = $world->getBlock($up);
-			if($above instanceof Water && $above->isSource()){
+			if($above instanceof Water && $above->canSupportAquaticPlants()){
 				//both events must pass before anything changes, so BlockEventHelper::grow() can't be used here
 				$top = new BlockGrowEvent($above, (clone $this)->setSeagrassType(SeagrassType::DOUBLE_TOP), $player);
 				$top->call();

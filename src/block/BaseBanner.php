@@ -37,7 +37,7 @@ use pocketmine\world\BlockTransaction;
 use function assert;
 use function count;
 
-abstract class BaseBanner extends Transparent implements Colored{
+abstract class BaseBanner extends Transparent implements Colored, Waterloggable{
 	use ColoredTrait;
 
 	/**

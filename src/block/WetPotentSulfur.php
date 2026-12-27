@@ -90,7 +90,7 @@ class WetPotentSulfur extends PotentSulfur{
 
 		$block = $this->getSide(Facing::UP);
 		while($block->position->getFloorY() <= $maxY){
-			if($block instanceof Water && $block->isSource()){
+			if($block->getWater()?->isSource() === true){
 				$block = $block->getSide(Facing::UP);
 				continue;
 			}
@@ -135,7 +135,7 @@ class WetPotentSulfur extends PotentSulfur{
 
 		$feetPos = new Vector3($eyePos->x, $eyePos->y - 1, $eyePos->z);
 		$feetBlock = $world->getBlock($feetPos);
-		if(!($feetBlock instanceof Water) || !$feetBlock->isSource()){
+		if($feetBlock->getWater()?->isSource() !== true){
 			return false;
 		}
 

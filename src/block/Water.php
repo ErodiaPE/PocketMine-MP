@@ -33,6 +33,11 @@ use pocketmine\world\sound\Sound;
 
 class Water extends Liquid{
 
+	/** Aquatic plants need a source or a falling water column. */
+	public function canSupportAquaticPlants() : bool{
+		return $this->isSource() || $this->isFalling();
+	}
+
 	public function getLightFilter() : int{
 		return 2;
 	}

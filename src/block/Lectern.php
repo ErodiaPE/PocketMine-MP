@@ -38,7 +38,7 @@ use pocketmine\player\Player;
 use pocketmine\world\sound\LecternPlaceBookSound;
 use function count;
 
-class Lectern extends Transparent implements HorizontalFacing, RedstoneSignalEmitter{
+class Lectern extends Transparent implements HorizontalFacing, RedstoneSignalEmitter, Waterloggable{
 	use FacesOppositePlacingPlayerTrait;
 
 	protected int $viewedPage = 0;

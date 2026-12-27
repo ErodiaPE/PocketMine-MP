@@ -42,7 +42,7 @@ use pocketmine\world\sound\AnvilFallSound;
 use pocketmine\world\sound\Sound;
 use function round;
 
-class Anvil extends Transparent implements Fallable, HorizontalFacing{
+class Anvil extends Transparent implements Fallable, HorizontalFacing, Waterloggable{
 	use FallableTrait;
 	use HorizontalFacingTrait;
 

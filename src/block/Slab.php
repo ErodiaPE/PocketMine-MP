@@ -44,6 +44,10 @@ class Slab extends Transparent{
 		$w->enum($this->slabType);
 	}
 
+	public function canBeWaterlogged() : bool{
+		return $this->slabType !== SlabType::DOUBLE;
+	}
+
 	public function isTransparent() : bool{
 		return $this->slabType !== SlabType::DOUBLE;
 	}
@@ -117,5 +121,9 @@ class Slab extends Transparent{
 
 	public function getDropsForCompatibleTool(Item $item) : array{
 		return [$this->asItem()->setCount($this->slabType === SlabType::DOUBLE ? 2 : 1)];
+	}
+
+	public function blocksWaterFlow(int $face) : bool{
+		return $this->getSupportType($face) === SupportType::FULL;
 	}
 }

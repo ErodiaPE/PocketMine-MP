@@ -39,7 +39,7 @@ use pocketmine\world\BlockTransaction;
 /**
  * Uses the same attachment states as the bell, but doesn't need any support.
  */
-class Grindstone extends Transparent implements HorizontalFacing{
+class Grindstone extends Transparent implements HorizontalFacing, Waterloggable{
 	use HorizontalFacingTrait;
 
 	private BellAttachmentType $attachmentType = BellAttachmentType::FLOOR;

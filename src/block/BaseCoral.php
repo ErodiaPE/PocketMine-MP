@@ -28,10 +28,16 @@ use pocketmine\block\utils\CoralMaterial;
 use pocketmine\block\utils\CoralTypeTrait;
 use pocketmine\block\utils\SupportType;
 use pocketmine\item\Item;
+use pocketmine\math\Vector3;
 use function mt_rand;
 
-abstract class BaseCoral extends Transparent implements CoralMaterial{
+abstract class BaseCoral extends Transparent implements CoralMaterial, Waterloggable{
 	use CoralTypeTrait;
+
+	public function canBePlacedAt(Block $blockReplace, Vector3 $clickVector, int $face, bool $isClickedBlock) : bool{
+		return (!$blockReplace instanceof Water || $blockReplace->canSupportAquaticPlants()) &&
+			parent::canBePlacedAt($blockReplace, $clickVector, $face, $isClickedBlock);
+	}
 
 	public function onNearbyBlockChange() : void{
 		if(!$this->dead){
@@ -58,21 +64,24 @@ abstract class BaseCoral extends Transparent implements CoralMaterial{
 	protected function isCoveredWithWater() : bool{
 		$world = $this->position->getWorld();
 
-		$hasWater = false;
+		if($this->getWater() !== null){
+			return true;
+		}
 		foreach($this->position->sides() as $vector3){
-			if($world->getBlock($vector3) instanceof Water){
-				$hasWater = true;
-				break;
+			if($world->getBlock($vector3)->getWater() !== null){
+				return true;
 			}
 		}
-
-		//TODO: check water inside the block itself (not supported on the API yet)
-		return $hasWater;
+		return false;
 	}
 
 	protected function recalculateCollisionBoxes() : array{ return []; }
 
 	public function getSupportType(int $facing) : SupportType{
 		return SupportType::NONE;
+	}
+
+	public function canBeFlowedInto() : bool{
+		return true;
 	}
 }

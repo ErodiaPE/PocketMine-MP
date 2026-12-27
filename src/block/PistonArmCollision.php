@@ -32,7 +32,7 @@ use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 
 /** Head of an extended piston. The base is the block behind it. */
-class PistonArmCollision extends Transparent implements AnyFacing{
+class PistonArmCollision extends Transparent implements AnyFacing, Waterloggable{
 	use AnyFacingTrait;
 
 	public function isSticky() : bool{

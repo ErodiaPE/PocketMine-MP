@@ -35,7 +35,7 @@ use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 use function mt_rand;
 
-class Cactus extends Transparent implements Ageable{
+class Cactus extends Transparent implements Ageable, Waterloggable{
 	use AgeableTrait;
 	use StaticSupportTrait;
 
@@ -62,12 +62,16 @@ class Cactus extends Transparent implements Ageable{
 	}
 
 	private function canBeSupportedAt(Block $block) : bool{
+		if($block instanceof Water){
+			return false;
+		}
 		$supportBlock = $block->getSide(Facing::DOWN);
 		if(!$supportBlock->hasSameTypeId($this) && !$supportBlock->hasTypeTag(BlockTypeTags::SAND)){
 			return false;
 		}
 		foreach(Facing::HORIZONTAL as $side){
-			if($block->getSide($side)->isSolid()){
+			$neighbour = $block->getSide($side);
+			if($neighbour->isSolid() || $neighbour instanceof Water){
 				return false;
 			}
 		}

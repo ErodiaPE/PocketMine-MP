@@ -71,12 +71,12 @@ class Lava extends Liquid{
 			return false;
 		}
 		foreach($this->getAdjacentBlocksExceptDown() as $colliding){
-			if($colliding instanceof Water){
+			if(($water = $colliding->getWater()) !== null){
 				if($this->decay === 0){
-					$this->liquidCollide($colliding, VanillaBlocks::OBSIDIAN());
+					$this->liquidCollide($water, VanillaBlocks::OBSIDIAN());
 					return true;
 				}elseif($this->decay <= 4){
-					$this->liquidCollide($colliding, VanillaBlocks::COBBLESTONE());
+					$this->liquidCollide($water, VanillaBlocks::COBBLESTONE());
 					return true;
 				}
 			}

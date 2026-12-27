@@ -56,8 +56,8 @@ class ConcretePowder extends Opaque implements Fallable, Colored{
 			if($i === Facing::DOWN){
 				continue;
 			}
-			$block = $this->getSide($i);
-			if($block instanceof Water){
+			$block = $this->getSide($i)->getWater();
+			if($block !== null){
 				return $block;
 			}
 		}

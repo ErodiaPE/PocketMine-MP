@@ -24,57 +24,32 @@ declare(strict_types=1);
 namespace pocketmine\block\utils;
 
 use pocketmine\block\Block;
-use pocketmine\block\VanillaBlocks;
 use pocketmine\block\Water;
-use pocketmine\entity\Entity;
-use pocketmine\event\entity\EntityExtinguishEvent;
-use pocketmine\item\Item;
 use pocketmine\math\Vector3;
-use pocketmine\player\Player;
 
-/**
- * Plants which only exist inside a water source. The engine has no waterlogging, so the plant takes the place of the
- * water and gives the source back when it is broken.
- */
+/** Plants which turn falling water into a source and need a source to survive. */
 trait AquaticPlantTrait{
 
 	abstract private function canBeSupportedAt(Block $block) : bool;
 
 	public function canBePlacedAt(Block $blockReplace, Vector3 $clickVector, int $face, bool $isClickedBlock) : bool{
-		return $blockReplace instanceof Water && $blockReplace->isSource() &&
+		return $blockReplace instanceof Water && $blockReplace->canSupportAquaticPlants() &&
 			$this->canBeSupportedAt($blockReplace) &&
 			parent::canBePlacedAt($blockReplace, $clickVector, $face, $isClickedBlock);
 	}
 
 	public function onNearbyBlockChange() : void{
-		if(!$this->canBeSupportedAt($this)){
+		if($this->getWater()?->isSource() !== true || !$this->canBeSupportedAt($this)){
 			$this->position->getWorld()->useBreakOn($this->position);
 		}
 	}
 
-	public function onBreak(Item $item, ?Player $player = null, array &$returnedItems = []) : bool{
-		$this->position->getWorld()->setBlock($this->position, VanillaBlocks::WATER());
-		return true;
-	}
-
-	public function hasEntityCollision() : bool{
-		return true;
-	}
-
-	public function onEntityInside(Entity $entity) : bool{
-		$entity->resetFallDistance();
-		if($entity->isOnFire()){
-			$entity->extinguish(EntityExtinguishEvent::CAUSE_WATER);
-		}
+	public function canBeFlowedInto() : bool{
 		return true;
 	}
 
 	public function isSolid() : bool{
 		return false;
-	}
-
-	public function getLightFilter() : int{
-		return 2;
 	}
 
 	protected function recalculateCollisionBoxes() : array{

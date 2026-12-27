@@ -36,7 +36,7 @@ use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
 use function mt_rand;
 
-class Kelp extends Transparent implements Ageable{
+class Kelp extends Transparent implements Ageable, Waterloggable{
 	use AgeableTrait;
 	use AquaticPlantTrait;
 
@@ -61,7 +61,7 @@ class Kelp extends Transparent implements Ageable{
 			return false;
 		}
 		$above = $world->getBlock($up);
-		if(!($above instanceof Water) || !$above->isSource()){
+		if(!$above instanceof Water || !$above->canSupportAquaticPlants()){
 			return false;
 		}
 		return BlockEventHelper::grow($above, (clone $this)->setAge($this->age + 1), $player);

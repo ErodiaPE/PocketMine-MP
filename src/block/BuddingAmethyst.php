@@ -47,11 +47,9 @@ final class BuddingAmethyst extends Opaque{
 				return;
 			}
 
-			//TODO: amethyst buds can spawn in water - we need waterlogging support for this
-
 			$newStage = null;
 
-			if($adjacent->getTypeId() === BlockTypeIds::AIR){
+			if($adjacent->getTypeId() === BlockTypeIds::AIR || ($adjacent instanceof Water && $adjacent->isSource())){
 				$newStage = AmethystCluster::STAGE_SMALL_BUD;
 			}elseif(
 				$adjacent->getTypeId() === BlockTypeIds::AMETHYST_CLUSTER &&

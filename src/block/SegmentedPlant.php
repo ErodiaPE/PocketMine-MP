@@ -36,7 +36,7 @@ use pocketmine\world\BlockTransaction;
 /**
  * Ground cover with one to four segments sharing a single block.
  */
-abstract class SegmentedPlant extends Flowable implements HorizontalFacing{
+abstract class SegmentedPlant extends Flowable implements HorizontalFacing, Waterloggable{
 	use HorizontalFacingTrait;
 	use StaticSupportTrait {
 		canBePlacedAt as supportedWhenPlacedAt;
