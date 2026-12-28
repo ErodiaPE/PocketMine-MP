@@ -2,7 +2,7 @@
 FROM ubuntu:22.04 AS build-php
 ARG COMPILE_SH_ARGS="-f -g -P5"
 
-RUN apt-get update && apt-get install --no-install-recommends -y curl ca-certificates build-essential m4 gzip bzip2 bison git cmake autoconf automake pkg-config libtool libtool-bin re2c
+RUN apt-get update && apt-get install --no-install-recommends -y curl ca-certificates build-essential m4 gzip bzip2 bison git cmake autoconf automake pkg-config libtool libtool-bin re2c unzip
 
 RUN mkdir /opt/pocketmine
 COPY --chmod=700 ./build/php/compile.sh /opt/pocketmine
@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y curl ca-certifi
 RUN mkdir /opt/pocketmine
 COPY --from=build-php /opt/pocketmine/bin /opt/pocketmine/bin
 RUN ln -s /opt/pocketmine/bin/php7/bin/php /usr/bin/php
+RUN php --ri worldgen
 RUN curl -L https://getcomposer.org/installer | php
 RUN mv composer.phar /usr/bin/composer
 

@@ -34,6 +34,7 @@ use pocketmine\world\generator\bridge\GenerationException;
 use pocketmine\world\generator\bridge\VanillaEnd;
 use pocketmine\world\generator\executor\ThreadLocalGeneratorContext;
 use pocketmine\world\World;
+use pocketmine\world\WorldCreationOptions;
 use function array_fill;
 use function chr;
 use function count;
@@ -172,6 +173,30 @@ class WorldgenTest extends TestCase{
 			self::assertNotNull($entry);
 			self::assertSame($entry, $manager->getGenerator($alias));
 		}
+	}
+
+	public function testDefaultGeneratorForNewWorlds() : void{
+		$manager = GeneratorManager::getInstance();
+		$name = extension_loaded("worldgen") ? "overworld" : "normal";
+		$entry = $manager->getGenerator($name);
+		self::assertNotNull($entry);
+
+		self::assertSame($name, GeneratorManager::getDefaultGeneratorName());
+		self::assertSame($entry, $manager->getGeneratorForNewWorld("DEFAULT"));
+		self::assertSame($entry->getGeneratorClass(), WorldCreationOptions::create()->getGeneratorClass());
+
+		$vanilla = $manager->getGenerator("vanilla");
+		self::assertNotNull($vanilla);
+		self::assertSame($vanilla, $manager->getGenerator("overworld"));
+
+		foreach(["normal", "flat"] as $explicit){
+			$explicitEntry = $manager->getGenerator($explicit);
+			self::assertNotNull($explicitEntry);
+			self::assertSame($explicitEntry, $manager->getGeneratorForNewWorld($explicit));
+		}
+
+		//existing worlds saved as "default" must keep legacy terrain on load
+		self::assertSame($manager->getGenerator("normal"), $manager->getGenerator("default"));
 	}
 
 	/**

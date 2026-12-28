@@ -27,6 +27,7 @@ use pocketmine\math\Vector3;
 use pocketmine\utils\Limits;
 use pocketmine\utils\Utils;
 use pocketmine\world\generator\Generator;
+use pocketmine\world\generator\GeneratorManager;
 use pocketmine\world\generator\normal\Normal;
 use function random_int;
 
@@ -36,7 +37,7 @@ use function random_int;
 final class WorldCreationOptions{
 
 	/** @phpstan-var class-string<Generator> */
-	private string $generatorClass = Normal::class;
+	private string $generatorClass;
 	private int $seed;
 	private int $difficulty = World::DIFFICULTY_NORMAL;
 	private ?Dimension $dimension = null;
@@ -44,6 +45,7 @@ final class WorldCreationOptions{
 	private ?Vector3 $spawnPosition = null;
 
 	public function __construct(){
+		$this->generatorClass = GeneratorManager::getInstance()->getGeneratorForNewWorld("default")?->getGeneratorClass() ?? Normal::class;
 		$this->seed = random_int(Limits::INT32_MIN, Limits::INT32_MAX);
 	}
 

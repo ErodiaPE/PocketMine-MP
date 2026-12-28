@@ -341,8 +341,9 @@ worlds:
   #Use a new world name. The void generator has no spawn platform.
   #empty_world:
   # generator: void
-  #The worldgen PHP extension provides vanilla, vanilla_nether, vanilla_end
-  #and terraform. See tools/worldgen/README.md for installation.
+  #With bundled worldgen, new worlds default to overworld (vanilla). Use normal for legacy terrain.
+  #Also available: vanilla_nether, vanilla_end and terraform (requires the optional Java engine).
+  #Saved worlds keep their generator. See tools/worldgen/README.md.
   #my_nether:
   # seed: 236621124415672384
   # generator: vanilla_nether

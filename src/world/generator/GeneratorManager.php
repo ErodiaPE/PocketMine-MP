@@ -61,6 +61,7 @@ final class GeneratorManager{
 		$this->addGenerator(Nether::class, "nether", fn() => null);
 		$this->addAlias("nether", "hell");
 		$this->addGenerator(VanillaOverworld::class, "vanilla", VanillaOverworld::validatePreset(...));
+		$this->addAlias("vanilla", "overworld");
 		$this->addGenerator(VanillaNether::class, "vanilla_nether", VanillaNether::validatePreset(...));
 		$this->addGenerator(VanillaEnd::class, "vanilla_end", VanillaEnd::validatePreset(...));
 		$this->addGenerator(Terraform::class, "terraform", Terraform::validatePreset(...));
@@ -123,6 +124,15 @@ final class GeneratorManager{
 	 */
 	public function getGenerator(string $name) : ?GeneratorManagerEntry{
 		return $this->list[strtolower($name)] ?? null;
+	}
+
+	public static function getDefaultGeneratorName() : string{
+		return VanillaOverworld::getConfigurationError() === null ? "overworld" : "normal";
+	}
+
+	/** Saved and imported worlds may store "default" for legacy terrain. Only resolve it dynamically on creation. */
+	public function getGeneratorForNewWorld(string $name) : ?GeneratorManagerEntry{
+		return $this->getGenerator(strtolower($name) === "default" ? self::getDefaultGeneratorName() : $name);
 	}
 
 	/**

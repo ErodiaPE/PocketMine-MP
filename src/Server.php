@@ -859,7 +859,7 @@ class Server{
 					ServerProperties::DEFAULT_WORLD_GENERATOR_SETTINGS => "",
 					ServerProperties::DEFAULT_WORLD_NAME => "world",
 					ServerProperties::DEFAULT_WORLD_SEED => "",
-					ServerProperties::DEFAULT_WORLD_GENERATOR => "DEFAULT",
+					ServerProperties::DEFAULT_WORLD_GENERATOR => GeneratorManager::getDefaultGeneratorName(),
 					ServerProperties::ENABLE_QUERY => true,
 					ServerProperties::AUTO_SAVE => true,
 					ServerProperties::VIEW_DISTANCE => self::DEFAULT_MAX_VIEW_DISTANCE,
@@ -1164,7 +1164,7 @@ class Server{
 
 	private function startupPrepareWorlds() : bool{
 		$getGeneratorEntry = function(string $generatorName, string $generatorOptions, string $worldName) : ?GeneratorManagerEntry{
-			$generatorEntry = GeneratorManager::getInstance()->getGenerator($generatorName);
+			$generatorEntry = GeneratorManager::getInstance()->getGeneratorForNewWorld($generatorName);
 			if($generatorEntry === null){
 				$this->logger->error($this->language->translate(KnownTranslationFactory::pocketmine_level_generationError(
 					$worldName,

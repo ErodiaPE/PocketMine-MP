@@ -35,7 +35,7 @@ If you're looking to create a Minecraft: Bedrock server with **custom functional
 
 ## :x: PocketMine-MP is NOT a vanilla Minecraft server software.
 **It is poorly suited to hosting vanilla survival servers.**
-Many gameplay features such as redstone and mob AI are incomplete. This fork offers [optional Bedrock terrain generation and TerraformGenerator integration](tools/worldgen/README.md) for new worlds.
+Many gameplay features such as redstone and mob AI are incomplete. With the [recommended ErodiaPE PHP binaries](https://github.com/ErodiaPE/PHP-Binaries/releases/tag/pm5-latest) for Linux x86-64 or Windows x64, new worlds use the Bedrock Overworld by default. See [world generation](tools/worldgen/README.md) for other generators and the optional TerraformGenerator integration.
 
 If you just want to play **vanilla survival multiplayer**, consider using the [official Minecraft: Bedrock server software](https://minecraft.net/download/server/bedrock) instead of PocketMine-MP.
 
