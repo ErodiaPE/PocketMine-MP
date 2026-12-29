@@ -1243,8 +1243,16 @@ class Server{
 					$creationOptions->setSpawnPosition($spawnPosition);
 				}
 
-				$this->worldManager->generateWorld($name, $creationOptions);
+				if(!$this->worldManager->generateWorld($name, $creationOptions)){
+					$this->logger->error("Check worlds.$name.generator in pocketmine.yml. Use overworld for a new Bedrock world.");
+					$anyWorldFailedToLoad = true;
+				}
 			}
+		}
+
+		// Never retry a failed pocketmine.yml world with the server.properties generator.
+		if($anyWorldFailedToLoad){
+			return false;
 		}
 
 		if($this->worldManager->getDefaultWorld() === null){
@@ -1282,7 +1290,11 @@ class Server{
 					$creationOptions->setSpawnPosition($spawnPosition);
 				}
 
-				$this->worldManager->generateWorld($default, $creationOptions);
+				if(!$this->worldManager->generateWorld($default, $creationOptions)){
+					$this->logger->error("Check level-type in server.properties. Use level-type=overworld for a new Bedrock world.");
+					$this->logger->emergency($this->language->translate(KnownTranslationFactory::pocketmine_level_defaultError()));
+					return false;
+				}
 			}
 
 			$world = $this->worldManager->getWorldByName($default);
@@ -1292,7 +1304,7 @@ class Server{
 			$this->worldManager->setDefaultWorld($world);
 		}
 
-		return !$anyWorldFailedToLoad;
+		return true;
 	}
 
 	/**

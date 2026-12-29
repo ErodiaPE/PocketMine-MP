@@ -31,7 +31,9 @@ use function erodia_worldgen_chunk;
 use function function_exists;
 use function getenv;
 use function ini_get;
+use function is_dir;
 use function is_file;
+use const PHP_OS_FAMILY;
 
 /** Each call returns a complete decorated chunk in the current worker. */
 abstract class BridgeGenerator extends Generator{
@@ -46,14 +48,15 @@ abstract class BridgeGenerator extends Generator{
 		}
 		if(static::DIMENSION === "terraform"){
 			$dir = ini_get("worldgen.terraform_dir");
-			if($dir === false || $dir === "" || !is_file($dir . "/erodia-terraform.jar") || !is_file($dir . "/mappings.tsv")){
-				return "Set worldgen.terraform_dir to the installed TerraformGenerator engine directory";
+			if($dir === false || $dir === "" || !is_file($dir . "/erodia-terraform.jar") || !is_file($dir . "/mappings.tsv") || !is_dir($dir . "/lib")){
+				$installer = PHP_OS_FAMILY === "Windows" ? "install-terraform.cmd" : "./install-terraform.sh";
+				return "Terraform requires Java 21 and its engine. Run $installer in the complete server package or set worldgen.terraform_dir in php.ini to the engine directory containing erodia-terraform.jar, mappings.tsv and lib/.";
 			}
 			$home = ini_get("worldgen.java_home");
 			if($home === false || $home === ""){
 				$home = getenv("JAVA_HOME");
 			}
-			if($home === false || $home === ""){
+			if($home === false || $home === "" || !is_file($home . (PHP_OS_FAMILY === "Windows" ? "/bin/server/jvm.dll" : "/lib/server/libjvm.so"))){
 				return "Set worldgen.java_home or JAVA_HOME to your Java 21 installation";
 			}
 		}

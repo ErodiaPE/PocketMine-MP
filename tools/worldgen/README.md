@@ -8,7 +8,15 @@ Without worldgen, automatic selection falls back to `normal`. An explicit or sav
 
 The `void` generator is part of this PocketMine build. It leaves every block empty, including the spawn column. Use spectator or flight mode to avoid falling.
 
-Check the bundled [worldgen PHP extension](https://github.com/ErodiaPE/ext-worldgen/releases/tag/0.1.5) with `bin/php7/bin/php --ri worldgen` or `bin\php\php.exe --ri worldgen`. For `terraform`, also [install the optional Java 21 engine](https://github.com/ErodiaPE/ext-worldgen/blob/0.1.5/INSTALL.md).
+Check the bundled [worldgen PHP extension](https://github.com/ErodiaPE/ext-worldgen/releases/tag/0.1.5) with `bin/php7/bin/php --ri worldgen` or `bin\php\php.exe --ri worldgen`.
+
+## If startup asks for worldgen.terraform_dir
+
+For a new Bedrock world, set `level-type=overworld` in `server.properties`. Check the entry for the same folder under `worlds` in `pocketmine.yml`. An explicit `generator: terraform` there takes precedence. Change it to `generator: overworld` for a new Bedrock world. Existing Terraform worlds need their original generator. Keep their folders intact and install the engine, or use an unused world name and remove the old autoload entry from the configuration.
+
+To use Terraform, stop the server, set `JAVA_HOME` to a 64-bit JDK 21 and run `install-terraform.cmd` on Windows or `./install-terraform.sh` on Linux from the complete package. This downloads Gradle and the Java dependencies, builds the engine under `terraform-setup/terraform/build/engine` and sets `worldgen.terraform_dir` in the bundled `php.ini`. Keep `JAVA_HOME` set when starting the server. If you move the server, update that absolute path. For a standalone PHAR or a custom PHP installation, follow the [manual setup instructions](https://github.com/ErodiaPE/ext-worldgen/blob/0.1.5/INSTALL.md).
+
+## Additional worlds
 
 Merge the entries you need into the existing `worlds` section in `pocketmine.yml`. Pick new world names. Saved chunks and settings are retained on reload.
 

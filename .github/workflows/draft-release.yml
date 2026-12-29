@@ -172,12 +172,20 @@ jobs:
           tar -xzf "$linux" -C linux bin
           linux/bin/php7/bin/php build/php/tests/verify-extensions.php
           linux/bin/php7/bin/php PocketMine-MP.phar --version
+          bash tests/worldgen-startup.sh linux/bin/php7/bin/php PocketMine-MP.phar
+          setup=worldgen-TerraformGenerator-setup-0.1.5.zip
+          gh release download 0.1.5 -R ErodiaPE/ext-worldgen -p "$setup"
+          echo "705eafa304ea90508b8807c05eec33de81199050bec4ec89553de8c536d711b6  $setup" | sha256sum -c
+          unzip -q "$setup" -d terraform-setup
+          cp tools/worldgen/install.php terraform-setup/
+          cp tools/worldgen/install-terraform.{cmd,sh} .
+          chmod +x install-terraform.sh
           files=(PocketMine-MP.phar build_info.json core-permissions.rst)
-          tar -czf "ErodiaPE-$TAG-Linux-x86_64.tar.gz" "${files[@]}" start.sh -C linux bin
+          tar -czf "ErodiaPE-$TAG-Linux-x86_64.tar.gz" "${files[@]}" start.sh install-terraform.sh terraform-setup -C linux bin
           unzip -tq "$windows"
           unzip -Z1 "$windows" | tr '\\' '/' | grep -Fx 'bin/php/ext/php_worldgen.dll'
           mv "$windows" "ErodiaPE-$TAG-Windows-x64.zip"
-          zip -q "ErodiaPE-$TAG-Windows-x64.zip" "${files[@]}" start.cmd start.ps1
+          zip -qr "ErodiaPE-$TAG-Windows-x64.zip" "${files[@]}" start.cmd start.ps1 install-terraform.cmd terraform-setup
           sha256sum "${files[@]}" start.* ErodiaPE-*.tar.gz ErodiaPE-*.zip > SHA256SUMS
 
       - name: Upload release artifacts
