@@ -44,6 +44,7 @@ use pocketmine\entity\projectile\Arrow;
 use pocketmine\entity\projectile\Egg;
 use pocketmine\entity\projectile\EnderPearl;
 use pocketmine\entity\projectile\ExperienceBottle;
+use pocketmine\entity\projectile\IceBall;
 use pocketmine\entity\projectile\IceBomb;
 use pocketmine\entity\projectile\Snowball;
 use pocketmine\entity\projectile\SplashPotion;
@@ -139,6 +140,14 @@ final class EntityFactory{
 		$this->register(FallingBlock::class, function(World $world, CompoundTag $nbt) : FallingBlock{
 			return new FallingBlock(Helper::parseLocation($nbt, $world), FallingBlock::parseBlockNBT(RuntimeBlockStateRegistry::getInstance(), $nbt), $nbt);
 		}, ['FallingSand', 'minecraft:falling_block']);
+
+		$this->register(HappyGhast::class, function(World $world, CompoundTag $nbt) : HappyGhast{
+			return new HappyGhast(Helper::parseLocation($nbt, $world), $nbt);
+		}, ['HappyGhast', 'minecraft:happy_ghast']);
+
+		$this->register(IceBall::class, function(World $world, CompoundTag $nbt) : IceBall{
+			return new IceBall(Helper::parseLocation($nbt, $world), null, $nbt);
+		}, ['IceBall', 'minecraft:ice_ball']);
 
 		$this->register(IceBomb::class, function(World $world, CompoundTag $nbt) : IceBomb{
 			return new IceBomb(Helper::parseLocation($nbt, $world), null, $nbt);
@@ -247,6 +256,7 @@ final class EntityFactory{
 		return match($networkTypeId){
 			Zombie::getNetworkTypeId() => static fn(Location $location) : Zombie => new Zombie($location),
 			Squid::getNetworkTypeId() => static fn(Location $location) : Squid => new Squid($location),
+			HappyGhast::getNetworkTypeId() => static fn(Location $location) : HappyGhast => new HappyGhast($location),
 			Villager::getNetworkTypeId() => static fn(Location $location) : Villager => new Villager($location),
 			default => null
 		};

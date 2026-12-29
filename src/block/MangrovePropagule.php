@@ -79,11 +79,12 @@ class MangrovePropagule extends Flowable implements FlowingWaterloggable{
 		$supportBlock = $block->getSide(Facing::DOWN);
 		return $supportBlock->hasTypeTag(BlockTypeTags::DIRT) ||
 			$supportBlock->hasTypeTag(BlockTypeTags::MUD) ||
-			$supportBlock->getTypeId() === BlockTypeIds::CLAY;
+			$supportBlock->getTypeId() === BlockTypeIds::CLAY ||
+			$supportBlock instanceof MossBlock;
 	}
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
-		if($item instanceof Fertilizer && $this->advance($player)){
+		if($item instanceof Fertilizer && ($this->hanging ? $this->advance($player) : $this->growTree($player, mt_rand(1, 100) <= 45))){
 			$item->pop();
 
 			return true;
@@ -101,27 +102,27 @@ class MangrovePropagule extends Flowable implements FlowingWaterloggable{
 			if($this->stage < self::MAX_STAGE){
 				$this->advance(null);
 			}
-		}elseif($this->position->getWorld()->getFullLight($this->position) >= 9 && mt_rand(1, 7) === 1){
-			$this->advance(null);
+		}elseif($this->position->getWorld()->getFullLight($this->position->up()) >= 9 && mt_rand(1, 7) === 1){
+			$this->growTree(null);
 		}
 	}
 
 	/**
-	 * Matures the propagule by one stage, or grows the tree once a planted one is fully mature.
+	 * Matures a hanging propagule by one stage.
 	 */
 	private function advance(?Player $player) : bool{
-		if($this->stage < self::MAX_STAGE){
-			return BlockEventHelper::grow($this, (clone $this)->setStage($this->stage + 1), $player);
-		}
-		if($this->hanging){
-			return false;
-		}
+		return $this->stage < self::MAX_STAGE && BlockEventHelper::grow($this, (clone $this)->setStage($this->stage + 1), $player);
+	}
 
+	private function growTree(?Player $player, bool $performGrowth = true) : bool{
 		$random = new Random(mt_rand());
 		$position = $this->position;
 		$transaction = TreeFactory::get($random, TreeType::MANGROVE)->getBlockTransaction($position->getWorld(), $position->getFloorX(), $position->getFloorY(), $position->getFloorZ(), $random);
 		if($transaction === null){
 			return false;
+		}
+		if(!$performGrowth){
+			return true;
 		}
 
 		$ev = new StructureGrowEvent($this, $transaction, $player);

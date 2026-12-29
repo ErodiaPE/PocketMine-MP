@@ -115,8 +115,10 @@ use pocketmine\item\ConsumableItem;
 use pocketmine\item\Crossbow;
 use pocketmine\item\Durable;
 use pocketmine\item\Elytra;
+use pocketmine\item\EmptyMap;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\MeleeWeaponEnchantment;
+use pocketmine\item\FilledMap;
 use pocketmine\item\Item;
 use pocketmine\item\ItemCooldownTags;
 use pocketmine\item\ItemUseResult;
@@ -1971,7 +1973,10 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			}
 			$damagedOrDeducted = $newReplica->equalsExact($newHeldItem);
 
-			if(!$damagedOrDeducted || $this->hasFiniteResources()){
+			// A map is converted even in Creative. Keeping the blank in hand creates a
+			// new persisted map on every repeated use and never displays the result.
+			$openedMap = $oldHeldItem instanceof EmptyMap && ($extraReturnedItems[0] ?? null) instanceof FilledMap;
+			if(!$damagedOrDeducted || $this->hasFiniteResources() || $openedMap){
 				if($newHeldItem instanceof Durable && $newHeldItem->isBroken()){
 					$this->broadcastSound(new ItemBreakSound());
 				}
@@ -2328,8 +2333,9 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 				$meleeEnchantments[] = $enchantment;
 			}
 		}
-		$smashDamage = $heldItem instanceof Mace && !$this->onGround && !$this->ascending && !$this->isFlying() ?
-			$heldItem->getSmashDamage($this->fallDistance) : 0.0;
+		$smashFallDistance = $this->fallDistance;
+		$smashDamage = $heldItem instanceof Mace && !$this->onGround && !$this->ascending && !$this->isFlying() && !$this->isGliding() ?
+			$heldItem->getSmashDamage($smashFallDistance) : 0.0;
 		$ev = new EntityDamageByEntityEvent($this, $entity, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $heldItem->getAttackPoints() + $smashDamage, [
 			EntityDamageEvent::MODIFIER_WEAPON_ENCHANTMENTS => $meleeEnchantmentDamage
 		], hand: $hand);
@@ -2382,7 +2388,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			//would mean we'd already have dropped the inventory by the time we reached here
 			$returnedItems = [];
 			if($heldItem instanceof Mace && $smashDamage > 0){
-				$heldItem->onSmash($this, $entity);
+				$heldItem->onSmash($this, $entity, $smashFallDistance);
 			}elseif($heldItem instanceof Spear){
 				$heldItem->onJab($this);
 			}

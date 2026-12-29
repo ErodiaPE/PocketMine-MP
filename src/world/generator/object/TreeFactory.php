@@ -32,13 +32,13 @@ final class TreeFactory{
 	 * @param TreeType|null $type  default oak
 	 * @param bool          $large 2x2 variant of spruce and jungle; dark oak and pale oak are always 2x2
 	 */
-	public static function get(Random $random, ?TreeType $type = null, bool $large = false) : Tree{
+	public static function get(Random $random, ?TreeType $type = null, bool $large = false, bool $fromSapling = false) : Tree{
 		return match($type){
-			null, TreeType::OAK => $random->nextBoundedInt(10) === 0 ? new BigOakTree() : new OakTree(),
-			TreeType::SPRUCE => $large ? new MegaSpruceTree() : new SpruceTree(),
-			TreeType::JUNGLE => $large ? new MegaJungleTree() : new JungleTree(),
+			null, TreeType::OAK => $random->nextBoundedInt(10) === 0 ? new BigOakTree() : new OakTree(vines: $fromSapling && $random->nextBoundedInt(5) === 0),
+			TreeType::SPRUCE => $large ? new MegaSpruceTree(pine: $random->nextBoolean()) : new SpruceTree(pine: $random->nextBoolean(), vines: $fromSapling && $random->nextBoundedInt(5) === 0),
+			TreeType::JUNGLE => $large ? new MegaJungleTree() : new JungleTree(vines: $fromSapling && $random->nextBoundedInt(5) === 0),
 			TreeType::ACACIA => new AcaciaTree(),
-			TreeType::DARK_OAK => new DarkOakTree(VanillaBlocks::DARK_OAK_LOG(), VanillaBlocks::DARK_OAK_LEAVES()),
+			TreeType::DARK_OAK => new DarkOakTree(VanillaBlocks::DARK_OAK_LOG(), VanillaBlocks::DARK_OAK_LEAVES(), vines: $fromSapling && $random->nextBoundedInt(5) === 0),
 			TreeType::PALE_OAK => new DarkOakTree(VanillaBlocks::PALE_OAK_LOG(), VanillaBlocks::PALE_OAK_LEAVES()),
 			TreeType::CHERRY => new CherryTree(),
 			TreeType::POPLAR => new PoplarTree(match($random->nextBoundedInt(3)){
@@ -47,7 +47,7 @@ final class TreeFactory{
 				default => VanillaBlocks::YELLOW_POPLAR_LEAVES()
 			}),
 			TreeType::MANGROVE => new MangroveTree(),
-			TreeType::BIRCH => new BirchTree($random->nextBoundedInt(39) === 0),
+			TreeType::BIRCH => new BirchTree(!$fromSapling && $random->nextBoundedInt(39) === 0),
 			TreeType::AZALEA => new AzaleaTree(),
 			TreeType::CRIMSON => new NetherTree(VanillaBlocks::CRIMSON_STEM(), VanillaBlocks::NETHER_WART_BLOCK(), VanillaBlocks::SHROOMLIGHT(), ($random->nextBoundedInt(9) + 4) * ($random->nextBoundedInt(12) === 0 ? 2 : 1), hasVines: true, huge: $random->nextFloat() < 0.06),
 			TreeType::WARPED => new NetherTree(VanillaBlocks::WARPED_STEM(), VanillaBlocks::WARPED_WART_BLOCK(), VanillaBlocks::SHROOMLIGHT(), ($random->nextBoundedInt(9) + 4) * ($random->nextBoundedInt(12) === 0 ? 2 : 1), hasVines: false, huge: $random->nextFloat() < 0.06),

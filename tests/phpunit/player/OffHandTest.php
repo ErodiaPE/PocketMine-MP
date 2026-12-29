@@ -39,9 +39,11 @@ use pocketmine\entity\HungerManager;
 use pocketmine\entity\Living;
 use pocketmine\entity\Location;
 use pocketmine\entity\projectile\Arrow;
+use pocketmine\entity\projectile\IceBall;
 use pocketmine\event\entity\EntityDamageByBlockEvent;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
+use pocketmine\event\entity\ProjectileLaunchEvent;
 use pocketmine\event\EventPriority;
 use pocketmine\event\HandlerListManager;
 use pocketmine\event\inventory\InventoryTransactionEvent;
@@ -55,6 +57,8 @@ use pocketmine\inventory\transaction\InventoryTransaction;
 use pocketmine\inventory\transaction\TransactionValidationException;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\VanillaEnchantments;
+use pocketmine\item\FilledMap;
+use pocketmine\item\FishingRod;
 use pocketmine\item\Item;
 use pocketmine\item\Shield;
 use pocketmine\item\VanillaItems;
@@ -92,20 +96,31 @@ use pocketmine\plugin\Plugin;
 use pocketmine\Server;
 use pocketmine\timings\Timings;
 use pocketmine\timings\TimingsHandler;
+use pocketmine\world\Dimension;
+use pocketmine\world\sound\IceBallThrowSound;
 use pocketmine\world\World;
 use pocketmine\world\WorldManager;
+use Ramsey\Uuid\Uuid;
+use Symfony\Component\Filesystem\Filesystem;
+use function bin2hex;
+use function glob;
+use function mkdir;
+use function random_bytes;
+use function sys_get_temp_dir;
 
 final class OffHandTest extends TestCase{
 	private int $tick = 0;
 
-	private function player(GameMode $gameMode, bool $parity = true, ?World $world = null, float $z = 0) : Player{
+	private function player(GameMode $gameMode, bool $parity = true, ?World $world = null, float $z = 0, string $dataPath = "") : Player{
 		$server = self::createStub(Server::class);
+		$server->method("getDataPath")->willReturn($dataPath);
 		$server->method("getTick")->willReturnCallback(fn() => $this->tick);
 		$server->method("getExperiments")->willReturn(new BedrockExperiments(["offhand_parity" => $parity], self::createStub(\Logger::class)));
 		return new class($server, $gameMode, $world, $z) extends Player{
 			/** @phpstan-ignore constructor.missingParentCall (test double) */
 			public function __construct(Server $server, GameMode $gameMode, ?World $world, float $z){
 				$this->id = 1;
+				$this->uuid = Uuid::uuid4();
 				$this->server = $server;
 				$this->gamemode = $gameMode;
 				$this->location = new Location(0, 64, $z, $world, 0, 0);
@@ -122,6 +137,8 @@ final class OffHandTest extends TestCase{
 			}
 
 			public function setRotation(float $yaw, float $pitch) : void{}
+
+			public function isConnected() : bool{ return true; }
 
 			public function handleMovement(Vector3 $newPos) : void{}
 
@@ -140,9 +157,9 @@ final class OffHandTest extends TestCase{
 		return ItemStackWrapper::legacy(TypeConverter::getInstance()->coreItemStackToNet($item));
 	}
 
-	private static function click(HandSlot $hand, int $action = UseItemTransactionData::ACTION_CLICK_AIR, PredictedResult $prediction = PredictedResult::FAILURE) : UseItemTransactionData{
+	private static function click(HandSlot $hand, int $action = UseItemTransactionData::ACTION_CLICK_AIR, PredictedResult $prediction = PredictedResult::FAILURE, TriggerType $trigger = TriggerType::PLAYER_INPUT) : UseItemTransactionData{
 		return UseItemTransactionData::new(
-			[], $action, TriggerType::PLAYER_INPUT, new BlockPosition(0, 64, 1), Facing::UP,
+			[], $action, $trigger, new BlockPosition(0, 64, 1), Facing::UP,
 			$hand === HandSlot::OFFHAND ? -1 : 3, $hand, ItemStackWrapper::legacy(ItemStack::null()),
 			Vector3::zero(), Vector3::zero(), 0, $prediction, 0
 		);
@@ -566,6 +583,113 @@ final class OffHandTest extends TestCase{
 		self::assertItem($main, $player->getInventory()->getItemInHand());
 		self::assertSame(3, $player->getInventory()->getHeldItemIndex());
 		self::assertItem(VanillaItems::GLASS_BOTTLE(), $player->getOffHandInventory()->getItemInHand());
+	}
+
+	public function testIceBallLaunchFromOtherHandAndCancellation() : void{
+		$world = $this->createMock(World::class);
+		$world->method("isLoaded")->willReturn(true);
+		$player = $this->player(GameMode::SURVIVAL, world: $world);
+		$world->method("getServer")->willReturn($player->getServer());
+		$world->expects(self::once())->method("addSound")->with(self::anything(), self::isInstanceOf(IceBallThrowSound::class));
+		$player->getOffHandInventory()->setItemInHand(VanillaItems::ICE_BALL()->setCount(2));
+		$handler = $this->handler($player);
+		$projectiles = [];
+		$list = HandlerListManager::global()->getListFor(ProjectileLaunchEvent::class);
+		$listener = new RegisteredListener(static function(ProjectileLaunchEvent $event) use (&$projectiles) : void{
+			$entity = $event->getEntity();
+			self::assertInstanceOf(IceBall::class, $entity);
+			if($projectiles !== []){
+				$event->cancel();
+			}
+			$projectiles[] = $entity;
+		}, EventPriority::NORMAL, self::createStub(Plugin::class), false, new TimingsHandler("ice ball"));
+		$list->register($listener);
+		try{
+			foreach([1, 2] as $request){
+				self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create($request, null, self::click(HandSlot::OFFHAND))));
+				self::assertItem(VanillaItems::ICE_BALL(), $player->getOffHandInventory()->getItemInHand());
+			}
+			self::assertCount(2, $projectiles);
+			$ball = $projectiles[0];
+			self::assertSame($player->getId(), $ball->getOwningEntityId());
+			self::assertSame(1.5, $ball->getMotion()->length());
+			foreach([[0.25, 1], [0.5, 1], [0.8, 2], [1.5, 2], [2.0, 3]] as [$speed, $damage]){
+				$ball->setMotion(new Vector3(0, 0, $speed));
+				self::assertSame($damage, $ball->getResultDamage());
+			}
+		}finally{
+			$list->unregister($listener);
+			foreach($projectiles as $entity){
+				$entity->close();
+			}
+		}
+	}
+
+	public function testRodDoesNotReelFromTheAirUseFollowingABlockClick() : void{
+		Timings::init();
+		$world = $this->createMock(World::class);
+		$world->method("isLoaded")->willReturn(true);
+		$player = $this->player(GameMode::SURVIVAL, world: $world);
+		$world->method("getServer")->willReturn($player->getServer());
+		$world->expects(self::once())->method("useItemOn")->willReturnCallback(static function(Vector3 $pos, FishingRod $rod) use ($player) : bool{
+			$returned = [];
+			return $rod->onInteractBlock($player, VanillaBlocks::AIR(), VanillaBlocks::STONE(), Facing::UP, Vector3::zero(), $returned) === \pocketmine\item\ItemUseResult::SUCCESS;
+		});
+		$player->getInventory()->setItemInHand(VanillaItems::FISHING_ROD());
+		$handler = $this->handler($player);
+		$click = self::click(HandSlot::MAINHAND, UseItemTransactionData::ACTION_CLICK_BLOCK);
+		self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create(1, null, $click)));
+		$hook = FishingRod::getFishingHook($player);
+		self::assertNotNull($hook);
+		try{
+			for($this->tick = 0; $this->tick < 10; ++$this->tick){
+				self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create(2, null, self::click(HandSlot::MAINHAND))));
+				self::assertSame($hook, FishingRod::getFishingHook($player));
+			}
+			self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create(2, null, self::click(HandSlot::MAINHAND))));
+			self::assertNull(FishingRod::getFishingHook($player));
+		}finally{
+			$hook->close();
+		}
+	}
+
+	public function testCreativeBlankMapsConvertOncePerUseAcrossBothInputPaths() : void{
+		Timings::init();
+		$path = sys_get_temp_dir() . "/pm-map-input-" . bin2hex(random_bytes(6)) . "/";
+		mkdir($path);
+		try{
+			$world = self::createStub(World::class);
+			$world->method("isLoaded")->willReturn(true);
+			$world->method("getFolderName")->willReturn("world");
+			$world->method("getDimension")->willReturn(Dimension::OVERWORLD);
+			$player = $this->player(GameMode::CREATIVE, world: $world, dataPath: $path);
+			$player->getInventory()->setItemInHand(VanillaItems::EMPTY_MAP()->setCount(2));
+			$handler = $this->handler($player);
+			$air = self::click(HandSlot::MAINHAND);
+			$block = self::click(HandSlot::MAINHAND, UseItemTransactionData::ACTION_CLICK_BLOCK);
+			self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create(1, null, $air)));
+			self::assertItem(VanillaItems::EMPTY_MAP(), $player->getInventory()->getItemInHand());
+			for($this->tick = 0; $this->tick < 10; ++$this->tick){
+				self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create(2, null, $block)));
+				self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create(3, null, $air)));
+			}
+			$repeat = self::click(HandSlot::MAINHAND, trigger: TriggerType::SIMULATION_TICK);
+			self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create(3, null, $repeat)));
+			$files = glob($path . "maps/*.nbt");
+			self::assertIsArray($files);
+			self::assertCount(1, $files);
+			self::assertTrue($handler->handleInventoryTransaction(InventoryTransactionPacket::create(4, null, $air)));
+			$map = $player->getInventory()->getItemInHand();
+			self::assertInstanceOf(FilledMap::class, $map);
+			self::assertSame(2, $map->getNamedTag()->getInt("map_name_index"));
+			$files = glob($path . "maps/*.nbt");
+			self::assertIsArray($files);
+			self::assertCount(2, $files);
+			$converter = TypeConverter::getInstance();
+			self::assertItem($map, $converter->netItemStackToCore($converter->coreItemStackToNet($map)));
+		}finally{
+			(new Filesystem())->remove($path);
+		}
 	}
 
 	public function testBlockInteractionCanFallThroughToOtherHand() : void{

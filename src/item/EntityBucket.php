@@ -23,6 +23,11 @@ declare(strict_types=1);
 
 namespace pocketmine\item;
 
+use pocketmine\block\Block;
+use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
+use pocketmine\player\Player;
+
 final class EntityBucket extends Item{
 
 	public function __construct(
@@ -40,5 +45,14 @@ final class EntityBucket extends Item{
 
 	public function getMaxStackSize() : int{
 		return 1;
+	}
+
+	/** Sulfur cubes are carried in a dry bucket. */
+	public function getWaterBucket() : ?LiquidBucket{
+		return $this->entityTypeId === EntityIds::SULFUR_CUBE ? null : VanillaItems::WATER_BUCKET();
+	}
+
+	public function onInteractBlock(Player $player, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, array &$returnedItems) : ItemUseResult{
+		return $this->getWaterBucket()?->emptyInto($this, $player, $blockReplace, $blockClicked, $face, $returnedItems) ?? ItemUseResult::NONE;
 	}
 }

@@ -139,6 +139,7 @@ class Bamboo extends Transparent{
 		return
 			$supportBlock->hasSameTypeId($this) ||
 			$supportBlock->getTypeId() === BlockTypeIds::GRAVEL ||
+			$supportBlock instanceof MossBlock ||
 			$supportBlock->hasTypeTag(BlockTypeTags::DIRT) ||
 			$supportBlock->hasTypeTag(BlockTypeTags::MUD) ||
 			$supportBlock->hasTypeTag(BlockTypeTags::SAND);
@@ -171,10 +172,6 @@ class Bamboo extends Transparent{
 
 	private function grow(int $maxHeight, int $growAmount, ?Player $player) : bool{
 		$world = $this->position->getWorld();
-		if(!$world->getBlock($this->position->up())->canBeReplaced()){
-			return false;
-		}
-
 		$height = 1;
 		while($world->getBlock($this->position->subtract(0, $height, 0))->hasSameTypeId($this)){
 			if(++$height >= $maxHeight){
@@ -182,7 +179,19 @@ class Bamboo extends Transparent{
 			}
 		}
 
-		$newHeight = $height + $growAmount;
+		$growth = 0;
+		while($growth < $growAmount && $height + $growth < $maxHeight){
+			$next = $this->position->up($growth + 1);
+			if(!$world->isInWorld($next->getFloorX(), $next->getFloorY(), $next->getFloorZ()) ||
+				$world->getBlock($next)->getTypeId() !== BlockTypeIds::AIR){
+				break;
+			}
+			++$growth;
+		}
+		if($growth === 0){
+			return false;
+		}
+		$newHeight = $height + $growth;
 
 		$stemBlock = (clone $this)->setReady(false)->setLeafSize(self::NO_LEAVES);
 		if($newHeight >= 4 && !$stemBlock->thick){ //don't change it to false if height is less, because it might have been chopped
@@ -202,18 +211,18 @@ class Bamboo extends Transparent{
 			$newBlocks[] = $smallLeavesBlock;
 			$newBlocks[] = $stemBlock;
 			$newBlocks[] = $stemBlock;
-		}elseif($newHeight > 4){
+		}else{
 			$newBlocks[] = $bigLeavesBlock;
 			$newBlocks[] = $bigLeavesBlock;
 			$newBlocks[] = $smallLeavesBlock;
-			for($i = 0, $max = min($growAmount, $newHeight - count($newBlocks)); $i < $max; ++$i){
+			for($i = 0, $max = min($growth, $newHeight - count($newBlocks)); $i < $max; ++$i){
 				$newBlocks[] = $stemBlock; //to replace the bottom blocks that currently have leaves
 			}
 		}
 
 		$tx = new BlockTransaction($world);
 		foreach($newBlocks as $idx => $newBlock){
-			$tx->addBlock($this->position->subtract(0, $idx - $growAmount, 0), $newBlock);
+			$tx->addBlock($this->position->subtract(0, $idx - $growth, 0), $newBlock);
 		}
 
 		$ev = new StructureGrowEvent($this, $tx, $player);

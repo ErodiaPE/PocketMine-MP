@@ -1,0 +1,13 @@
+# Dried Ghast et Happy Ghast sur Bedrock 26.70
+
+Le bloc déjà enregistré passait d'un stade au suivant par mises à jour aléatoires et restait au dernier stade. Le [journal Bedrock de Mojang](https://www.minecraft.net/en-us/article/minecraft-1-21-90-bedrock-changelog) décrit trois changements visuels sur environ vingt minutes, la naissance d'un Ghastling et une régression des stades après retrait de l'eau.
+
+- Le [bloc](../src/block/DriedGhast.php) parcourt les niveaux 0 à 3 en quatre étapes de 6 000 ticks. L'eau doit occuper la couche secondaire de son bloc. Retirer l'eau lance le délai du stade dans l'autre sens. À la naissance, l'eau est conservée dans la couche principale. L'objet récupéré reprend l'état sec. Le bloc joue les sons Bedrock de trempage, de transition et d'ambiance et émet des particules.
+- La [tuile](../src/block/tile/DriedGhast.php) enregistre la direction et les ticks restants du stade. Le chargement reprend le compte à rebours. La durée correspond aux ticks du chunk chargé. Les anciens blocs sans tuile reprennent leur stade visible lors d'une mise à jour aléatoire ou d'un changement d'eau. Les transitions utilisent la file des mises à jour différées du monde.
+- [Happy Ghast](../src/entity/HappyGhast.php) enregistre sa taille bébé via son âge, ses ticks de croissance restants et sa position d'origine. Le bébé suit les joueurs ou certains mobs adultes à proximité. Une boule de neige retire 2 400 ticks au compte à rebours, soit dix boules pour un nouveau-né. L'adulte erre, se laisse attirer par une boule de neige ou un harnais tenu en main et régénère sa santé. La recherche d'une cible et le choix de la trajectoire ont lieu une fois par seconde au plus. [Comportement Bedrock de référence](https://github.com/Mojang/bedrock-samples/blob/main/behavior_pack/entities/happy_ghast.json), [timing des boules de neige](https://minecraft.wiki/w/Happy_Ghast).
+
+## Vérification
+
+Les [tests du bloc](../tests/phpunit/block/DriedGhastTest.php) vérifient les trois stades, le retour arrière, l'état sec de l'objet et la conservation de l'eau après deux sauvegardes et rechargements LevelDB. Les [tests de l'entité](../tests/phpunit/entity/HappyGhastTest.php) vérifient le temps de croissance après rechargement, la consommation de boule de neige et le passage à l'âge adulte.
+
+Le vol s'appuie sur le déplacement direct et les collisions PocketMine. Les trajectoires dans des obstacles complexes, le rendu et le son dans un client 26.70 restent à valider en jeu. Le comportement adulte couvre le vol libre et l'attrait par un objet tenu. L'équipement du harnais, le pilotage, les passagers et l'accélération de la régénération par la neige restent hors périmètre.

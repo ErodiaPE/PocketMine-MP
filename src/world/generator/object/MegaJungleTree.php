@@ -23,7 +23,10 @@ declare(strict_types=1);
 
 namespace pocketmine\world\generator\object;
 
+use pocketmine\block\BlockTypeIds;
+use pocketmine\block\Leaves;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\block\Wood;
 use pocketmine\math\Facing;
 use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
@@ -37,8 +40,27 @@ final class MegaJungleTree extends Tree{
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
-		$this->treeHeight = 11 + $random->nextBoundedInt(10);
+		$this->treeHeight = 10 + $random->nextBoundedInt(3) + $random->nextBoundedInt(20);
 		return parent::getBlockTransaction($world, $x, $y, $z, $random);
+	}
+
+	public function canPlaceObject(ChunkManager $world, int $x, int $y, int $z, Random $random) : bool{
+		for($dx = -1; $dx <= 1; ++$dx){
+			for($dz = -1; $dz <= 1; ++$dz){
+				if($dx >= 0 && $dz >= 0){
+					continue;
+				}
+				$block = $world->getBlockAt($x + $dx, $y, $z + $dz);
+				if($block->getTypeId() !== BlockTypeIds::AIR && !$block instanceof Wood && !$block instanceof Leaves){
+					return false;
+				}
+			}
+		}
+		return parent::canPlaceObject($world, $x, $y, $z, $random);
+	}
+
+	protected function getClearanceRadius(int $height) : int{
+		return $height === 0 ? 0 : 2;
 	}
 
 	protected function generateTrunkHeight(Random $random) : int{
@@ -47,21 +69,23 @@ final class MegaJungleTree extends Tree{
 
 	protected function placeCanopy(int $x, int $y, int $z, Random $random, BlockTransaction $transaction) : void{
 		//side branches between mid-height and the crown
-		for($yy = $this->treeHeight - 5 - $random->nextBoundedInt(3); $yy > $this->treeHeight >> 1; $yy -= 3 + $random->nextBoundedInt(3)){
+		for($yy = $this->treeHeight - 3 - $random->nextBoundedInt(3); $yy > ($this->treeHeight >> 1); $yy -= 2 + $random->nextBoundedInt(5)){
 			$facing = Facing::HORIZONTAL[$random->nextBoundedInt(4)];
 			[$dx, , $dz] = Facing::OFFSET[$facing];
 			$bx = $x + ($dx > 0 ? 1 : 0);
 			$bz = $z + ($dz > 0 ? 1 : 0);
 			$log = VanillaBlocks::JUNGLE_LOG()->setAxis(Facing::axis($facing));
-			for($i = 1; $i <= 2; ++$i){
-				$this->addLog($transaction, $bx + $dx * $i, $y + $yy, $bz + $dz * $i, $log);
+			for($i = 1; $i <= 5; ++$i){
+				$this->addLog($transaction, $bx + $dx * $i, $y + $yy + ($i >> 1), $bz + $dz * $i, $log);
 			}
-			$this->placeLeafDisc($transaction, $bx + $dx * 2, $y + $yy, $bz + $dz * 2, 2);
-			$this->placeLeafDisc($transaction, $bx + $dx * 2, $y + $yy + 1, $bz + $dz * 2, 1);
+			$this->placeLeafDisc($transaction, $bx + $dx * 5, $y + $yy + 2, $bz + $dz * 5, 2);
+			$this->placeLeafDisc($transaction, $bx + $dx * 5, $y + $yy + 3, $bz + $dz * 5, 1);
 		}
 
-		for($i = 0; $i < 3; ++$i){
-			$this->placeLeafDisc($transaction, $x, $y + $this->treeHeight - $i, $z, $i + 1, 2);
+		foreach([3, 3, 4] as $depth => $radius){
+			$this->placeLeafDisc($transaction, $x, $y + $this->treeHeight - $depth, $z, $radius, 2);
 		}
+
+		$this->placeTrunkVines($transaction, $x, $y, $z, $this->treeHeight, $random, 3);
 	}
 }

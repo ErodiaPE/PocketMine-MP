@@ -23,23 +23,26 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
+use pocketmine\block\tile\DriedGhast as TileDriedGhast;
 use pocketmine\block\utils\FacesOppositePlacingPlayerTrait;
 use pocketmine\block\utils\HorizontalFacing;
 use pocketmine\block\utils\SupportType;
 use pocketmine\data\runtime\RuntimeDataDescriber;
+use pocketmine\entity\HappyGhast;
+use pocketmine\entity\Location;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
-use function mt_rand;
-
-/**
- * A fully rehydrated ghast stays as a block until the ghastling mob is implemented.
- */
+use pocketmine\world\particle\HappyVillagerParticle;
+use pocketmine\world\particle\MobSpawnParticle;
+use pocketmine\world\sound\DriedGhastSound;
+use function max;
 class DriedGhast extends Transparent implements HorizontalFacing, Waterloggable{
 	use FacesOppositePlacingPlayerTrait{
 		describeBlockOnlyState as private describeFacing;
 	}
 
 	public const MAX_REHYDRATION_LEVEL = 3;
+	public const REHYDRATION_STAGE_TICKS = 5 * 60 * 20;
 
 	private int $rehydrationLevel = 0;
 
@@ -72,15 +75,88 @@ class DriedGhast extends Transparent implements HorizontalFacing, Waterloggable{
 	}
 
 	public function onRandomTick() : void{
-		//random ticks survive chunk reloads, unlike scheduled updates
-		if(mt_rand(0, 4) !== 0){
+		// Older chunks can have a dried ghast block state without its timer tile.
+		$world = $this->position->getWorld();
+		$tile = $world->getTile($this->position);
+		if(!$tile instanceof TileDriedGhast){
+			$this->resumeHydration();
+		}
+		if($this->getWater() !== null){
+			$center = $this->position->add(0.5, 0.5, 0.5);
+			$world->addParticle($center, new HappyVillagerParticle());
+			$world->addSound($center, DriedGhastSound::AMBIENT_WATER);
+		}else{
+			$support = $this->getSide(Facing::DOWN)->getTypeId();
+			if($support === BlockTypeIds::SOUL_SAND || $support === BlockTypeIds::SOUL_SOIL){
+				$world->addSound($this->position, DriedGhastSound::AMBIENT);
+			}
+		}
+	}
+
+	/** @internal Starts, reverses or resumes the timer after a water or chunk change. */
+	public function resumeHydration(bool $playSoakSound = false) : void{
+		$world = $this->position->getWorld();
+		$water = $this->getWater();
+		$tile = $world->getTile($this->position);
+		if(!$tile instanceof TileDriedGhast){
+			if($water === null && $this->rehydrationLevel === 0){
+				return;
+			}
+			$tile = new TileDriedGhast($world, $this->position);
+			$world->addTile($tile);
+		}
+		if($water === null && $this->rehydrationLevel === 0){
+			$tile->stopTimer();
 			return;
 		}
-		$wet = $this->getWater() !== null;
-		$level = $this->rehydrationLevel + ($wet ? 1 : -1);
-		if($level >= 0 && $level <= self::MAX_REHYDRATION_LEVEL){
-			$this->rehydrationLevel = $level;
-			$this->position->getWorld()->setBlock($this->position, $this);
+
+		$wet = $water !== null;
+		$changed = $tile->resumeTimer($wet);
+		$world->scheduleDelayedBlockUpdate($this->position, max(1, $tile->getRemainingTicks()));
+		if($wet && $changed && $playSoakSound){
+			$center = $this->position->add(0.5, 0.5, 0.5);
+			$world->addParticle($center, new HappyVillagerParticle());
+			$world->addSound($center, DriedGhastSound::SOAK);
+		}
+	}
+
+	public function onScheduledUpdate() : void{
+		$world = $this->position->getWorld();
+		$tile = $world->getTile($this->position);
+		if(!$tile instanceof TileDriedGhast){
+			return;
+		}
+
+		$water = $this->getWater();
+		if($tile->isHydrating() !== ($water !== null) || $tile->getRemainingTicks() > 0){
+			$this->resumeHydration();
+			return;
+		}
+		$tile->stopTimer();
+		$center = $this->position->add(0.5, 0.5, 0.5);
+		if($water !== null && $this->rehydrationLevel === self::MAX_REHYDRATION_LEVEL){
+			$world->setBlock($this->position, $water);
+			$yaw = match($this->facing){
+				Facing::NORTH => 180.0,
+				Facing::EAST => 270.0,
+				Facing::WEST => 90.0,
+				default => 0.0
+			};
+			$ghastling = new HappyGhast(Location::fromObject($this->position->add(0.5, 0, 0.5), $world, $yaw, 0));
+			$ghastling->setBaby(true);
+			$ghastling->spawnToAll();
+			$world->addParticle($center, new MobSpawnParticle(1, 1));
+			$world->addSound($center, DriedGhastSound::STATE_CHANGE);
+			return;
+		}
+
+		$next = clone $this;
+		$next->setRehydrationLevel($this->rehydrationLevel + ($water !== null ? 1 : -1));
+		$world->setBlock($this->position, $next);
+		$next->resumeHydration();
+		$world->addSound($center, DriedGhastSound::STATE_CHANGE);
+		if($water !== null){
+			$world->addParticle($center, new HappyVillagerParticle());
 		}
 	}
 }

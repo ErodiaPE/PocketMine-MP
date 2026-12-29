@@ -27,6 +27,7 @@ use pocketmine\entity\Location;
 use pocketmine\entity\projectile\Throwable;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
+use pocketmine\world\sound\Sound;
 use pocketmine\world\sound\ThrowSound;
 
 abstract class ProjectileItem extends Item{
@@ -34,6 +35,10 @@ abstract class ProjectileItem extends Item{
 	abstract public function getThrowForce() : float;
 
 	abstract protected function createEntity(Location $location, Player $thrower) : Throwable;
+
+	protected function getThrowSound() : Sound{
+		return new ThrowSound();
+	}
 
 	public function onClickAir(Player $player, Vector3 $directionVector, array &$returnedItems) : ItemUseResult{
 		$location = $player->getLocation();
@@ -45,7 +50,7 @@ abstract class ProjectileItem extends Item{
 			return ItemUseResult::FAIL;
 		}
 
-		$location->getWorld()->addSound($location, new ThrowSound());
+		$location->getWorld()->addSound($location, $this->getThrowSound());
 
 		$this->pop();
 

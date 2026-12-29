@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\entity;
 
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use pocketmine\block\Block;
 use pocketmine\block\VanillaBlocks;
@@ -63,8 +64,14 @@ final class BoatRidingTest extends TestCase{
 
 	/** @var list<array{int, int, int}> */
 	private array $links = [];
+	/** @var list<array{bool, bool}> */
+	private array $linkFlags = [];
 	/** @var list<CorrectPlayerMovePredictionPacket> */
 	private array $corrections = [];
+	/** @var array<int, Vector3> */
+	private array $seats = [];
+	/** @var array<int, Vector3> */
+	private array $riderPositions = [];
 
 	protected function setUp() : void{
 		Timings::init();
@@ -88,13 +95,14 @@ final class BoatRidingTest extends TestCase{
 		}
 	}
 
-	private function createRider() : Player{
+	private function createRider() : Player&Stub{
 		$session = self::createStub(NetworkSession::class);
 		$session->method("isConnected")->willReturn(true);
 		$session->method("sendDataPacket")->willReturnCallback(function(ClientboundPacket $packet) : bool{
 			if($packet instanceof SetActorLinkPacket){
 				$link = $packet->link;
 				$this->links[] = [$link->fromActorUniqueId, $link->toActorUniqueId, $link->type];
+				$this->linkFlags[] = [$link->immediate, $link->causedByRider];
 			}elseif($packet instanceof CorrectPlayerMovePredictionPacket){
 				$this->corrections[] = $packet;
 			}
@@ -121,8 +129,15 @@ final class BoatRidingTest extends TestCase{
 		$player->method("getVehicle")->willReturnCallback(static function() use (&$vehicle) : ?Boat{
 			return $vehicle;
 		});
-		$player->method("setVehicle")->willReturnCallback(static function(?Boat $newVehicle) use (&$vehicle) : void{
+		$id = $player->getId();
+		$player->method("setVehicle")->willReturnCallback(function(?Boat $newVehicle, ?Vector3 $seat = null) use (&$vehicle, $id) : void{
 			$vehicle = $newVehicle;
+			if($seat !== null){
+				$this->seats[$id] = $seat;
+			}
+		});
+		$player->method("moveWithVehicle")->willReturnCallback(function(Vector3 $position) use ($id) : void{
+			$this->riderPositions[$id] = $position;
 		});
 		return $player;
 	}
@@ -244,8 +259,10 @@ final class BoatRidingTest extends TestCase{
 		self::assertNull($thirdPlayer->getVehicle());
 		self::assertContains([$boat->getId(), $driver->getId(), EntityLink::TYPE_RIDER], $this->links);
 		self::assertContains([$boat->getId(), $passenger->getId(), EntityLink::TYPE_PASSENGER], $this->links);
+		self::assertSame([[false, true], [false, true]], $this->linkFlags);
 
 		$this->links = [];
+		$this->linkFlags = [];
 		$boat->removePassenger($driver);
 		self::assertNull($driver->getVehicle());
 		self::assertSame($passenger, $boat->getDriver());
@@ -253,6 +270,7 @@ final class BoatRidingTest extends TestCase{
 		self::assertSame($boat, $passenger->getVehicle());
 		self::assertContains([$boat->getId(), $driver->getId(), EntityLink::TYPE_REMOVE], $this->links);
 		self::assertContains([$boat->getId(), $passenger->getId(), EntityLink::TYPE_RIDER], $this->links);
+		self::assertSame([[false, false], [false, false]], $this->linkFlags);
 
 		$this->links = [];
 		$boat->close();
@@ -260,6 +278,29 @@ final class BoatRidingTest extends TestCase{
 		self::assertNull($boat->getDriver());
 		self::assertSame([], $boat->getPassengers());
 		self::assertContains([$boat->getId(), $passenger->getId(), EntityLink::TYPE_REMOVE], $this->links);
+	}
+
+	public function testObserverReceivesThePassengerLinkWhenBothActorsAreVisible() : void{
+		$boat = $this->boats[] = new Boat($this->location);
+		$driver = $this->createRider();
+		$observer = $this->createRider();
+		$key = spl_object_id($observer);
+		$driver->method("getViewers")->willReturn([$key => $observer]);
+
+		self::assertTrue($boat->onInteract($driver, Vector3::zero()));
+		$this->links = $this->linkFlags = [];
+		$boat->sendPassengerLink($observer, $driver);
+		self::assertSame([], $this->links);
+
+		$viewers = new \ReflectionProperty(Entity::class, "hasSpawned");
+		$viewers->setValue($boat, [$key => $observer]);
+		try{
+			$boat->sendPassengerLink($observer, $driver);
+			self::assertSame([[$boat->getId(), $driver->getId(), EntityLink::TYPE_RIDER]], $this->links);
+			self::assertSame([[true, false]], $this->linkFlags);
+		}finally{
+			$viewers->setValue($boat, []);
+		}
 	}
 
 	public function testOnlyCurrentDriverCanSendFreshInputForTheBoat() : void{
@@ -290,6 +331,38 @@ final class BoatRidingTest extends TestCase{
 		self::assertFalse($boat->onInteract($otherPlayer, Vector3::zero()));
 		self::assertSame([$driver], array_values($boat->getPassengers()));
 		self::assertNull($otherPlayer->getVehicle());
+	}
+
+	public function testSeatOffsetsMatchTheHullYawAndWorldFootHeight() : void{
+		$location = new Location(0.5, 65, 0.5, $this->world, 90, 0);
+		foreach([false, true] as $hasChest){
+			foreach([BoatType::OAK, BoatType::BAMBOO] as $type){
+				$boat = $this->boats[] = $hasChest ? new ChestBoat($location, boatType: $type) : new Boat($location, boatType: $type);
+				$driver = $this->createRider();
+				self::assertTrue($boat->onInteract($driver, Vector3::zero()));
+				$seatY = $type === BoatType::OAK ? -0.2 : 0.1;
+				$this->assertRiderSeat($driver, $hasChest ? 0.2 : 0.0, $seatY);
+				if(!$hasChest){
+					$passenger = $this->createRider();
+					self::assertTrue($boat->onInteract($passenger, Vector3::zero()));
+					$this->assertRiderSeat($driver, 0.2, $seatY);
+					$this->assertRiderSeat($passenger, -0.6, $seatY);
+					$boat->removePassenger($driver, false);
+					$this->assertRiderSeat($passenger, 0.0, $seatY);
+				}
+			}
+		}
+	}
+
+	private function assertRiderSeat(Player $player, float $seatX, float $seatY) : void{
+		$seat = $this->seats[$player->getId()];
+		self::assertSame($seatX, $seat->x);
+		self::assertSame($seatY, $seat->y);
+		self::assertEqualsWithDelta(0.0, $seat->z, 0.00001);
+		$position = $this->riderPositions[$player->getId()];
+		self::assertEqualsWithDelta(0.5, $position->x, 0.00001);
+		self::assertEqualsWithDelta(65 + $seatY - 0.025, $position->y, 0.00001);
+		self::assertEqualsWithDelta(0.5 + $seatX, $position->z, 0.00001);
 	}
 
 	public function testSavedBoatKeepsItsTypeWithoutSavingRiders() : void{

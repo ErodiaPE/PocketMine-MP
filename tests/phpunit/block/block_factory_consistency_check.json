@@ -1033,6 +1033,7 @@
         "DAYLIGHT_SENSOR": "pocketmine\\block\\tile\\DaylightSensor",
         "DECORATED_POT": "pocketmine\\block\\tile\\DecoratedPot",
         "DISPENSER": "pocketmine\\block\\tile\\Dispenser",
+        "DRIED_GHAST": "pocketmine\\block\\tile\\DriedGhast",
         "DROPPER": "pocketmine\\block\\tile\\Dropper",
         "DYED_SHULKER_BOX": "pocketmine\\block\\tile\\ShulkerBox",
         "ENCHANTING_TABLE": "pocketmine\\block\\tile\\EnchantTable",

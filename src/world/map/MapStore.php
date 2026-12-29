@@ -48,6 +48,15 @@ final class MapStore{
 
 	public function __construct(private string $directory){}
 
+	/** Bedrock numbers newly opened maps independently of their unique storage ID. */
+	public function nextNameIndex() : int{
+		$path = $this->directory . "/last_map_index";
+		$index = is_file($path) ? (int) Filesystem::fileGetContents($path) : 0;
+		$next = $index >= 0 && $index < 0x7fffffff ? $index + 1 : 1;
+		Filesystem::safeFilePutContents($path, (string) $next);
+		return $next;
+	}
+
 	public function create(string $world, Dimension $dimension, int $x, int $z, bool $locator) : MapData{
 		if(!is_dir($this->directory) && !@mkdir($this->directory) && !is_dir($this->directory)){
 			throw new \RuntimeException("Could not create the map data directory");

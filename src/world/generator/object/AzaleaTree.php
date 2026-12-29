@@ -33,78 +33,56 @@ use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
 use pocketmine\world\World;
-use function count;
-use function max;
-use function min;
 
 final class AzaleaTree extends Tree{
 	/** @var Vector3[] */
 	private array $foliageAttachments = [];
 
-	private const TREE_HEIGHT_BASE = 4;
-	private const TREE_HEIGHT_RANDOM = 3;
-	private const MIN_HEIGHT_FOR_LEAVES = 3;
-
-	private const LEADUP_SMALL = 2;
-	private const LEADUP_LARGE = 3;
-	private const SIDE_UP_STEPS = 2;
-
 	public function __construct(){
-		parent::__construct(VanillaBlocks::OAK_LOG(), VanillaBlocks::AZALEA_LEAVES(), 0);
+		parent::__construct(VanillaBlocks::OAK_LOG(), VanillaBlocks::AZALEA_LEAVES(), 5);
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
-		$this->treeHeight = $random->nextBoundedInt(self::TREE_HEIGHT_RANDOM) + self::TREE_HEIGHT_BASE;
+		$this->treeHeight = 4 + $random->nextBoundedInt(2);
 		$this->foliageAttachments = [];
 		return parent::getBlockTransaction($world, $x, $y, $z, $random);
 	}
 
 	protected function generateTrunkHeight(Random $random) : int{
-		return min(self::TREE_HEIGHT_BASE + $random->nextBoundedInt(2), 5);
+		return $this->treeHeight;
+	}
+
+	protected function canGrowOn(Block $block) : bool{
+		return parent::canGrowOn($block) || $block->getTypeId() === BlockTypeIds::CLAY;
+	}
+
+	protected function getClearanceRadius(int $height) : int{
+		return $height === 0 ? 0 : 1;
 	}
 
 	protected function placeTrunk(int $x, int $y, int $z, Random $random, int $trunkHeight, BlockTransaction $transaction) : void{
 		$transaction->addBlockAt($x, $y - 1, $z, VanillaBlocks::DIRT()->setDirtType(DirtType::ROOTED));
 
-		$direction = Facing::HORIZONTAL[$random->nextRange(0, count(Facing::HORIZONTAL) - 1)];
-		$cx = $x;
-		$cy = $y;
-		$cz = $z;
-
-		$sideUpCount = min(self::SIDE_UP_STEPS, max(0, $trunkHeight - self::LEADUP_SMALL));
-		$leadUpCount = min($trunkHeight - $sideUpCount, self::LEADUP_LARGE);
-		$total = $leadUpCount + $sideUpCount + 1;
-		if($total < $trunkHeight){
-			$leadUpCount += ($trunkHeight - $total);
+		[$dx, , $dz] = Facing::OFFSET[Facing::HORIZONTAL[$random->nextBoundedInt(4)]];
+		for($height = 0; $height < $trunkHeight - 1; ++$height){
+			$this->addLog($transaction, $x, $y + $height, $z, $this->trunkBlock);
+			if($height >= 2){
+				$this->foliageAttachments[] = new Vector3($x, $y + $height, $z);
+			}
 		}
-
-		for($i = 0; $i < $total; ++$i){
-			$isLeadUp = $i < $leadUpCount;
-			$isSideUp = $i < $leadUpCount + $sideUpCount - 1;
-
-			if(!$isLeadUp){
-				$cx += Facing::OFFSET[$direction][0];
-				$cz += Facing::OFFSET[$direction][2];
-			}
-
-			if($this->canOverride($transaction->fetchBlockAt($cx, $cy, $cz))){
-				$transaction->addBlockAt($cx, $cy, $cz, $this->trunkBlock);
-			}
-
-			if($i >= self::MIN_HEIGHT_FOR_LEAVES){
-				$this->foliageAttachments[] = new Vector3($cx, $cy, $cz);
-			}
-
-			if($isLeadUp || $isSideUp){
-				$cy++;
-			}
+		for($step = 1; $step <= 2; ++$step){
+			$xx = $x + $dx * $step;
+			$yy = $y + $trunkHeight - 1;
+			$zz = $z + $dz * $step;
+			$this->addLog($transaction, $xx, $yy, $zz, $this->trunkBlock);
+			$this->foliageAttachments[] = new Vector3($xx, $yy, $zz);
 		}
 	}
 
 	protected function placeCanopy(int $x, int $y, int $z, Random $random, BlockTransaction $transaction) : void{
 		$radius = 3;
 		$foliageHeight = 2;
-		$attempts = 50;
+		$attempts = 33;
 
 		$visited = [];
 		foreach($this->foliageAttachments as $attachment){
@@ -128,7 +106,7 @@ final class AzaleaTree extends Tree{
 				$visited[$hash] = true;
 
 				$existing = $transaction->fetchBlockAt($xx, $yy, $zz);
-				if($existing->isTransparent()){
+				if($this->canOverride($existing)){
 					$leafBlock = ($random->nextBoundedInt(4) === 0) ? VanillaBlocks::FLOWERING_AZALEA_LEAVES() : VanillaBlocks::AZALEA_LEAVES();
 					$transaction->addBlockAt($xx, $yy, $zz, $leafBlock);
 				}

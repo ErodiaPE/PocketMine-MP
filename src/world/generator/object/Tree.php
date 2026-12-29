@@ -24,10 +24,15 @@ declare(strict_types=1);
 namespace pocketmine\world\generator\object;
 
 use pocketmine\block\Block;
+use pocketmine\block\BlockTypeIds;
+use pocketmine\block\BlockTypeTags;
 use pocketmine\block\Leaves;
+use pocketmine\block\Liquid;
 use pocketmine\block\MangrovePropagule;
+use pocketmine\block\MossBlock;
 use pocketmine\block\Sapling;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\math\Facing;
 use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
@@ -38,22 +43,29 @@ abstract class Tree{
 	/** Side of the square trunk; (x, z) is its north-west column */
 	protected int $trunkWidth = 1;
 	private bool $obstructed = false;
+	/** @var array<int, array<int, array<int, true>>> */
+	private array $placedLogs = [];
 
 	public function __construct(
 		protected Block $trunkBlock,
 		protected Block $leafBlock,
-		protected int $treeHeight = 7
+		protected int $treeHeight = 7,
+		private readonly bool $trunkVines = false
 	){}
 
 	public function canPlaceObject(ChunkManager $world, int $x, int $y, int $z, Random $random) : bool{
-		if(!$world->isInWorld($x, $y - 1, $z) || !$world->isInWorld($x, $y + $this->treeHeight + 2, $z)){
+		if(!$world->isInWorld($x, $y - 1, $z)){
 			return false;
 		}
-		$radiusToCheck = 0;
-		for($yy = 0; $yy < $this->treeHeight + 3; ++$yy){
-			if($yy === 1 || $yy === $this->treeHeight){
-				++$radiusToCheck;
+		for($xx = 0; $xx < $this->trunkWidth; ++$xx){
+			for($zz = 0; $zz < $this->trunkWidth; ++$zz){
+				if(!$this->canGrowOn($world->getBlockAt($x + $xx, $y - 1, $z + $zz))){
+					return false;
+				}
 			}
+		}
+		for($yy = 0; $yy <= $this->treeHeight; ++$yy){
+			$radiusToCheck = $this->getClearanceRadius($yy);
 			for($xx = -$radiusToCheck; $xx < ($radiusToCheck + $this->trunkWidth); ++$xx){
 				for($zz = -$radiusToCheck; $zz < ($radiusToCheck + $this->trunkWidth); ++$zz){
 					if(!$this->canOverride($world->getBlockAt($x + $xx, $y + $yy, $z + $zz))){
@@ -64,6 +76,20 @@ abstract class Tree{
 		}
 
 		return true;
+	}
+
+	protected function canGrowOn(Block $block) : bool{
+		return $block->hasTypeTag(BlockTypeTags::DIRT) ||
+			$block->hasTypeTag(BlockTypeTags::MUD) ||
+			$block instanceof MossBlock;
+	}
+
+	protected function getClearanceRadius(int $height) : int{
+		return match(true){
+			$height === 0 => 0,
+			$height >= $this->treeHeight - 2 => 2,
+			default => 1,
+		};
 	}
 
 	/**
@@ -77,8 +103,20 @@ abstract class Tree{
 
 		$transaction = new BlockTransaction($world);
 		$this->obstructed = false;
-		$this->placeTrunk($x, $y, $z, $random, $this->generateTrunkHeight($random), $transaction);
+		$this->placedLogs = [];
+		$trunkHeight = $this->generateTrunkHeight($random);
+		$this->placeTrunk($x, $y, $z, $random, $trunkHeight, $transaction);
 		$this->placeCanopy($x, $y, $z, $random, $transaction);
+		if($this->trunkVines){
+			$this->placeTrunkVines($transaction, $x, $y, $z, $trunkHeight, $random, 2);
+		}
+		$this->placedLogs = [];
+
+		foreach($transaction->getBlocks() as [$xx, $yy, $zz, $_]){
+			if(!$world->isInWorld($xx, $yy, $zz)){
+				return null;
+			}
+		}
 
 		return $this->obstructed ? null : $transaction;
 	}
@@ -101,13 +139,14 @@ abstract class Tree{
 	}
 
 	/**
-	 * Places a log, marking the whole tree as obstructed if something else than a log of the same type is in the way.
+	 * Places a log or marks the tree obstructed. Branches may overlap logs placed by this tree.
 	 */
 	protected function addLog(BlockTransaction $transaction, int $x, int $y, int $z, Block $log) : void{
 		$existing = $transaction->fetchBlockAt($x, $y, $z);
 		if($this->canOverride($existing)){
 			$transaction->addBlockAt($x, $y, $z, $log);
-		}elseif($existing->getTypeId() !== $log->getTypeId()){
+			$this->placedLogs[$x][$y][$z] = true;
+		}elseif(!isset($this->placedLogs[$x][$y][$z])){
 			$this->obstructed = true;
 		}
 	}
@@ -125,6 +164,26 @@ abstract class Tree{
 					$this->canOverride($transaction->fetchBlockAt($x + $dx, $y, $z + $dz))
 				){
 					$transaction->addBlockAt($x + $dx, $y, $z + $dz, $this->leafBlock);
+				}
+			}
+		}
+	}
+
+	protected function placeTrunkVines(BlockTransaction $transaction, int $x, int $y, int $z, int $height, Random $random, int $chanceDenominator) : void{
+		for($yy = 1; $yy < $height; ++$yy){
+			for($xx = 0; $xx < $this->trunkWidth; ++$xx){
+				for($zz = 0; $zz < $this->trunkWidth; ++$zz){
+					if($transaction->fetchBlockAt($x + $xx, $y + $yy, $z + $zz)->getTypeId() !== $this->trunkBlock->getTypeId()){
+						continue;
+					}
+					foreach(Facing::HORIZONTAL as $facing){
+						[$dx, , $dz] = Facing::OFFSET[$facing];
+						$vx = $x + $xx + $dx;
+						$vz = $z + $zz + $dz;
+						if($transaction->fetchBlockAt($vx, $y + $yy, $vz)->getTypeId() === BlockTypeIds::AIR && $random->nextBoundedInt($chanceDenominator) === 0){
+							$transaction->addBlockAt($vx, $y + $yy, $vz, VanillaBlocks::VINES()->setFace(Facing::opposite($facing), true));
+						}
+					}
 				}
 			}
 		}
@@ -150,6 +209,7 @@ abstract class Tree{
 	}
 
 	protected function canOverride(Block $block) : bool{
-		return $block->canBeReplaced() || $block instanceof Sapling || $block instanceof MangrovePropagule || $block instanceof Leaves;
+		return (!$block instanceof Liquid && $block->canBeReplaced()) ||
+			$block instanceof Sapling || $block instanceof MangrovePropagule || $block instanceof Leaves;
 	}
 }

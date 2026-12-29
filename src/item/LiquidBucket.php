@@ -63,6 +63,14 @@ class LiquidBucket extends Item{
 	}
 
 	public function onInteractBlock(Player $player, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, array &$returnedItems) : ItemUseResult{
+		return $this->emptyInto($this, $player, $blockReplace, $blockClicked, $face, $returnedItems);
+	}
+
+	/**
+	 * @internal Keep the original bucket for plugins and inventory reconciliation.
+	 * @param Item[] $returnedItems
+	 */
+	public function emptyInto(self|EntityBucket $bucket, Player $player, Block $blockReplace, Block $blockClicked, int $face, array &$returnedItems) : ItemUseResult{
 		$resultBlock = clone $this->liquid;
 		if($this->canWaterlog($blockClicked)){
 			$blockReplace = $blockClicked;
@@ -72,7 +80,7 @@ class LiquidBucket extends Item{
 			return ItemUseResult::NONE;
 		}
 
-		$ev = new PlayerBucketEmptyEvent($player, $blockReplace, $face, $this, VanillaItems::BUCKET(), $player->getInteractionHand());
+		$ev = new PlayerBucketEmptyEvent($player, $blockReplace, $face, $bucket, VanillaItems::BUCKET(), $player->getInteractionHand());
 		$world = $player->getWorld();
 		$pos = clone $blockReplace->getPosition();
 		if(!Bucket::callBucketEvent($ev)){
@@ -91,8 +99,10 @@ class LiquidBucket extends Item{
 		}
 		$world->addSound($pos->add(0.5, 0.5, 0.5), $sound);
 
-		$this->pop();
-		$returnedItems[] = $ev->getItem();
+		if(!$player->isCreative()){
+			$bucket->pop();
+			$returnedItems[] = $ev->getItem();
+		}
 		return ItemUseResult::SUCCESS;
 	}
 

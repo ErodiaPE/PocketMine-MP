@@ -24,13 +24,15 @@ declare(strict_types=1);
 namespace pocketmine\world\generator\object;
 
 use pocketmine\block\Block;
+use pocketmine\block\BlockTypeIds;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\math\Facing;
 use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
 
 /**
- * Tall, narrow column of leaves.
+ * A tapered crown on a straight trunk with short lateral branches.
  */
 final class PoplarTree extends Tree{
 
@@ -44,17 +46,30 @@ final class PoplarTree extends Tree{
 	}
 
 	protected function generateTrunkHeight(Random $random) : int{
-		return $this->treeHeight;
+		return $this->treeHeight - 1;
 	}
 
 	protected function placeCanopy(int $x, int $y, int $z, Random $random, BlockTransaction $transaction) : void{
-		for($yy = 2; $yy <= $this->treeHeight; ++$yy){
-			$radius = match(true){
-				$yy === $this->treeHeight => 0,
-				$yy === 2, $yy >= $this->treeHeight - 2 => 1,
-				default => 2
-			};
-			$this->placeLeafDisc($transaction, $x, $y + $yy, $z, $radius);
+		$size = $random->nextBoundedInt(2);
+		foreach([1, 2, 3, 3, 3, 2, 1] as $layer => $radius){
+			$this->placeLeafDisc($transaction, $x, $y + $this->treeHeight - 6 + $layer, $z, $radius + $size);
+		}
+
+		$branchY = $y + $this->treeHeight - 6;
+		$facings = Facing::HORIZONTAL;
+		$first = $random->nextBoundedInt(4);
+		for($b = 0; $b < 2 + $size; ++$b){
+			$facing = $facings[($first + $b) % 4];
+			[$dx, , $dz] = Facing::OFFSET[$facing];
+			$log = VanillaBlocks::POPLAR_LOG()->setAxis(Facing::axis($facing));
+			$this->addLog($transaction, $x + $dx, $branchY, $z + $dz, $log);
+			if($size !== 0){
+				$this->addLog($transaction, $x + $dx, $branchY + 3, $z + $dz, $log);
+			}
+			$fungusY = $branchY - 1 - $random->nextBoundedInt(2);
+			if($transaction->fetchBlockAt($x + $dx, $fungusY, $z + $dz)->getTypeId() === BlockTypeIds::AIR){
+				$transaction->addBlockAt($x + $dx, $fungusY, $z + $dz, VanillaBlocks::SHELF_MUSHROOM()->setFacing($facing));
+			}
 		}
 	}
 }

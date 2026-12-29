@@ -158,6 +158,55 @@ final class MapDataTest extends TestCase{
 		}
 	}
 
+	public function testMapShowsTerrainImmediatelyAndReachesTheCorners() : void{
+		$path = sys_get_temp_dir() . "/pocketmine-map-" . bin2hex(random_bytes(8)) . "/";
+		mkdir($path);
+		try{
+			$server = self::createStub(Server::class);
+			$server->method("getDataPath")->willReturn($path);
+			$server->method("getExperiments")->willReturn(new BedrockExperiments([], self::createStub(\Logger::class)));
+			$world = self::createStub(World::class);
+			$world->method("isLoaded")->willReturn(true);
+			$world->method("getFolderName")->willReturn("world");
+			$world->method("getDimension")->willReturn(Dimension::OVERWORLD);
+			$chunk = new Chunk([], true);
+			$chunk->setBlockStateId(0, 64, 0, VanillaBlocks::GRASS()->getStateId());
+			$world->method("getChunk")->willReturnCallback(static function(int $x, int $z) use ($chunk) : ?Chunk{
+				return ($x === 0 && $z === 0) || ($x === -4 && $z === 3) ? $chunk : null;
+			});
+			$player = self::createPlayerStub();
+			$player->method("getServer")->willReturn($server);
+			$player->method("getPosition")->willReturn(new Position(0, 64, 0, $world));
+			$player->method("getLocation")->willReturn(new Location(0, 64, 0, $world, 0, 0));
+			$player->method("getInventory")->willReturn($inventory = new PlayerInventory($player));
+			$player->method("getOffHandInventory")->willReturn(new PlayerOffHandInventory($player));
+			$packets = [];
+			$session = self::createStub(NetworkSession::class);
+			$session->method("sendDataPacket")->willReturnCallback(static function(ClientboundMapItemDataPacket $packet) use (&$packets) : bool{
+				$packets[] = $packet;
+				return true;
+			});
+			$player->method("getNetworkSession")->willReturn($session);
+			$item = MapManager::createFor($player, false);
+			self::assertNotNull($item);
+			$inventory->setItemInHand($item);
+			$id = $item->getMapId();
+			self::assertNotNull($id);
+			MapManager::request($player, $id);
+			self::assertCount(1, $packets);
+			self::assertSame(0x7fb238ff, $packets[0]->colors?->getPixels()[64][64]->toRGBA());
+			for($tick = 1; $tick <= 132; ++$tick){
+				MapManager::tickPlayer($player, $tick);
+			}
+			self::assertCount(3, $packets);
+			self::assertSame(0, $packets[2]->xOffset);
+			self::assertSame(112, $packets[2]->yOffset);
+			self::assertSame(0x7fb238ff, $packets[2]->colors?->getPixels()[0][0]->toRGBA());
+		}finally{
+			(new Filesystem())->remove($path);
+		}
+	}
+
 	public function testOnlyLocatorMapsHaveMarkers() : void{
 		$normal = MapData::create(1, "world", Dimension::OVERWORLD, 0, 0, false);
 		$locator = MapData::create(2, "world", Dimension::OVERWORLD, 0, 0, true);

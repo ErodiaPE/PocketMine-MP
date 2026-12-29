@@ -51,6 +51,7 @@ use pocketmine\block\tile\Crafter as TileCrafter;
 use pocketmine\block\tile\DaylightSensor as TileDaylightSensor;
 use pocketmine\block\tile\DecoratedPot as TileDecoratedPot;
 use pocketmine\block\tile\Dispenser as TileDispenser;
+use pocketmine\block\tile\DriedGhast as TileDriedGhast;
 use pocketmine\block\tile\Dropper as TileDropper;
 use pocketmine\block\tile\EnchantTable as TileEnchantingTable;
 use pocketmine\block\tile\EnderChest as TileEnderChest;
@@ -1338,7 +1339,7 @@ final class VanillaBlocksInputs extends RegistrySource{
 		self::register("conduit", fn(BID $id) => new ConduitBlock($id, "Conduit", new Info(BreakInfo::pickaxe(3.0, null, 15.0))), TileConduit::class);
 		self::register("creaking_heart", fn(BID $id) => new CreakingHeart($id, "Creaking Heart", new Info(BreakInfo::axe(10.0, null, 50.0))));
 		self::register("decorated_pot", fn(BID $id) => new DecoratedPot($id, "Decorated Pot", new Info(BreakInfo::instant())), TileDecoratedPot::class);
-		self::register("dried_ghast", fn(BID $id) => new DriedGhast($id, "Dried Ghast", new Info(new BreakInfo(0.0, blastResistance: 5.0))));
+		self::register("dried_ghast", fn(BID $id) => new DriedGhast($id, "Dried Ghast", new Info(new BreakInfo(0.0, blastResistance: 5.0))), TileDriedGhast::class);
 		self::register("grindstone", fn(BID $id) => new Grindstone($id, "Grindstone", new Info(BreakInfo::pickaxe(2.0, ToolTier::WOOD, 30.0))));
 		self::register("lodestone", fn(BID $id) => new Lodestone($id, "Lodestone", new Info(BreakInfo::pickaxe(3.5, ToolTier::WOOD, 17.5))), TileLodestone::class);
 		self::register("target", fn(BID $id) => new Target($id, "Target", new Info(new BreakInfo(0.5, ToolType::HOE))));

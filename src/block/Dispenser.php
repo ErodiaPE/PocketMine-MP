@@ -36,6 +36,7 @@ use pocketmine\entity\Location;
 use pocketmine\entity\object\PrimedTNT;
 use pocketmine\entity\projectile\Arrow as ArrowEntity;
 use pocketmine\entity\projectile\Egg as EggEntity;
+use pocketmine\entity\projectile\IceBall as IceBallEntity;
 use pocketmine\entity\projectile\Snowball as SnowballEntity;
 use pocketmine\entity\projectile\SplashPotion as SplashPotionEntity;
 use pocketmine\event\block\BlockDispenseEvent;
@@ -44,7 +45,9 @@ use pocketmine\item\Armor;
 use pocketmine\item\Arrow;
 use pocketmine\item\Bucket;
 use pocketmine\item\Egg;
+use pocketmine\item\EntityBucket;
 use pocketmine\item\Fertilizer;
+use pocketmine\item\IceBall;
 use pocketmine\item\Item;
 use pocketmine\item\ItemBlock;
 use pocketmine\item\ItemTypeIds;
@@ -222,6 +225,9 @@ class Dispenser extends Opaque implements AnyFacing{
 			$target->onInteract($fertilizer, Facing::opposite($this->facing), new Vector3(0.5, 0.5, 0.5));
 			return $fertilizer->isNull();
 		}
+		if($item instanceof EntityBucket && !$item->hasNamedTag() && ($water = $item->getWaterBucket()) !== null){
+			return $this->dispenseBucket($water, $destination);
+		}
 		if($item instanceof LiquidBucket || $item instanceof Bucket || $item instanceof PowderSnowBucket){
 			return $item->hasNamedTag() ? null : $this->dispenseBucket($item, $destination);
 		}
@@ -371,6 +377,7 @@ class Dispenser extends Opaque implements AnyFacing{
 				return $projectile;
 			},
 			$item instanceof Snowball => static fn(Location $location) => new SnowballEntity($location, null),
+			$item instanceof IceBall => static fn(Location $location) => new IceBallEntity($location, null),
 			$item instanceof Egg => static fn(Location $location) => new EggEntity($location, null),
 			$item instanceof SplashPotion && !$item->hasNamedTag() => static function(Location $location) use ($item) : SplashPotionEntity{
 				$projectile = new SplashPotionEntity($location, null, $item->getType());

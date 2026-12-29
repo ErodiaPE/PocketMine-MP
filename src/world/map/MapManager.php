@@ -30,29 +30,29 @@ use pocketmine\player\Player;
 use pocketmine\Server;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\World;
+use function count;
 use function intdiv;
 
 final class MapManager{
 
-	private const UPDATE_INTERVAL = 10;
+	private const UPDATE_INTERVAL = 2;
 	private const CHUNK_SAMPLES_PER_TICK = 16;
-	private const CHUNK_OFFSETS = [
-		[0, 0],
-		[-1, 0], [1, 0], [0, -1], [0, 1],
-		[-1, -1], [1, -1], [-1, 1], [1, 1],
-	];
+	private const CHUNKS_PER_SIDE = MapData::SIZE >> Chunk::COORD_BIT_SIZE;
 
 	/** @var \WeakMap<Server, self>|null */
 	private static ?\WeakMap $instances = null;
 
 	/** @var \WeakMap<Player, array<int, array{int, ?array{int, int, int, int}}>> */
 	private \WeakMap $viewers;
+	/** @var \WeakMap<MapData, array{int, int}> Next chunk index and earliest scan tick. */
+	private \WeakMap $scans;
 
 	private int $sampleTick = -1;
 	private int $sampleBudget = 0;
 
 	private function __construct(private MapStore $store){
 		$this->viewers = new \WeakMap();
+		$this->scans = new \WeakMap();
 	}
 
 	private static function get(Server $server) : self{
@@ -64,20 +64,24 @@ final class MapManager{
 		$position = $player->getPosition();
 		$world = $position->getWorld();
 		try{
-			$map = self::get($player->getServer())->store->create(
+			$manager = self::get($player->getServer());
+			$map = $manager->store->create(
 				$world->getFolderName(),
 				$world->getDimension(),
 				$position->getFloorX(),
 				$position->getFloorZ(),
 				$locator
 			);
+			$index = $manager->store->nextNameIndex();
 		}catch(\RuntimeException $e){
 			$player->getServer()->getLogger()->error("Could not create map data: " . $e->getMessage());
 			return null;
 		}
 
 		$item = VanillaItems::FILLED_MAP();
-		$item->setMap($map->id, $locator);
+		$item->setMap($map->id, $locator, $index);
+		// The first MapInfoRequest may arrive before the first held-item update.
+		$manager->sample($player, $map, $player->getServer()->getTick(), true);
 		return $item;
 	}
 
@@ -189,9 +193,28 @@ final class MapManager{
 			return;
 		}
 
-		[$dx, $dz] = self::CHUNK_OFFSETS[$firstUpdate ? 0 : intdiv($tick, self::UPDATE_INTERVAL) % 9];
-		$x = ($position->getFloorX() >> Chunk::COORD_BIT_SIZE) + $dx;
-		$z = ($position->getFloorZ() >> Chunk::COORD_BIT_SIZE) + $dz;
+		// Scan the whole level-zero map, one loaded chunk per update. Sampling
+		// only the nearest nine chunks left most of the paper permanently blank.
+		$side = self::CHUNKS_PER_SIDE;
+		[$i, $nextTick] = $this->scans[$map] ?? [0, 0];
+		if(!$firstUpdate){
+			if($tick < $nextTick){
+				return;
+			}
+			// Spread busy servers over multiple rounds. Only advance a map's
+			// cursor when it gets a turn, so skipped ticks cannot leave holes.
+			$rounds = 1 + intdiv(count($this->viewers), self::CHUNK_SAMPLES_PER_TICK);
+			$this->scans[$map] = [($i + 1) % ($side * $side), $tick + self::UPDATE_INTERVAL * $rounds];
+		}
+		$x = $firstUpdate ? $position->getFloorX() >> Chunk::COORD_BIT_SIZE :
+			($map->centerX >> Chunk::COORD_BIT_SIZE) - intdiv($side, 2) + $i % $side;
+		$z = $firstUpdate ? $position->getFloorZ() >> Chunk::COORD_BIT_SIZE :
+			($map->centerZ >> Chunk::COORD_BIT_SIZE) - intdiv($side, 2) + intdiv($i, $side);
+		$dx = ($x << Chunk::COORD_BIT_SIZE) + 8 - $position->x;
+		$dz = ($z << Chunk::COORD_BIT_SIZE) + 8 - $position->z;
+		if($dx * $dx + $dz * $dz > MapData::SIZE ** 2){
+			return;
+		}
 		if($map->coversChunk($x, $z) && ($chunk = $world->getChunk($x, $z)) !== null && $chunk->isPopulated()){
 			--$this->sampleBudget;
 			$map->sampleChunk($chunk, $x, $z);

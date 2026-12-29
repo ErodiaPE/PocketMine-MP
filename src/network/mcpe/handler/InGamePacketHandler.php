@@ -41,6 +41,8 @@ use pocketmine\inventory\transaction\TransactionBuilder;
 use pocketmine\inventory\transaction\TransactionCancelledException;
 use pocketmine\inventory\transaction\TransactionValidationException;
 use pocketmine\item\Crossbow;
+use pocketmine\item\EmptyMap;
+use pocketmine\item\FishingRod;
 use pocketmine\item\VanillaItems;
 use pocketmine\item\WritableBook;
 use pocketmine\item\WritableBookPage;
@@ -99,6 +101,7 @@ use pocketmine\network\mcpe\protocol\types\inventory\PredictedResult;
 use pocketmine\network\mcpe\protocol\types\inventory\ReleaseItemTransactionData;
 use pocketmine\network\mcpe\protocol\types\inventory\stackrequest\ItemStackRequest;
 use pocketmine\network\mcpe\protocol\types\inventory\stackresponse\ItemStackResponse;
+use pocketmine\network\mcpe\protocol\types\inventory\TriggerType;
 use pocketmine\network\mcpe\protocol\types\inventory\UseItemOnEntityTransactionData;
 use pocketmine\network\mcpe\protocol\types\inventory\UseItemTransactionData;
 use pocketmine\network\mcpe\protocol\types\PlayerAction;
@@ -152,9 +155,13 @@ class InGamePacketHandler extends PacketHandler{
 	//prevent rejected edits while still mitigating book-bomb attacks
 	private const PAGE_LENGTH_SOFT_LIMIT_CHARS = 512;
 
+	private const USE_REPEAT_TICKS = 10;
+
 	protected float $lastRightClickTime = 0.0;
 	protected ?UseItemTransactionData $lastRightClickData = null;
 	private bool $lastRightClickSucceeded = false;
+	/** @var array<int, int> item type => next accepted use tick, shared by block and air input */
+	private array $nextUseTick = [];
 	private int $lastOffHandSwapTick = -2;
 	private ?int $lastSwapInputTick = null;
 	private int $mapRequestWindowEnd = 0;
@@ -593,10 +600,20 @@ class InGamePacketHandler extends PacketHandler{
 	}
 
 	private function handleUseItemTransaction(UseItemTransactionData $data) : bool{
+		$limitedType = null;
 		if($data->getActionType() === UseItemTransactionData::ACTION_CLICK_AIR || $data->getActionType() === UseItemTransactionData::ACTION_CLICK_BLOCK){
 			$hand = $this->player->getInteractionHand();
 			$inventory = $hand->getInventory($this->player);
 			$held = $inventory->getItemInHand();
+			// Bedrock can submit both a block interaction and an air use for a
+			// single input. A second action would reel the line or open another map.
+			if($held instanceof FishingRod || $held instanceof EmptyMap){
+				$limitedType = $held->getTypeId();
+				if(($this->nextUseTick[$limitedType] ?? 0) > $this->player->getServer()->getTick() ||
+					($held instanceof EmptyMap && $data->getTriggerType() === TriggerType::SIMULATION_TICK)){
+					return true;
+				}
+			}
 			if($held instanceof Crossbow){
 				if($this->player->isUsingItem() && $this->player->getUsingItemHand() === $hand){
 					// The server tick completes the charge. Repeated clicks while holding use must not restart it.
@@ -646,6 +663,9 @@ class InGamePacketHandler extends PacketHandler{
 					return true;
 				}
 				$this->lastRightClickSucceeded = $this->player->interactBlock($vBlockPos, $data->getFace(), $clickPos);
+				if($limitedType !== null && $this->lastRightClickSucceeded){
+					$this->nextUseTick[$limitedType] = $this->player->getServer()->getTick() + self::USE_REPEAT_TICKS;
+				}
 				if($data->getClientInteractPrediction() === PredictedResult::SUCCESS){
 					//If the item has an associated blockstate ID, this means it will only place one block.
 					//We can avoid syncing the adjacent blocks of the place position in this case, since that's only
@@ -670,7 +690,9 @@ class InGamePacketHandler extends PacketHandler{
 					}
 					$this->player->setUsingItem(false);
 				}
-				$this->player->useHeldItem();
+				if($this->player->useHeldItem() && $limitedType !== null){
+					$this->nextUseTick[$limitedType] = $this->player->getServer()->getTick() + self::USE_REPEAT_TICKS;
+				}
 				return true;
 		}
 
@@ -842,7 +864,7 @@ class InGamePacketHandler extends PacketHandler{
 		$vehicle = $this->player->getVehicle();
 		if($packet->action === InteractPacket::ACTION_LEAVE_VEHICLE){
 			if($vehicle !== null && ($packet->targetActorRuntimeId === $vehicle->getId() || $packet->targetActorRuntimeId === $this->player->getId() || $packet->targetActorRuntimeId === 0)){
-				$vehicle->removePassenger($this->player);
+				$vehicle->removePassenger($this->player, causedByRider: true);
 			}
 			return true;
 		}

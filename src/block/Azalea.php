@@ -41,30 +41,28 @@ class Azalea extends Flowable implements Waterloggable{
 	use StaticSupportTrait;
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
-		if($item instanceof Fertilizer){
+		if($item instanceof Fertilizer && $this->grow($player, mt_rand(1, 100) <= 45)){
 			$item->pop();
-			if($player === null || !$player->hasFiniteResources() || mt_rand(1, 100) <= 45){
-				$this->grow($player);
-			}
 			return true;
 		}
 
 		return false;
 	}
 
-	private function grow(?Player $player) : void{
+	private function grow(?Player $player, bool $performGrowth) : bool{
 		$random = new Random(mt_rand());
 		$tree = TreeFactory::get($random, TreeType::AZALEA);
 		$transaction = $tree->getBlockTransaction($this->position->getWorld(), $this->position->getFloorX(), $this->position->getFloorY(), $this->position->getFloorZ(), $random);
 		if($transaction === null){
-			return;
+			return false;
+		}
+		if(!$performGrowth){
+			return true;
 		}
 
 		$ev = new StructureGrowEvent($this, $transaction, $player);
 		$ev->call();
-		if(!$ev->isCancelled()){
-			$transaction->apply();
-		}
+		return !$ev->isCancelled() && $transaction->apply();
 	}
 
 	protected function recalculateCollisionBoxes() : array{
@@ -78,9 +76,9 @@ class Azalea extends Flowable implements Waterloggable{
 	}
 
 	private function canBeSupportedAt(Block $block) : bool{
-		//TODO: Moss block
 		$supportBlock = $block->getSide(Facing::DOWN);
 		return $supportBlock->getTypeId() === BlockTypeIds::CLAY ||
+			$supportBlock instanceof MossBlock ||
 			$supportBlock->hasTypeTag(BlockTypeTags::DIRT) ||
 			$supportBlock->hasTypeTag(BlockTypeTags::MUD);
 	}

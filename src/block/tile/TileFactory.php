@@ -74,6 +74,7 @@ final class TileFactory{
 		$this->register(DaylightSensor::class, ["DaylightDetector", "minecraft:daylight_detector"]);
 		$this->register(DecoratedPot::class, ["DecoratedPot", "minecraft:decorated_pot"]);
 		$this->register(Dispenser::class, ["Dispenser", "minecraft:dispenser"]);
+		$this->register(DriedGhast::class, ["DriedGhast", "minecraft:dried_ghast"]);
 		$this->register(Dropper::class, ["Dropper", "minecraft:dropper"]);
 		$this->register(EnchantTable::class, ["EnchantTable", "minecraft:enchanting_table"]);
 		$this->register(EndGateway::class, ["EndGateway", "minecraft:end_gateway"]);

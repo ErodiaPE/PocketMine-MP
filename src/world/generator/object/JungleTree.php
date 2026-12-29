@@ -24,10 +24,22 @@ declare(strict_types=1);
 namespace pocketmine\world\generator\object;
 
 use pocketmine\block\VanillaBlocks;
+use pocketmine\utils\Random;
+use pocketmine\world\BlockTransaction;
+use pocketmine\world\ChunkManager;
 
 class JungleTree extends Tree{
 
-	public function __construct(){
-		parent::__construct(VanillaBlocks::JUNGLE_LOG(), VanillaBlocks::JUNGLE_LEAVES(), 8);
+	public function __construct(bool $vines = false){
+		parent::__construct(VanillaBlocks::JUNGLE_LOG(), VanillaBlocks::JUNGLE_LEAVES(), 8, $vines);
+	}
+
+	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
+		$this->treeHeight = 4 + $random->nextBoundedInt(8);
+		return parent::getBlockTransaction($world, $x, $y, $z, $random);
+	}
+
+	protected function generateTrunkHeight(Random $random) : int{
+		return $this->treeHeight;
 	}
 }

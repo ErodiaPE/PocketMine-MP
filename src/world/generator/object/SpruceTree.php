@@ -31,20 +31,30 @@ use function abs;
 
 class SpruceTree extends Tree{
 
-	public function __construct(){
-		parent::__construct(VanillaBlocks::SPRUCE_LOG(), VanillaBlocks::SPRUCE_LEAVES(), 10);
+	public function __construct(private readonly bool $pine = false, bool $vines = false){
+		parent::__construct(VanillaBlocks::SPRUCE_LOG(), VanillaBlocks::SPRUCE_LEAVES(), 10, $vines);
 	}
 
 	protected function generateTrunkHeight(Random $random) : int{
-		return $this->treeHeight - $random->nextBoundedInt(3);
+		return $this->treeHeight - $random->nextBoundedInt(2);
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
-		$this->treeHeight = $random->nextBoundedInt(4) + 6;
+		$this->treeHeight = $this->pine ? 7 + $random->nextBoundedInt(6) : 6 + $random->nextBoundedInt(5);
 		return parent::getBlockTransaction($world, $x, $y, $z, $random);
 	}
 
+	protected function getClearanceRadius(int $height) : int{
+		return $height < 2 ? 0 : 2;
+	}
+
 	protected function placeCanopy(int $x, int $y, int $z, Random $random, BlockTransaction $transaction) : void{
+		if($this->pine){
+			foreach([0, 1, 2, 1] as $depth => $radius){
+				$this->placeLeafDisc($transaction, $x, $y + $this->treeHeight - $depth, $z, $radius);
+			}
+			return;
+		}
 		$topSize = $this->treeHeight - (1 + $random->nextBoundedInt(2));
 		$lRadius = 2 + $random->nextBoundedInt(2);
 		$radius = $random->nextBoundedInt(2);
@@ -62,7 +72,7 @@ class SpruceTree extends Tree{
 						continue;
 					}
 
-					if(!$transaction->fetchBlockAt($xx, $yyy, $zz)->isSolid()){
+					if($this->canOverride($transaction->fetchBlockAt($xx, $yyy, $zz))){
 						$transaction->addBlockAt($xx, $yyy, $zz, $this->leafBlock);
 					}
 				}

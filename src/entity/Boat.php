@@ -68,6 +68,8 @@ class Boat extends Entity{
 	public const HEIGHT = 0.455;
 	/** Bedrock reports the hull anchor, while Entity uses the bottom of the collision box. */
 	public const NETWORK_OFFSET = 0.375;
+	/** Bedrock places the player's feet slightly below the configured seat position. */
+	private const RIDER_FEET_OFFSET = -0.025;
 	private const TAG_VARIANT = "Variant"; // TAG_Int
 	private const TAG_ITEM_DATA = "PMMP_BoatItemData"; // TAG_Compound
 
@@ -162,7 +164,7 @@ class Boat extends Entity{
 			$this->setNoClientPredictions(false);
 		}
 		$this->refreshSeats();
-		$this->broadcastLink($player, $this->getDriver() === $player ? EntityLink::TYPE_RIDER : EntityLink::TYPE_PASSENGER);
+		$this->broadcastLink($player, $this->getDriver() === $player ? EntityLink::TYPE_RIDER : EntityLink::TYPE_PASSENGER, causedByRider: true);
 		$this->scheduleUpdate();
 		return true;
 	}
@@ -183,11 +185,11 @@ class Boat extends Entity{
 		$angle = deg2rad($this->location->yaw);
 		foreach($this->passengers as $index => $rider){
 			$offset = $this->seatOffset($index);
-			$rider->moveWithVehicle($this->location->add(cos($angle) * $offset->x, self::NETWORK_OFFSET + $offset->y, sin($angle) * $offset->x));
+			$rider->moveWithVehicle($this->location->add(cos($angle) * $offset->x, $offset->y + self::RIDER_FEET_OFFSET, sin($angle) * $offset->x));
 		}
 	}
 
-	public function removePassenger(Player $player, bool $reposition = true) : void{
+	public function removePassenger(Player $player, bool $reposition = true, bool $causedByRider = false) : void{
 		$index = array_search($player, $this->passengers, true);
 		if($index === false){
 			return;
@@ -200,7 +202,7 @@ class Boat extends Entity{
 			$this->getNetworkProperties()->setFloat(EntityMetadataProperties::PADDLE_TIME_RIGHT, 0.0);
 		}
 		$player->setVehicle(null);
-		$this->broadcastLink($player, EntityLink::TYPE_REMOVE);
+		$this->broadcastLink($player, EntityLink::TYPE_REMOVE, $causedByRider);
 		if($reposition && $player->isConnected() && $player->isAlive() && $this->location->isValid() && $player->getWorld() === $this->getWorld()){
 			$exit = $this->findExit($player);
 			$player->moveWithVehicle($exit);
@@ -237,14 +239,14 @@ class Boat extends Entity{
 		$this->ejecting = false;
 	}
 
-	private function makeLink(Player $rider, int $type, bool $immediate) : SetActorLinkPacket{
+	private function makeLink(Player $rider, int $type, bool $immediate, bool $causedByRider) : SetActorLinkPacket{
 		return SetActorLinkPacket::create(new EntityLink(
-			$this->id, $rider->getId(), $type, $immediate, !$immediate, $this->controls?->getAngularVelocity() ?? 0.0
+			$this->id, $rider->getId(), $type, $immediate, $causedByRider, $this->controls?->getAngularVelocity() ?? 0.0
 		));
 	}
 
-	private function broadcastLink(Player $rider, int $type) : void{
-		$packet = $this->makeLink($rider, $type, false);
+	private function broadcastLink(Player $rider, int $type, bool $causedByRider = false) : void{
+		$packet = $this->makeLink($rider, $type, immediate: false, causedByRider: $causedByRider);
 		$targets = $this->hasSpawned + [spl_object_id($rider) => $rider];
 		foreach($targets as $viewer){
 			if($viewer->isConnected() && ($viewer === $rider || isset($rider->getViewers()[spl_object_id($viewer)]))){
@@ -258,7 +260,7 @@ class Boat extends Entity{
 		$key = spl_object_id($viewer);
 		if(isset($this->hasSpawned[$key]) && ($viewer === $rider || isset($rider->getViewers()[$key]))){
 			$type = $rider === $this->getDriver() ? EntityLink::TYPE_RIDER : EntityLink::TYPE_PASSENGER;
-			$viewer->getNetworkSession()->sendDataPacket($this->makeLink($rider, $type, true));
+			$viewer->getNetworkSession()->sendDataPacket($this->makeLink($rider, $type, immediate: true, causedByRider: false));
 		}
 	}
 

@@ -36,10 +36,14 @@ class BirchTree extends Tree{
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
-		$this->treeHeight = $random->nextBoundedInt(3) + 5;
+		$this->treeHeight = $random->nextBoundedInt(4) + 5;
 		if($this->superBirch){
 			$this->treeHeight += 5;
 		}
 		return parent::getBlockTransaction($world, $x, $y, $z, $random);
+	}
+
+	protected function generateTrunkHeight(Random $random) : int{
+		return $this->treeHeight;
 	}
 }

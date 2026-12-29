@@ -26,10 +26,13 @@ namespace pocketmine\world\generator\object;
 use PHPUnit\Framework\TestCase;
 use pocketmine\block\Block;
 use pocketmine\block\BlockTypeIds;
+use pocketmine\block\Leaves;
 use pocketmine\block\MangrovePropagule;
 use pocketmine\block\MushroomStem;
 use pocketmine\block\RedMushroomBlock;
+use pocketmine\block\Sapling;
 use pocketmine\block\utils\CompostChance;
+use pocketmine\block\utils\DirtType;
 use pocketmine\block\utils\SaplingType;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\block\Wood;
@@ -37,12 +40,40 @@ use pocketmine\item\VanillaItems;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\utils\Random;
+use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
 use pocketmine\world\World;
+use function array_map;
+use function mt_srand;
 
 final class TreeGenerationTest extends TestCase{
 	/** @var array<int, array<int, array<int, Block>>> */
 	private array $blocks = [];
+
+	private function interactiveWorld(?Block $ground = null) : World{
+		$this->blocks = [];
+		$world = self::createStub(World::class);
+		$world->method("isLoaded")->willReturn(true);
+		$world->method("isInWorld")->willReturn(true);
+		$at = function(int $x, int $y, int $z) use ($ground) : Block{
+			return $this->blocks[$x][$y][$z] ?? ($y < 64 ? ($ground ?? VanillaBlocks::DIRT()) : VanillaBlocks::AIR());
+		};
+		$world->method("getBlock")->willReturnCallback(fn(Vector3 $pos) => $at($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ()));
+		$world->method("getBlockAt")->willReturnCallback($at);
+		$world->method("setBlock")->willReturnCallback(function(Vector3 $pos, Block $block) use ($world) : void{
+			$this->plant($world, $pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ(), $block);
+		});
+		$world->method("setBlockAt")->willReturnCallback(function(int $x, int $y, int $z, Block $block) use ($world) : void{
+			$this->plant($world, $x, $y, $z, $block);
+		});
+		return $world;
+	}
+
+	private function plant(World $world, int $x, int $y, int $z, Block $block) : void{
+		$block = clone $block;
+		$block->position($world, $x, $y, $z);
+		$this->blocks[$x][$y][$z] = $block;
+	}
 
 	/** Flat dirt world, with an optional stone ceiling */
 	private function world(?int $ceiling = null) : ChunkManager{
@@ -82,8 +113,163 @@ final class TreeGenerationTest extends TestCase{
 		$random = new Random(1);
 		$transaction = TreeFactory::get($random, TreeType::MANGROVE)->getBlockTransaction($this->world(), 0, 64, 0, $random);
 		self::assertNotNull($transaction);
-		self::assertTrue($transaction->fetchBlockAt(0, 64, 0)->isSameState(VanillaBlocks::MANGROVE_ROOTS()));
+		self::assertTrue($transaction->fetchBlockAt(0, 64, 0)->isSameState(VanillaBlocks::AIR()));
 		self::assertTrue($transaction->fetchBlockAt(0, 63, 0)->isSameState(VanillaBlocks::DIRT()));
+		self::assertGreaterThan(30, $this->countType($transaction, BlockTypeIds::MANGROVE_ROOTS));
+	}
+
+	public function testMangroveRootsCanReachMudThroughWaterAndRequireNearbyGround() : void{
+		$world = self::createStub(ChunkManager::class);
+		$world->method("getBlockAt")->willReturnCallback(fn(int $x, int $y, int $z) : Block => match(true){
+			$y < 64 => VanillaBlocks::MUD(),
+			$y <= 66 => VanillaBlocks::WATER(),
+			default => VanillaBlocks::AIR(),
+		});
+		$world->method("isInWorld")->willReturn(true);
+		$tree = new MangroveTree();
+		$transaction = $tree->getBlockTransaction($world, 0, 64, 0, new Random(0));
+		self::assertNotNull($transaction);
+		self::assertGreaterThan(0, $this->countType($transaction, BlockTypeIds::MUDDY_MANGROVE_ROOTS));
+
+		$isolated = self::createStub(ChunkManager::class);
+		$isolated->method("getBlockAt")->willReturnCallback(fn(int $x, int $y, int $z) : Block => $x === 0 && $y === 63 && $z === 0 ? VanillaBlocks::DIRT() : VanillaBlocks::AIR());
+		$isolated->method("isInWorld")->willReturn(true);
+		self::assertNull($tree->getBlockTransaction($isolated, 0, 64, 0, new Random(0)));
+	}
+
+	private function countType(BlockTransaction $transaction, int $typeId) : int{
+		$count = 0;
+		foreach($transaction->getBlocks() as [, , , $block]){
+			if($block->getTypeId() === $typeId){
+				++$count;
+			}
+		}
+		return $count;
+	}
+
+	public function testSaplingsUseBoneMealAndAdvanceBeforeGrowing() : void{
+		foreach([
+			[VanillaBlocks::OAK_SAPLING(), BlockTypeIds::OAK_LOG],
+			[VanillaBlocks::SPRUCE_SAPLING(), BlockTypeIds::SPRUCE_LOG],
+			[VanillaBlocks::BIRCH_SAPLING(), BlockTypeIds::BIRCH_LOG],
+			[VanillaBlocks::JUNGLE_SAPLING(), BlockTypeIds::JUNGLE_LOG],
+			[VanillaBlocks::ACACIA_SAPLING(), BlockTypeIds::ACACIA_LOG],
+			[VanillaBlocks::CHERRY_SAPLING(), BlockTypeIds::CHERRY_LOG],
+			[VanillaBlocks::POPLAR_SAPLING(), BlockTypeIds::POPLAR_LOG],
+		] as [$sapling, $logId]){
+			$world = $this->interactiveWorld(VanillaBlocks::MOSS_BLOCK());
+			$this->plant($world, 0, 64, 0, $sapling);
+			$meal = VanillaItems::BONE_MEAL();
+			mt_srand(1); // The first fertilizer roll is 46, so the meal is consumed without advancing.
+			self::assertTrue($world->getBlockAt(0, 64, 0)->onInteract($meal, Facing::UP, Vector3::zero()));
+			self::assertTrue($meal->isNull());
+			$unready = $world->getBlockAt(0, 64, 0);
+			self::assertInstanceOf(Sapling::class, $unready);
+			self::assertFalse($unready->isReady());
+			mt_srand(0); // The first fertilizer roll is 45, so the sapling advances.
+			self::assertTrue($world->getBlockAt(0, 64, 0)->onInteract(VanillaItems::BONE_MEAL(), Facing::UP, Vector3::zero()));
+			$ready = $world->getBlockAt(0, 64, 0);
+			self::assertInstanceOf(Sapling::class, $ready);
+			self::assertTrue($ready->isReady());
+			mt_srand(0);
+			self::assertTrue($ready->onInteract(VanillaItems::BONE_MEAL(), Facing::UP, Vector3::zero()));
+			self::assertSame($logId, $world->getBlockAt(0, 64, 0)->getTypeId());
+		}
+	}
+
+	public function testAzaleasBambooAndPropagulesUseBoneMeal() : void{
+		foreach([VanillaBlocks::AZALEA(), VanillaBlocks::FLOWERING_AZALEA(), VanillaBlocks::BAMBOO_SAPLING(), VanillaBlocks::MANGROVE_PROPAGULE()] as $plant){
+			$world = $this->interactiveWorld();
+			$this->plant($world, 0, 64, 0, $plant);
+			$this->plant($world, 0, 65, 0, VanillaBlocks::STONE());
+			$meal = VanillaItems::BONE_MEAL();
+			mt_srand(0);
+			self::assertFalse($world->getBlockAt(0, 64, 0)->onInteract($meal, Facing::UP, Vector3::zero()));
+			self::assertSame(1, $meal->getCount());
+			$this->plant($world, 0, 65, 0, VanillaBlocks::AIR());
+			mt_srand(0);
+			self::assertTrue($world->getBlockAt(0, 64, 0)->onInteract($meal, Facing::UP, Vector3::zero()));
+			self::assertTrue($meal->isNull());
+			switch($plant->getTypeId()){
+				case BlockTypeIds::BAMBOO_SAPLING:
+					self::assertSame(BlockTypeIds::BAMBOO, $world->getBlockAt(0, 64, 0)->getTypeId());
+					self::assertSame(BlockTypeIds::BAMBOO, $world->getBlockAt(0, 65, 0)->getTypeId());
+					break;
+				case BlockTypeIds::MANGROVE_PROPAGULE:
+					self::assertSame(BlockTypeIds::AIR, $world->getBlockAt(0, 64, 0)->getTypeId());
+					self::assertContains(BlockTypeIds::MANGROVE_ROOTS, array_map(
+						fn(int $y) => $world->getBlockAt(0, $y, 0)->getTypeId(),
+						[68, 69, 70]
+					));
+					break;
+				default:
+					self::assertSame(BlockTypeIds::OAK_LOG, $world->getBlockAt(0, 64, 0)->getTypeId());
+					self::assertTrue($world->getBlockAt(0, 63, 0)->isSameState(VanillaBlocks::DIRT()->setDirtType(DirtType::ROOTED)));
+			}
+		}
+	}
+
+	public function testBambooBoneMealDoesNotReplaceTheSecondBlockAboveIt() : void{
+		$world = $this->interactiveWorld(VanillaBlocks::MOSS_BLOCK());
+		$this->plant($world, 0, 64, 0, VanillaBlocks::BAMBOO());
+		$this->plant($world, 0, 66, 0, VanillaBlocks::STONE());
+		mt_srand(1); // mt_rand(1, 2) requests two stems.
+		self::assertTrue($world->getBlockAt(0, 64, 0)->onInteract(VanillaItems::BONE_MEAL(), Facing::UP, Vector3::zero()));
+		self::assertSame(BlockTypeIds::BAMBOO, $world->getBlockAt(0, 65, 0)->getTypeId());
+		self::assertSame(BlockTypeIds::STONE, $world->getBlockAt(0, 66, 0)->getTypeId());
+	}
+
+	public function testTwoByTwoGrowthCannotReplaceAnExistingLogOrUseStoneAsSoil() : void{
+		foreach([VanillaBlocks::SPRUCE_SAPLING(), VanillaBlocks::JUNGLE_SAPLING()] as $sapling){
+			foreach([true, false] as $blocked){
+				$world = $this->interactiveWorld();
+				foreach([[0, 0], [1, 0], [0, 1], [1, 1]] as [$x, $z]){
+					$this->plant($world, $x, 64, $z, (clone $sapling)->setReady(true));
+				}
+				if($blocked){
+					$this->plant($world, 1, 65, 1, VanillaBlocks::JUNGLE_LOG());
+				}
+				mt_srand(0);
+				self::assertTrue($world->getBlockAt(1, 64, 1)->onInteract(VanillaItems::BONE_MEAL(), Facing::UP, Vector3::zero()));
+				foreach([[0, 0], [1, 0], [0, 1], [1, 1]] as [$x, $z]){
+					self::assertInstanceOf($blocked ? Sapling::class : Wood::class, $world->getBlockAt($x, 64, $z));
+				}
+			}
+		}
+		$world = $this->interactiveWorld();
+		$this->plant($world, 1, 63, 1, VanillaBlocks::STONE());
+		self::assertNull((new MegaJungleTree())->getBlockTransaction($world, 0, 64, 0, new Random(0)));
+	}
+
+	public function testCanopiesCaptureSpeciesSpecificFeatures() : void{
+		$world = $this->world();
+		foreach([
+			[new CherryTree(), 110, 410],
+			[new PoplarTree(VanillaBlocks::RED_POPLAR_LEAVES()), 140, 320],
+			[new DarkOakTree(VanillaBlocks::DARK_OAK_LOG(), VanillaBlocks::DARK_OAK_LEAVES()), 95, 155],
+			[new AzaleaTree(), 40, 90],
+			[new MangroveTree(), 240, 475],
+			[new MegaJungleTree(), 180, 400],
+		] as [$tree, $minLeaves, $maxLeaves]){
+			$transaction = $tree->getBlockTransaction($world, 0, 64, 0, new Random(0));
+			self::assertNotNull($transaction);
+			$leaves = 0;
+			$lateralLogs = 0;
+			foreach($transaction->getBlocks() as [$x, , $z, $block]){
+				$leaves += (int) ($block instanceof Leaves);
+				$lateralLogs += (int) ($block instanceof Wood && ($x < 0 || $x >= 2 || $z < 0 || $z >= 2));
+			}
+			self::assertGreaterThanOrEqual($minLeaves, $leaves, $tree::class);
+			self::assertLessThanOrEqual($maxLeaves, $leaves, $tree::class);
+			self::assertGreaterThan(0, $lateralLogs, $tree::class);
+		}
+		$megaPine = (new MegaSpruceTree(pine: true))->getBlockTransaction($world, 0, 64, 0, new Random(0));
+		$megaSpruce = (new MegaSpruceTree())->getBlockTransaction($world, 0, 64, 0, new Random(0));
+		self::assertNotNull($megaPine);
+		self::assertNotNull($megaSpruce);
+		self::assertSame(BlockTypeIds::PODZOL, $megaPine->fetchBlockAt(0, 63, 0)->getTypeId());
+		self::assertSame(BlockTypeIds::PODZOL, $megaSpruce->fetchBlockAt(1, 63, 1)->getTypeId());
+		self::assertNotSame($this->countType($megaPine, BlockTypeIds::SPRUCE_LEAVES), $this->countType($megaSpruce, BlockTypeIds::SPRUCE_LEAVES));
 	}
 
 	public function testPropaguleStageIsBounded() : void{
@@ -95,22 +281,10 @@ final class TreeGenerationTest extends TestCase{
 	public function testDarkAndPaleOakRequireMatchingSquareFromAnyCorner() : void{
 		foreach([VanillaBlocks::DARK_OAK_SAPLING(), VanillaBlocks::PALE_OAK_SAPLING()] as $type){
 			foreach([[0, 0], [1, 0], [0, 1], [1, 1]] as [$x, $z]){
-				$world = self::createStub(World::class);
-				$world->method("isLoaded")->willReturn(true);
-				$world->method("isInWorld")->willReturn(true);
-				$this->blocks = [];
-				$at = function(int $x, int $y, int $z) : Block{
-					return $this->blocks[$x][$y][$z] ?? ($y < 64 ? VanillaBlocks::DIRT() : VanillaBlocks::AIR());
-				};
-				$world->method("getBlock")->willReturnCallback(fn(Vector3 $pos) => $at($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ()));
-				$world->method("getBlockAt")->willReturnCallback($at);
-				$world->method("setBlockAt")->willReturnCallback(function(int $x, int $y, int $z, Block $block) : void{
-					$this->blocks[$x][$y][$z] = $block;
-				});
-				$sapling = clone $type;
-				$sapling->position($world, $x, 64, $z);
+				$world = $this->interactiveWorld();
+				$this->plant($world, $x, 64, $z, $type);
+				$sapling = $world->getBlockAt($x, 64, $z);
 				$meal = VanillaItems::BONE_MEAL();
-				$this->blocks[$x][64][$z] = $sapling;
 				self::assertFalse($sapling->onInteract($meal, Facing::UP, Vector3::zero()));
 				self::assertSame(1, $meal->getCount());
 				foreach([[0, 0], [1, 0], [0, 1], [1, 1]] as [$sx, $sz]){
@@ -118,11 +292,17 @@ final class TreeGenerationTest extends TestCase{
 				}
 				$this->blocks[1 - $x][64][1 - $z] = VanillaBlocks::OAK_SAPLING();
 				self::assertFalse($sapling->onInteract($meal, Facing::UP, Vector3::zero()));
-				$this->blocks[1 - $x][64][1 - $z] = clone $type;
+				$this->plant($world, 1 - $x, 64, 1 - $z, $type);
+				mt_srand(0);
 				self::assertTrue($sapling->onInteract($meal, Facing::UP, Vector3::zero()));
 				self::assertTrue($meal->isNull());
+				$ready = $world->getBlockAt($x, 64, $z);
+				self::assertInstanceOf(Sapling::class, $ready);
+				self::assertTrue($ready->isReady());
+				mt_srand(0);
+				self::assertTrue($ready->onInteract(VanillaItems::BONE_MEAL(), Facing::UP, Vector3::zero()));
 				foreach([[0, 0], [1, 0], [0, 1], [1, 1]] as [$sx, $sz]){
-					self::assertInstanceOf(Wood::class, $at($sx, 64, $sz));
+					self::assertInstanceOf(Wood::class, $world->getBlockAt($sx, 64, $sz));
 				}
 			}
 		}

@@ -52,7 +52,11 @@ final class BigOakTree extends Tree{
 	}
 
 	protected function generateTrunkHeight(Random $random) : int{
-		return $this->trunkTopY;
+		return $this->treeHeight - 1;
+	}
+
+	protected function getClearanceRadius(int $height) : int{
+		return 0;
 	}
 
 	protected function placeCanopy(int $x, int $y, int $z, Random $random, BlockTransaction $transaction) : void{

@@ -144,6 +144,43 @@ final class WaterloggingTest extends TestCase{
 		self::assertSame(1, $this->world->getBlock($pos->west())->getWater()?->getDecay());
 	}
 
+	public function testAquaticBucketsOnlyPlaceWaterAndReturnOneEmptyBucket() : void{
+		$player = self::createPlayerStub();
+		$player->method("getWorld")->willReturn($this->world);
+		$player->method("getInteractionHand")->willReturn(Hand::MAINHAND);
+		$pos = new Vector3(8, 64, 8);
+		$this->world->setBlock($pos, VanillaBlocks::STONE());
+		foreach([VanillaItems::AXOLOTL_BUCKET(), VanillaItems::COD_BUCKET(), VanillaItems::SALMON_BUCKET(), VanillaItems::PUFFERFISH_BUCKET(), VanillaItems::TADPOLE_BUCKET(), VanillaItems::TROPICAL_FISH_BUCKET()] as $bucket){
+			$returned = [];
+			self::assertTrue($this->world->useItemOn($pos, $bucket, Facing::UP, player: $player, returnedItems: $returned));
+			self::assertTrue($this->world->getBlock($pos->up())->getWater()?->isSource());
+			self::assertTrue($bucket->isNull());
+			self::assertCount(1, $returned);
+			self::assertTrue($returned[0]->equalsExact(VanillaItems::BUCKET()));
+			self::assertSame([], $this->world->getEntities());
+			$this->world->setBlock($pos->up(), VanillaBlocks::AIR());
+		}
+		$dry = VanillaItems::SULFUR_CUBE_BUCKET();
+		self::assertFalse($this->world->useItemOn($pos, $dry, Facing::UP, player: $player));
+		self::assertNull($this->world->getBlock($pos->up())->getWater());
+	}
+
+	public function testCreativeFishBucketWaterlogsWithoutGivingEmptyBuckets() : void{
+		$player = self::createPlayerStub();
+		$player->method("getWorld")->willReturn($this->world);
+		$player->method("getInteractionHand")->willReturn(Hand::MAINHAND);
+		$player->method("isCreative")->willReturn(true);
+		$player->method("isSneakPressed")->willReturn(true);
+		$pos = new Vector3(8, 64, 8);
+		$this->world->setBlock($pos, VanillaBlocks::OAK_TRAPDOOR());
+		$bucket = VanillaItems::COD_BUCKET();
+		$returned = [];
+		self::assertTrue($this->world->useItemOn($pos, $bucket, Facing::UP, player: $player, returnedItems: $returned));
+		self::assertTrue($this->world->getBlock($pos)->getWater()?->isSource());
+		self::assertTrue($bucket->equalsExact(VanillaItems::COD_BUCKET()));
+		self::assertSame([], $returned);
+	}
+
 	public function testSneakingBypassesTrapdoorInteractionForBothBuckets() : void{
 		$player = self::createPlayerStub();
 		$player->method("getWorld")->willReturn($this->world);

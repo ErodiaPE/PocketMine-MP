@@ -42,13 +42,17 @@ final class FilledMap extends Item{
 		return $locator instanceof ByteTag && $locator->getValue() !== 0;
 	}
 
-	public function setMap(int $id, bool $locator) : void{
+	public function setMap(int $id, bool $locator, int $nameIndex = 0) : void{
 		if($id <= 0){
 			throw new \InvalidArgumentException("Invalid map ID");
 		}
-		$this->getNamedTag()
+		$tag = $this->getNamedTag()
 			->setLong(self::TAG_MAP_ID, $id)
-			->setByte(self::TAG_DISPLAY_PLAYERS, $locator ? 1 : 0)
-			->setInt(self::TAG_NAME_INDEX, 0);
+			->setInt(self::TAG_NAME_INDEX, $nameIndex);
+		if($locator){
+			$tag->setByte(self::TAG_DISPLAY_PLAYERS, 1);
+		}else{
+			$tag->removeTag(self::TAG_DISPLAY_PLAYERS);
+		}
 	}
 }

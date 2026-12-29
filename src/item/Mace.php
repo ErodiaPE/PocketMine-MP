@@ -23,15 +23,27 @@ declare(strict_types=1);
 
 namespace pocketmine\item;
 
+use pocketmine\entity\Attribute;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Living;
 use pocketmine\item\enchantment\VanillaEnchantments;
+use pocketmine\math\AxisAlignedBB;
+use pocketmine\math\Vector3;
+use pocketmine\math\VoxelRayTrace;
 use pocketmine\player\Player;
+use pocketmine\world\particle\MaceSmashGroundParticle;
+use pocketmine\world\particle\WindChargeBurstParticle;
 use pocketmine\world\sound\MaceSmashSound;
+use pocketmine\world\World;
 use function max;
 use function min;
 
 final class Mace extends Tool{
+	private const SMASH_RADIUS = 2.5;
+	private const SMASH_HORIZONTAL_FORCE = 0.6;
+	private const SMASH_VERTICAL_FORCE = 0.5216;
+	private const WIND_BURST_RADIUS = 6.0;
+	private const WIND_BURST_LAUNCH_SPEEDS = [1 => 1.10, 2 => 1.63, 3 => 2.06];
 
 	public function getMaxDurability() : int{
 		return 501;
@@ -58,25 +70,73 @@ final class Mace extends Tool{
 	}
 
 	/** @internal Only called for a successful smash. */
-	public function onSmash(Player $attacker, Entity $victim) : void{
-		$heavy = $attacker->getFallDistance() > 5;
+	public function onSmash(Player $attacker, Entity $victim, ?float $fallDistance = null) : void{
+		$heavy = ($fallDistance ?? $attacker->getFallDistance()) > 5;
 		$attacker->resetFallDistance();
-		$burst = $this->getEnchantmentLevel(VanillaEnchantments::WIND_BURST());
-		if($burst > 0){
-			$attacker->setMotion($attacker->getMotion()->withComponents(null, 1.15 + 0.35 * $burst, null));
-		}
+		$burst = min(3, $this->getEnchantmentLevel(VanillaEnchantments::WIND_BURST()));
+		$launchSpeed = self::WIND_BURST_LAUNCH_SPEEDS[$burst] ?? 0.0;
+		$attacker->setMotion($attacker->getMotion()->withComponents(null, $launchSpeed, null));
 
 		$center = $victim->getPosition();
-		$victim->getWorld()->addSound($center, new MaceSmashSound($victim->isOnGround(), $heavy));
-		foreach($victim->getWorld()->getNearbyEntities($victim->getBoundingBox()->expandedCopy(2.5, 2.5, 2.5), $victim) as $nearby){
-			if(!$nearby instanceof Living || $nearby === $attacker || ($nearby instanceof Player && ($nearby->isSpectator() || !$victim->getWorld()->isPvpAllowed()))){
+		$world = $victim->getWorld();
+		$onGround = $victim->isOnGround();
+		$world->addSound($center, new MaceSmashSound($onGround, $heavy));
+		if($onGround){
+			// A target can be standing on the edge of a block with air directly below its centre.
+			$support = new AxisAlignedBB($center->x - 0.001, $center->y - 0.025, $center->z - 0.001, $center->x + 0.001, $center->y, $center->z + 0.001);
+			if($world->getBlockCollisionBoxes($support) !== []){
+				$world->addParticle($center, new MaceSmashGroundParticle());
+			}
+		}
+
+		foreach($world->getNearbyEntities($victim->getBoundingBox()->expandedCopy(self::SMASH_RADIUS, self::SMASH_RADIUS, self::SMASH_RADIUS), $victim) as $nearby){
+			if($nearby === $attacker || !self::canPushEntity($nearby, $world)){
 				continue;
 			}
 			$delta = $nearby->getPosition()->subtractVector($center);
-			$force = (2.5 - $delta->length()) * 0.7 * ($heavy ? 2 : 1);
-			if($force > 0){
-				$nearby->knockBack($delta->x, $delta->z, $force, 0.7);
+			$resistance = $nearby instanceof Living ? $nearby->getAttributeMap()->get(Attribute::KNOCKBACK_RESISTANCE)?->getValue() ?? 0.0 : 0.0;
+			$horizontal = new Vector3($delta->x, 0, $delta->z);
+			// A hitbox can intersect the search box with its centre beyond the zero-force distance.
+			$push = $horizontal->normalize()->multiply((self::SMASH_RADIUS - $delta->length()) * self::SMASH_HORIZONTAL_FORCE);
+			$impulse = $push->withComponents(null, self::SMASH_VERTICAL_FORCE, null)->multiply(1 - $resistance);
+			$nearby->setMotion($nearby->getMotion()->addVector($impulse));
+		}
+
+		if($launchSpeed > 0.0 && !$attacker->isClosed() && $attacker->getWorld() === $world){
+			$this->applyWindBurst($attacker, $world, $launchSpeed);
+		}
+	}
+
+	private static function canPushEntity(Entity $entity, World $world) : bool{
+		return !$entity->isClosed() && $entity->isAlive() && !$entity->isFlaggedForDespawn() && $entity->getWorld() === $world &&
+			(!$entity instanceof Player || (!$entity->isSpectator() && $world->isPvpAllowed()));
+	}
+
+	private function applyWindBurst(Player $attacker, World $world, float $launchSpeed) : void{
+		$origin = $attacker->getPosition();
+		$world->addParticle($origin, new WindChargeBurstParticle());
+		$radius = self::WIND_BURST_RADIUS;
+		$bounds = new AxisAlignedBB($origin->x - $radius, $origin->y - $radius, $origin->z - $radius, $origin->x + $radius, $origin->y + $radius, $origin->z + $radius);
+		foreach($world->getNearbyEntities($bounds, $attacker) as $nearby){
+			if(!self::canPushEntity($nearby, $world)){
+				continue;
 			}
+			$distance = $nearby->getPosition()->distance($origin);
+			if($distance >= $radius){
+				continue;
+			}
+			$eye = $nearby->getEyePos();
+			if($origin->equals($eye)){
+				continue;
+			}
+			foreach(VoxelRayTrace::betweenPoints($origin, $eye) as $voxel){
+				if($world->getBlock($voxel)->calculateIntercept($origin, $eye) !== null){
+					continue 2;
+				}
+			}
+			$direction = $eye->subtractVector($origin)->normalize();
+			$impulse = $direction->multiply($launchSpeed * (1 - $distance / $radius));
+			$nearby->setMotion($nearby->getMotion()->addVector($impulse));
 		}
 	}
 

@@ -321,7 +321,7 @@ final class VanillaItems{
 	private static Item $_mHOST_ARMOR_TRIM_SMITHING_TEMPLATE;
 	private static Item $_mHOWL_POTTERY_SHERD;
 	private static VanillaSpawnEgg $_mHUSK_SPAWN_EGG;
-	private static Item $_mICE_BALL;
+	private static IceBall $_mICE_BALL;
 	private static IceBomb $_mICE_BOMB;
 	private static Item $_mINK_SAC;
 	private static Axe $_mIRON_AXE;
@@ -933,7 +933,7 @@ final class VanillaItems{
 			"host_armor_trim_smithing_template" => fn(Item $v) => self::$_mHOST_ARMOR_TRIM_SMITHING_TEMPLATE = $v,
 			"howl_pottery_sherd" => fn(Item $v) => self::$_mHOWL_POTTERY_SHERD = $v,
 			"husk_spawn_egg" => fn(VanillaSpawnEgg $v) => self::$_mHUSK_SPAWN_EGG = $v,
-			"ice_ball" => fn(Item $v) => self::$_mICE_BALL = $v,
+			"ice_ball" => fn(IceBall $v) => self::$_mICE_BALL = $v,
 			"ice_bomb" => fn(IceBomb $v) => self::$_mICE_BOMB = $v,
 			"ink_sac" => fn(Item $v) => self::$_mINK_SAC = $v,
 			"iron_axe" => fn(Axe $v) => self::$_mIRON_AXE = $v,
@@ -2674,7 +2674,7 @@ final class VanillaItems{
 		return clone self::$_mHUSK_SPAWN_EGG;
 	}
 
-	public static function ICE_BALL() : Item{
+	public static function ICE_BALL() : IceBall{
 		if(!isset(self::$_mICE_BALL)){ self::init(); }
 		return clone self::$_mICE_BALL;
 	}

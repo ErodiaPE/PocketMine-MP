@@ -23,6 +23,7 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
+use pocketmine\block\utils\BlockEventHelper;
 use pocketmine\block\utils\SaplingType;
 use pocketmine\block\utils\StaticSupportTrait;
 use pocketmine\data\runtime\RuntimeDataDescriber;
@@ -33,6 +34,8 @@ use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\utils\Random;
+use pocketmine\world\generator\object\BigOakTree;
+use pocketmine\world\generator\object\OakTree;
 use pocketmine\world\generator\object\TreeFactory;
 use function mt_rand;
 
@@ -62,11 +65,16 @@ class Sapling extends Flowable{
 
 	private function canBeSupportedAt(Block $block) : bool{
 		$supportBlock = $block->getSide(Facing::DOWN);
-		return $supportBlock->hasTypeTag(BlockTypeTags::DIRT) || $supportBlock->hasTypeTag(BlockTypeTags::MUD);
+		return $supportBlock->hasTypeTag(BlockTypeTags::DIRT) ||
+			$supportBlock->hasTypeTag(BlockTypeTags::MUD) ||
+			$supportBlock instanceof MossBlock;
 	}
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
-		if($item instanceof Fertilizer && $this->grow($player)){
+		if(!$item instanceof Fertilizer || !$this->canBeSupportedAt($this) || ($this->requiresSquare() && $this->findSquare() === null)){
+			return false;
+		}
+		if(mt_rand(1, 100) > 45 || $this->advance($player, consumeIfBlocked: true)){
 			$item->pop();
 
 			return true;
@@ -81,14 +89,23 @@ class Sapling extends Flowable{
 
 	public function onRandomTick() : void{
 		$world = $this->position->getWorld();
-		if($world->getFullLight($this->position) >= 9 && mt_rand(1, 7) === 1){
-			if($this->ready){
-				$this->grow(null);
-			}else{
-				$this->ready = true;
-				$world->setBlock($this->position, $this);
-			}
+		if($world->getFullLight($this->position->up()) >= 9 && mt_rand(1, 7) === 1){
+			$this->advance(null);
 		}
+	}
+
+	private function requiresSquare() : bool{
+		return $this->saplingType === SaplingType::DARK_OAK || $this->saplingType === SaplingType::PALE_OAK;
+	}
+
+	private function advance(?Player $player, bool $consumeIfBlocked = false) : bool{
+		if($this->ready){
+			return $this->grow($player, $consumeIfBlocked);
+		}
+		if($this->requiresSquare() && $this->findSquare() === null){
+			return false;
+		}
+		return BlockEventHelper::grow($this, (clone $this)->setReady(true), $player);
 	}
 
 	/**
@@ -110,21 +127,28 @@ class Sapling extends Flowable{
 		return null;
 	}
 
-	private function grow(?Player $player) : bool{
+	private function grow(?Player $player, bool $consumeIfBlocked) : bool{
 		$square = match($this->saplingType){
 			SaplingType::SPRUCE, SaplingType::JUNGLE, SaplingType::DARK_OAK, SaplingType::PALE_OAK => $this->findSquare(),
 			default => null
 		};
-		if($square === null && ($this->saplingType === SaplingType::DARK_OAK || $this->saplingType === SaplingType::PALE_OAK)){
+		if($square === null && $this->requiresSquare()){
 			return false;
 		}
 		$origin = $square ?? $this->position;
 
 		$random = new Random(mt_rand());
-		$tree = TreeFactory::get($random, $this->saplingType->getTreeType(), $square !== null);
-		$transaction = $tree->getBlockTransaction($this->position->getWorld(), $origin->getFloorX(), $origin->getFloorY(), $origin->getFloorZ(), $random);
+		$tree = TreeFactory::get($random, $this->saplingType->getTreeType(), $square !== null, fromSapling: true);
+		$world = $this->position->getWorld();
+		$x = $origin->getFloorX();
+		$y = $origin->getFloorY();
+		$z = $origin->getFloorZ();
+		$transaction = $tree->getBlockTransaction($world, $x, $y, $z, $random);
+		if($transaction === null && $tree instanceof OakTree){
+			$transaction = (new BigOakTree())->getBlockTransaction($world, $x, $y, $z, $random);
+		}
 		if($transaction === null){
-			return false;
+			return $consumeIfBlocked;
 		}
 
 		$ev = new StructureGrowEvent($this, $transaction, $player);

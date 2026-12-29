@@ -34,6 +34,7 @@ use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\world\BlockTransaction;
+use function mt_rand;
 
 final class BambooSapling extends Flowable{
 	use StaticSupportTrait;
@@ -56,6 +57,7 @@ final class BambooSapling extends Flowable{
 		$supportBlock = $block->getSide(Facing::DOWN);
 		return
 			$supportBlock->getTypeId() === BlockTypeIds::GRAVEL ||
+			$supportBlock instanceof MossBlock ||
 			$supportBlock->hasTypeTag(BlockTypeTags::DIRT) ||
 			$supportBlock->hasTypeTag(BlockTypeTags::MUD) ||
 			$supportBlock->hasTypeTag(BlockTypeTags::SAND);
@@ -73,7 +75,7 @@ final class BambooSapling extends Flowable{
 
 	private function grow(?Player $player) : bool{
 		$world = $this->position->getWorld();
-		if(!$world->getBlock($this->position->up())->canBeReplaced()){
+		if($world->getBlock($this->position->up())->getTypeId() !== BlockTypeIds::AIR){
 			return false;
 		}
 
@@ -97,14 +99,8 @@ final class BambooSapling extends Flowable{
 
 	public function onRandomTick() : void{
 		$world = $this->position->getWorld();
-		if($this->ready){
-			$this->ready = false;
-			if($world->getFullLight($this->position) < 9 || !$this->grow(null)){
-				$world->setBlock($this->position, $this);
-			}
-		}elseif($world->getBlock($this->position->up())->canBeReplaced()){
-			$this->ready = true;
-			$world->setBlock($this->position, $this);
+		if($world->getFullLight($this->position->up()) >= 9 && mt_rand(1, 3) === 1){
+			$this->grow(null);
 		}
 	}
 

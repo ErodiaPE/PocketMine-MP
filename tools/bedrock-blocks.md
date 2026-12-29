@@ -80,7 +80,7 @@ Names omit the `minecraft:` namespace. The state count includes every palette co
 | `deprecated_purpur_block_1` | 3 | [`PURPUR_PILLAR()`](../src/block/SimplePillar.php) | Legacy input. Writes the modern equivalent. |
 | `deprecated_purpur_block_2` | 3 | [`PURPUR_PILLAR()`](../src/block/SimplePillar.php) | Legacy input. Writes the modern equivalent. |
 | `dispenser` | 12 | [`DISPENSER()`](../src/block/Dispenser.php) | Sneak with an empty hand to dispense once. Supports projectiles, fertilizer, buckets, TNT and equipment. Other items eject. |
-| `dried_ghast` | 16 | [`DRIED_GHAST()`](../src/block/DriedGhast.php) | Rehydrates beside water. No ghastling spawning. |
+| `dried_ghast` | 16 | [`DRIED_GHAST()`](../src/block/DriedGhast.php) | Waterlogging starts a persistent [hydration and hatching cycle](audit-dried-ghast.md). Removing water reverses hydration. |
 | `dripstone_block` | 1 | [`DRIPSTONE_BLOCK()`](../src/block/DripstoneBlock.php) | Supports pointed dripstone and supplies water from above. |
 | `dropper` | 12 | [`DROPPER()`](../src/block/Dropper.php) | Moves one item into a compatible inventory or ejects it. |
 | `end_gateway` | 1 | [`END_GATEWAY()`](../src/block/EndPortal.php) | Portal or gateway data. No dimension travel. |

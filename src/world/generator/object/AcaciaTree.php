@@ -28,8 +28,8 @@ use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
+use pocketmine\world\ChunkManager;
 use function abs;
-use function array_rand;
 
 final class AcaciaTree extends Tree{
 	private const MIN_HEIGHT = 5;
@@ -41,13 +41,21 @@ final class AcaciaTree extends Tree{
 		parent::__construct(
 			VanillaBlocks::ACACIA_LOG(),
 			VanillaBlocks::ACACIA_LEAVES(),
-			0 //we don't use this anyway - everything is overridden
+			self::MIN_HEIGHT
 		);
 	}
 
+	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
+		$this->treeHeight = self::MIN_HEIGHT + $random->nextBoundedInt(3) + $random->nextBoundedInt(3);
+		return parent::getBlockTransaction($world, $x, $y, $z, $random);
+	}
+
 	protected function generateTrunkHeight(Random $random) : int{
-		//50% chance of 2 extra blocks, 33% chance 1 or 3, 17% chance 0 or 4
-		return self::MIN_HEIGHT + $random->nextRange(0, 2) + $random->nextRange(0, 2);
+		return $this->treeHeight;
+	}
+
+	protected function getClearanceRadius(int $height) : int{
+		return $height === 0 ? 0 : 2;
 	}
 
 	protected function placeTrunk(int $x, int $y, int $z, Random $random, int $trunkHeight, BlockTransaction $transaction) : void{
@@ -57,10 +65,10 @@ final class AcaciaTree extends Tree{
 		$firstBranchHeight = $trunkHeight - 1 - $random->nextRange(0, 3);
 
 		for($yy = 0; $yy <= $firstBranchHeight; ++$yy){
-			$transaction->addBlockAt($x, $y + $yy, $z, $this->trunkBlock);
+			$this->addLog($transaction, $x, $y + $yy, $z, $this->trunkBlock);
 		}
 
-		$mainBranchFacing = Facing::HORIZONTAL[array_rand(Facing::HORIZONTAL)];
+		$mainBranchFacing = Facing::HORIZONTAL[$random->nextBoundedInt(4)];
 
 		//this branch may grow a second trunk if the diagonal length is less than the max length
 		$this->mainBranchTip = $this->placeBranch(
@@ -71,7 +79,8 @@ final class AcaciaTree extends Tree{
 			$trunkHeight - $firstBranchHeight
 		);
 
-		$secondBranchFacing = Facing::HORIZONTAL[array_rand(Facing::HORIZONTAL)];
+		$this->secondBranchTip = null;
+		$secondBranchFacing = Facing::HORIZONTAL[$random->nextBoundedInt(4)];
 		if($secondBranchFacing !== $mainBranchFacing){
 			$secondBranchLength = $random->nextRange(1, 3);
 			$this->secondBranchTip = $this->placeBranch(
@@ -94,7 +103,7 @@ final class AcaciaTree extends Tree{
 				$nextBlockPos = $nextBlockPos->getSide($branchFacing);
 				$diagonalPlaced++;
 			}
-			$transaction->addBlock($nextBlockPos, $this->trunkBlock);
+			$this->addLog($transaction, $nextBlockPos->getFloorX(), $nextBlockPos->getFloorY(), $nextBlockPos->getFloorZ(), $this->trunkBlock);
 		}
 
 		return $nextBlockPos;
@@ -109,7 +118,7 @@ final class AcaciaTree extends Tree{
 			for($z = $centerZ - $radius; $z <= $centerZ + $radius; ++$z){
 				if(
 					abs($x - $centerX) + abs($z - $centerZ) <= $maxTaxicabDistance &&
-					$transaction->fetchBlockAt($x, $centerY, $z)->canBeReplaced()
+					$this->canOverride($transaction->fetchBlockAt($x, $centerY, $z))
 				){
 					$transaction->addBlockAt($x, $centerY, $z, $this->leafBlock);
 				}

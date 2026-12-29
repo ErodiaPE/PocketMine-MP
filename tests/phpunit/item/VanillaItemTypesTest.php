@@ -59,6 +59,7 @@ final class VanillaItemTypesTest extends TestCase{
 		}
 		self::assertSame(91, $count);
 		self::assertEquals([
+			"HAPPY_GHAST_SPAWN_EGG" => EntityIds::HAPPY_GHAST,
 			"SQUID_SPAWN_EGG" => EntityIds::SQUID,
 			"VILLAGER_SPAWN_EGG" => EntityIds::VILLAGER,
 			"ZOMBIE_SPAWN_EGG" => EntityIds::ZOMBIE

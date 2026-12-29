@@ -325,7 +325,7 @@ final class CombatDamageTest extends TestCase{
 		self::assertTrue($player->attackEntity($target));
 		self::assertSame(64.0, $target->getHealth()); // (6 + 14 + 4) * 1.5
 		self::assertSame(0.0, $player->getFallDistance());
-		self::assertEqualsWithDelta(1.85, $player->getMotion()->y, self::DELTA);
+		self::assertEqualsWithDelta(1.63, $player->getMotion()->y, self::DELTA);
 	}
 
 	public function testBreachOnlyReducesArmorMitigation() : void{

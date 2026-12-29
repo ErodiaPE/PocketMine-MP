@@ -33,6 +33,7 @@ use pocketmine\block\CakeWithCandle;
 use pocketmine\block\Campfire;
 use pocketmine\block\Candle;
 use pocketmine\block\Door;
+use pocketmine\block\DriedGhast;
 use pocketmine\block\FenceGate;
 use pocketmine\block\FloorCoralFan;
 use pocketmine\block\FlowingWaterloggable;
@@ -89,6 +90,7 @@ use pocketmine\event\world\WorldParticleEvent;
 use pocketmine\event\world\WorldSaveEvent;
 use pocketmine\event\world\WorldSoundEvent;
 use pocketmine\item\Bucket;
+use pocketmine\item\EntityBucket;
 use pocketmine\item\Item;
 use pocketmine\item\ItemUseResult;
 use pocketmine\item\LegacyStringToItemParser;
@@ -2879,9 +2881,10 @@ class World implements ChunkManager{
 		$this->unlockChunk($chunkX, $chunkZ, null);
 
 		if(($oldStateId >> Block::INTERNAL_STATE_DATA_BITS) !== $block->getTypeId() &&
-			(($oldStateId >> Block::INTERNAL_STATE_DATA_BITS) === BlockTypeIds::WATER || isset($this->blockStateRegistry->redstoneEmitters[$oldStateId]) || isset($this->blockStateRegistry->redstoneReceivers[$oldStateId]) ||
+			(($oldStateId >> Block::INTERNAL_STATE_DATA_BITS) === BlockTypeIds::WATER || ($oldStateId >> Block::INTERNAL_STATE_DATA_BITS) === BlockTypeIds::DRIED_GHAST ||
+				isset($this->blockStateRegistry->redstoneEmitters[$oldStateId]) || isset($this->blockStateRegistry->redstoneReceivers[$oldStateId]) ||
 				isset($this->blockStateRegistry->redstoneEmitters[$stateId]) || isset($this->blockStateRegistry->redstoneReceivers[$stateId]))){
-			// A replacement must not inherit a water tick or the previous component's pulse.
+			// A replacement must not inherit the previous block's scheduled update.
 			unset($this->scheduledBlockUpdateQueueIndex[World::blockHash($x, $y, $z)]);
 		}
 		if(!$waterOnly || $oldStateId !== $stateId){
@@ -2928,6 +2931,11 @@ class World implements ChunkManager{
 			$this->internalNotifyNeighbourBlockUpdate($x, $y, $z, $oldStateId !== $stateId || $oldExtra !== $waterState,
 				$block instanceof RedstoneSignalEmitter || isset($this->blockStateRegistry->redstoneEmitters[$oldStateId])
 			);
+		}
+
+		if($block instanceof DriedGhast && (($oldStateId >> Block::INTERNAL_STATE_DATA_BITS) !== BlockTypeIds::DRIED_GHAST || $oldExtra !== $waterState)){
+			$block->position($this, $x, $y, $z);
+			$block->resumeHydration(true);
 		}
 
 		$this->timings->setBlock->stopTiming();
@@ -3101,7 +3109,8 @@ class World implements ChunkManager{
 		}
 
 		// Buckets can act on the clicked cell even if the adjacent cell is outside the world.
-		$target = ($item instanceof Bucket || ($item instanceof LiquidBucket && $item->canWaterlog($blockClicked))) ?
+		$bucket = $item instanceof EntityBucket ? $item->getWaterBucket() : $item;
+		$target = ($bucket instanceof Bucket || ($bucket instanceof LiquidBucket && $bucket->canWaterlog($blockClicked))) ?
 			$blockClicked->getPosition() : $blockReplace->getPosition();
 		if(!$this->isInWorld($target->x, $target->y, $target->z)){
 			//TODO: build height limit messages for custom world heights and mcregion cap
@@ -3121,7 +3130,7 @@ class World implements ChunkManager{
 			$ev = new PlayerInteractEvent($player, $item, $blockClicked, $clickVector, $face, PlayerInteractEvent::RIGHT_CLICK_BLOCK, $player->getInteractionHand());
 			if($player->isSneakPressed()){
 				// Sneaking lets buckets bypass the interaction of e.g. a chest or trapdoor.
-				$ev->setUseItem($item instanceof Bucket || ($item instanceof LiquidBucket && $item->getLiquid() instanceof Water));
+				$ev->setUseItem($bucket instanceof Bucket || ($bucket instanceof LiquidBucket && $bucket->getLiquid() instanceof Water));
 				$ev->setUseBlock($item->isNull()); //opening doors is still possible when sneaking if using an empty hand
 			}
 			if($player->isSpectator()){
@@ -3950,7 +3959,12 @@ class World implements ChunkManager{
 			if($tile instanceof Container || $tile instanceof tiles\DecoratedPot){
 				$this->notifyHoppersAcrossChunkBoundary($tile->getPosition(), $chunk);
 			}
-			if($tile instanceof tiles\SculkSensor || $tile instanceof tiles\SculkCatalyst || $tile instanceof tiles\SculkShrieker ||
+			if($tile instanceof tiles\DriedGhast){
+				$block = $tile->getBlock();
+				if($block instanceof DriedGhast){
+					$block->resumeHydration();
+				}
+			}elseif($tile instanceof tiles\SculkSensor || $tile instanceof tiles\SculkCatalyst || $tile instanceof tiles\SculkShrieker ||
 				$tile instanceof tiles\TrialSpawner || $tile instanceof tiles\Vault){
 				$block = $tile->getBlock();
 				if($block instanceof SculkSensor || $block instanceof SculkCatalyst || $block instanceof SculkShrieker ||

@@ -30,12 +30,20 @@ use pocketmine\world\ChunkManager;
 
 class OakTree extends Tree{
 
-	public function __construct(){
-		parent::__construct(VanillaBlocks::OAK_LOG(), VanillaBlocks::OAK_LEAVES());
+	public function __construct(bool $vines = false){
+		parent::__construct(VanillaBlocks::OAK_LOG(), VanillaBlocks::OAK_LEAVES(), trunkVines: $vines);
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
-		$this->treeHeight = $random->nextBoundedInt(3) + 4;
+		$this->treeHeight = $random->nextBoundedInt(4) + 4;
 		return parent::getBlockTransaction($world, $x, $y, $z, $random);
+	}
+
+	protected function generateTrunkHeight(Random $random) : int{
+		return $this->treeHeight;
+	}
+
+	protected function getClearanceRadius(int $height) : int{
+		return $height < $this->treeHeight - 2 ? 0 : 1;
 	}
 }

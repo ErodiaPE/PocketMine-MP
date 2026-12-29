@@ -73,7 +73,7 @@ have initialized. The creative inventory follows the original Bedrock group orde
   nearest eligible player the first chance to collect the drop. Only equal distances are
   randomized. A cancelled event or full survival inventory can pass the drop to the next
   player. The pickup event runs later in the tick than before.
-* The sapling code uses the existing tree factory, block transactions and growth events.
+* The [sapling audit](audit-saplings.md) compares tree shapes, growth stages and obstacles with Bedrock samples.
   It supports single trees, 2×2 spruce and jungle, mandatory 2×2 dark and pale oak,
   cherry, poplar and planted or hanging mangrove propagules. [Leaf drops](https://minecraft.wiki/w/Leaves)
   and [propagule composting](https://minecraft.wiki/w/Mangrove_Propagule) informed the drop and compost tables.
@@ -99,7 +99,7 @@ full Bedrock Dedicated Server behaviour. These are the main functional boundarie
 | Automation | Manual dispensers, droppers, crafter recipes, grindstone transactions and anvil repairs, renaming and enchantments | Other dispenser actions, recipe coverage and client menus |
 | Sculk and conduits | Vibrations, wool occlusion, calibrated filtering, shrieker, catalyst spread from nearby deaths, frame detection and Conduit Power in water | Warden, exact spread patterns, rain exposure and hostile mob targeting |
 | Trials and vaults | Participant tracking, waves of supported mobs, cooldowns, key checks, per-player claims and configured rewards | BDS loot tables, all trial entities and their AI |
-| Animals and growing entities | Egg, nest, hive, dried ghast, creaking heart and statue block states | Spawning, hatching, pollination and entity AI |
+| Animals and growing entities | [Dried ghast hydration, hatching and growth](audit-dried-ghast.md), egg, nest, hive, creaking heart and statue block states | Adult Happy Ghast riding, other mob lifecycles, pollination and entity AI |
 | Commands, structures, Education, End | Placement or saved representation according to the block type, including preserved block entity fields | Command execution and editing, jigsaw generation, structure editing, Education restrictions and dimension travel |
 | Items | Equipment, spawn eggs, records, buckets, potion cauldrons, tipped arrows, bundles and dyeing | Unsupported mob types, unusual inventory layouts and client prediction |
 
@@ -107,14 +107,16 @@ full Bedrock Dedicated Server behaviour. These are the main functional boundarie
 
 * A compass can bind to a lodestone. Tracking survives a restart. A replacement lodestone
   gets its own handle. Tracking requests do not force distant chunks to load.
-* Standard and locator maps persist explored terrain. Rendering uses loaded chunks, scale
+* [Rod, map, bucket and ice ball interactions](audit-interactions-26.70.md) were checked with simulated players.
+  Standard and locator maps persist explored terrain. Rendering uses loaded chunks, scale
   zero and a simplified palette. Locator maps show the holder. Cartography operations and
   additional player markers remain outstanding.
 * Armor stands save their pose and equipment in both hands and all four armor slots.
   A name tag consumes the interaction before equipment can move.
 * Bundles support one transfer per request, nested contents, dyeing and dropping.
   Server-side slot checks reject stale transfers. Client behaviour still needs testing.
-* Boats and chest boats use server movement. For elytra, the client reports movement.
+* [Boat seats and mace impacts](audit-boat-mace.md) use measurements from Bedrock 1.26.70.3.
+  Boats and chest boats use server movement. For elytra, the client reports movement.
   The server validates gliding, wears the wings and controls rocket boosts. Wind charges
   apply knockback and protect the launch height on landing. Flight and impact tuning
   still need testing with a Bedrock client.
@@ -140,7 +142,7 @@ full Bedrock Dedicated Server behaviour. These are the main functional boundarie
   their wrappers with `php build/codegen/registry-interface.php src generated`.
   Plain materials and templates continue to use `Item`. Specialized types use the
   PocketMine base classes. The 91 spawn eggs expose their Bedrock entity IDs. The shared
-  mob factory supports zombies, squid and villagers. Using an unsupported egg leaves the
+  mob factory supports zombies, squid, Happy Ghasts and villagers. Using an unsupported egg leaves the
   stack unchanged.
 * The block entities expose typed accessors for the fields they handle. They keep unknown
   saved fields where supported and restrict the data sent to clients. Importing a command
