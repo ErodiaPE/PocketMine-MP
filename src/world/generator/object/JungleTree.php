@@ -35,7 +35,7 @@ class JungleTree extends Tree{
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
-		$this->treeHeight = 4 + $random->nextBoundedInt(8);
+		$this->treeHeight = 4 + $random->nextBoundedInt(7);
 		return parent::getBlockTransaction($world, $x, $y, $z, $random);
 	}
 

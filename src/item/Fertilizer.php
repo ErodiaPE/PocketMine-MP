@@ -23,6 +23,15 @@ declare(strict_types=1);
 
 namespace pocketmine\item;
 
+use pocketmine\block\Block;
+use pocketmine\world\particle\BoneMealParticle;
+
 class Fertilizer extends Item{
 
+	/** @internal Consumes one application, even when the growth roll does not advance. */
+	public function applyToPlant(Block $plant) : void{
+		$this->pop();
+		$position = $plant->getPosition();
+		$position->getWorld()->addParticle($position, new BoneMealParticle());
+	}
 }

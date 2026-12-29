@@ -42,6 +42,8 @@ use function max;
 abstract class Tree{
 	/** Side of the square trunk; (x, z) is its north-west column */
 	protected int $trunkWidth = 1;
+	/** Giant jungle and spruce trunks end in a single north-west log. */
+	protected bool $taperedTrunk = false;
 	private bool $obstructed = false;
 	/** @var array<int, array<int, array<int, true>>> */
 	private array $placedLogs = [];
@@ -131,7 +133,8 @@ abstract class Tree{
 				// The base dirt block
 				$transaction->addBlockAt($xx, $y - 1, $zz, VanillaBlocks::DIRT());
 
-				for($yy = 0; $yy < $trunkHeight; ++$yy){
+				$height = $this->taperedTrunk && ($xx !== $x || $zz !== $z) ? $trunkHeight - 1 : $trunkHeight;
+				for($yy = 0; $yy < $height; ++$yy){
 					$this->addLog($transaction, $xx, $y + $yy, $zz, $this->trunkBlock);
 				}
 			}
@@ -151,19 +154,23 @@ abstract class Tree{
 		}
 	}
 
+	protected function addLeaf(BlockTransaction $transaction, int $x, int $y, int $z) : void{
+		if($this->canOverride($transaction->fetchBlockAt($x, $y, $z))){
+			$transaction->addBlockAt($x, $y, $z, $this->leafBlock);
+		}
+	}
+
 	/**
 	 * Places a rounded horizontal layer of leaves around a square of the given width, without replacing obstacles.
 	 */
-	protected function placeLeafDisc(BlockTransaction $transaction, int $x, int $y, int $z, int $radius, int $width = 1) : void{
+	protected function placeLeafDisc(BlockTransaction $transaction, int $x, int $y, int $z, int $radius, int $width = 1, bool $strict = false) : void{
+		$limit = $radius * $radius + ($strict ? 0 : $radius);
 		for($dx = -$radius; $dx < $width + $radius; ++$dx){
 			$xOff = max(-$dx, 0, $dx - $width + 1);
 			for($dz = -$radius; $dz < $width + $radius; ++$dz){
 				$zOff = max(-$dz, 0, $dz - $width + 1);
-				if(
-					$xOff * $xOff + $zOff * $zOff <= $radius * $radius + $radius &&
-					$this->canOverride($transaction->fetchBlockAt($x + $dx, $y, $z + $dz))
-				){
-					$transaction->addBlockAt($x + $dx, $y, $z + $dz, $this->leafBlock);
+				if($xOff * $xOff + $zOff * $zOff <= $limit){
+					$this->addLeaf($transaction, $x + $dx, $y, $z + $dz);
 				}
 			}
 		}

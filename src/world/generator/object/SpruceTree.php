@@ -28,6 +28,7 @@ use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
 use function abs;
+use function max;
 
 class SpruceTree extends Tree{
 
@@ -36,11 +37,11 @@ class SpruceTree extends Tree{
 	}
 
 	protected function generateTrunkHeight(Random $random) : int{
-		return $this->treeHeight - $random->nextBoundedInt(2);
+		return max(4, $this->treeHeight - $random->nextBoundedInt(3));
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
-		$this->treeHeight = $this->pine ? 7 + $random->nextBoundedInt(6) : 6 + $random->nextBoundedInt(5);
+		$this->treeHeight = $this->pine ? 7 + $random->nextBoundedInt(6) : 4 + $random->nextBoundedInt(6);
 		return parent::getBlockTransaction($world, $x, $y, $z, $random);
 	}
 

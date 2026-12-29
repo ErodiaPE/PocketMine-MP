@@ -27,16 +27,22 @@ use pocketmine\block\BlockTypeIds;
 use pocketmine\block\Leaves;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\block\Wood;
-use pocketmine\math\Facing;
+use pocketmine\math\Axis;
 use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
+use function abs;
+use function cos;
+use function round;
+use function sin;
+use const M_PI;
 
 final class MegaJungleTree extends Tree{
 
 	public function __construct(){
 		parent::__construct(VanillaBlocks::JUNGLE_LOG(), VanillaBlocks::JUNGLE_LEAVES(), 11);
 		$this->trunkWidth = 2;
+		$this->taperedTrunk = true;
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
@@ -68,22 +74,25 @@ final class MegaJungleTree extends Tree{
 	}
 
 	protected function placeCanopy(int $x, int $y, int $z, Random $random, BlockTransaction $transaction) : void{
-		//side branches between mid-height and the crown
-		for($yy = $this->treeHeight - 3 - $random->nextBoundedInt(3); $yy > ($this->treeHeight >> 1); $yy -= 2 + $random->nextBoundedInt(5)){
-			$facing = Facing::HORIZONTAL[$random->nextBoundedInt(4)];
-			[$dx, , $dz] = Facing::OFFSET[$facing];
-			$bx = $x + ($dx > 0 ? 1 : 0);
-			$bz = $z + ($dz > 0 ? 1 : 0);
-			$log = VanillaBlocks::JUNGLE_LOG()->setAxis(Facing::axis($facing));
-			for($i = 1; $i <= 5; ++$i){
-				$this->addLog($transaction, $bx + $dx * $i, $y + $yy + ($i >> 1), $bz + $dz * $i, $log);
+		for($yy = $this->treeHeight - 2 - $random->nextBoundedInt(4); $yy > ($this->treeHeight >> 1); $yy -= 2 + $random->nextBoundedInt(4)){
+			$angle = 2 * M_PI * $random->nextFloat();
+			$dx = cos($angle);
+			$dz = sin($angle);
+			$log = VanillaBlocks::JUNGLE_LOG()->setAxis(abs($dx) > abs($dz) ? Axis::X : Axis::Z);
+			// Round relative to the trunk centre, including at negative world coordinates.
+			$step = 1;
+			do{
+				$bx = $x + (int) round(0.5 + $dx * $step);
+				$bz = $z + (int) round(0.5 + $dz * $step);
+				$this->addLog($transaction, $bx, $y + $yy - 3 + ($step >> 1), $bz, $log);
+			}while(++$step <= 4);
+			for($depth = 1 + $random->nextBoundedInt(2); $depth >= 0; --$depth){
+				$this->placeLeafDisc($transaction, $bx, $y + $yy - $depth, $bz, 1 + $depth, strict: true);
 			}
-			$this->placeLeafDisc($transaction, $bx + $dx * 5, $y + $yy + 2, $bz + $dz * 5, 2);
-			$this->placeLeafDisc($transaction, $bx + $dx * 5, $y + $yy + 3, $bz + $dz * 5, 1);
 		}
 
-		foreach([3, 3, 4] as $depth => $radius){
-			$this->placeLeafDisc($transaction, $x, $y + $this->treeHeight - $depth, $z, $radius, 2);
+		foreach([3, 4, 5] as $depth => $radius){
+			$this->placeLeafDisc($transaction, $x, $y + $this->treeHeight - $depth, $z, $radius, 2, strict: true);
 		}
 
 		$this->placeTrunkVines($transaction, $x, $y, $z, $this->treeHeight, $random, 3);

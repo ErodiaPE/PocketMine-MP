@@ -42,7 +42,7 @@ class Azalea extends Flowable implements Waterloggable{
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
 		if($item instanceof Fertilizer && $this->grow($player, mt_rand(1, 100) <= 45)){
-			$item->pop();
+			$item->applyToPlant($this);
 			return true;
 		}
 

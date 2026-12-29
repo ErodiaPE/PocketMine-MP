@@ -28,15 +28,17 @@ use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
-use function intdiv;
-use function max;
-use function min;
+use function array_unshift;
 
 final class MegaSpruceTree extends Tree{
+	// Radii from the highest log down, measured around the four trunk columns.
+	private const SPRUCE_CROWN = [1, 0, 0, 1, 2, 1, 1, 2, 3, 2, 2, 3, 4, 3];
+	private const PINE_CROWN = [0, 1, 0, 2, 1, 2, 1, 3, 2, 3, 2, 4, 3, 3];
 
 	public function __construct(private readonly bool $pine = false){
 		parent::__construct(VanillaBlocks::SPRUCE_LOG(), VanillaBlocks::SPRUCE_LEAVES(), 13);
 		$this->trunkWidth = 2;
+		$this->taperedTrunk = true;
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
@@ -100,13 +102,17 @@ final class MegaSpruceTree extends Tree{
 	}
 
 	protected function placeCanopy(int $x, int $y, int $z, Random $random, BlockTransaction $transaction) : void{
-		$crownHeight = min($this->treeHeight - 2, $this->pine ? 5 + $random->nextBoundedInt(4) : 13 + $random->nextBoundedInt(6));
 		$top = $y + $this->treeHeight;
 		$this->placeLeafDisc($transaction, $x, $top, $z, 0, 2);
-		for($i = 1; $i <= $crownHeight; ++$i){
-			//alternating radius gives the jagged spruce silhouette
-			$radius = $this->pine ? min(3, $i) : max(0, min(3, intdiv($i, 3)) - ($i % 3 === 0 ? 1 : 0));
-			$this->placeLeafDisc($transaction, $x, $top - $i, $z, $radius, 2);
+		$radii = $this->pine ? self::PINE_CROWN : self::SPRUCE_CROWN;
+		if($random->nextBoolean()){
+			array_unshift($radii, $this->pine ? 1 : 0);
+		}
+		foreach($radii as $depth => $radius){
+			if($depth >= $this->treeHeight){
+				break;
+			}
+			$this->placeLeafDisc($transaction, $x, $top - $depth - 1, $z, $radius, 2, strict: true);
 		}
 	}
 }

@@ -31,8 +31,10 @@ use pocketmine\world\ChunkManager;
 use function abs;
 use function cos;
 use function max;
+use function min;
 use function round;
 use function sin;
+use function sqrt;
 use const M_PI;
 
 /**
@@ -46,13 +48,13 @@ final class BigOakTree extends Tree{
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
-		$this->treeHeight = 5 + $random->nextBoundedInt(12);
-		$this->trunkTopY = max(3, (int) ($this->treeHeight * 0.618));
+		$this->treeHeight = 9 + $random->nextBoundedInt(8);
+		$this->trunkTopY = (int) ($this->treeHeight * 0.618);
 		return parent::getBlockTransaction($world, $x, $y, $z, $random);
 	}
 
 	protected function generateTrunkHeight(Random $random) : int{
-		return $this->treeHeight - 1;
+		return $this->trunkTopY + 1;
 	}
 
 	protected function getClearanceRadius(int $height) : int{
@@ -60,22 +62,25 @@ final class BigOakTree extends Tree{
 	}
 
 	protected function placeCanopy(int $x, int $y, int $z, Random $random, BlockTransaction $transaction) : void{
-		$this->placeLeafCluster($transaction, $x, $y + $this->treeHeight - 1, $z);
-
-		$branchCount = 3 + $random->nextBoundedInt(4);
-		$minStartY = max(2, (int) ($this->treeHeight * 0.3));
-		$maxStartY = max($minStartY, $this->trunkTopY - 1);
-
-		for($i = 0; $i < $branchCount; ++$i){
-			$startY = $minStartY + $random->nextBoundedInt($maxStartY - $minStartY + 1);
-			$angle = ($i / $branchCount) * 2 * M_PI + $random->nextFloat() * 0.8;
-			$reach = 2 + $random->nextBoundedInt(3);
-			$endX = $x + (int) round(cos($angle) * $reach);
-			$endZ = $z + (int) round(sin($angle) * $reach);
-			$endY = $y + $startY + 1 + $random->nextBoundedInt(2);
-
-			$this->placeBranch($transaction, $x, $y + $startY, $z, $endX, $endY, $endZ);
-			$this->placeLeafCluster($transaction, $endX, $endY, $endZ);
+		$height = $this->treeHeight;
+		$top = $y + $height - 4;
+		if($top > $y + $this->trunkTopY){
+			$this->placeBranch($transaction, $x, $y + $this->trunkTopY, $z, $x, $top, $z);
+		}
+		$this->placeLeafCluster($transaction, $x, $top, $z);
+		// The horizontal envelope narrows towards the tip. Lower limbs start
+		// further down the trunk when the foliage attachment is further away.
+		for($layer = $height - 4; $layer >= $height * 0.3; --$layer){
+			$reach = 0.5 * sqrt($layer * ($height - $layer)) * (0.328 + $random->nextFloat());
+			$angle = 2 * M_PI * $random->nextFloat();
+			$dx = (int) round(cos($angle) * $reach);
+			$dz = (int) round(sin($angle) * $reach);
+			$base = min($this->trunkTopY, (int) ($layer - 1 - 0.381 * sqrt($dx * $dx + $dz * $dz)));
+			if($base < $height * 0.2 || ($dx === 0 && $dz === 0)){
+				continue;
+			}
+			$this->placeBranch($transaction, $x, $y + $base, $z, $x + $dx, $y + $layer - 1, $z + $dz);
+			$this->placeLeafCluster($transaction, $x + $dx, $y + $layer - 1, $z + $dz);
 		}
 	}
 
@@ -104,8 +109,8 @@ final class BigOakTree extends Tree{
 	}
 
 	private function placeLeafCluster(BlockTransaction $transaction, int $x, int $y, int $z) : void{
-		foreach([-1 => 2, 0 => 3, 1 => 2, 2 => 1] as $yOff => $radius){
-			$this->placeLeafDisc($transaction, $x, $y + $yOff, $z, $radius);
+		foreach([2, 3, 3, 3, 2] as $yOff => $radius){
+			$this->placeLeafDisc($transaction, $x, $y + $yOff, $z, $radius, strict: true);
 		}
 	}
 }

@@ -34,11 +34,11 @@ final class TreeFactory{
 	 */
 	public static function get(Random $random, ?TreeType $type = null, bool $large = false, bool $fromSapling = false) : Tree{
 		return match($type){
-			null, TreeType::OAK => $random->nextBoundedInt(10) === 0 ? new BigOakTree() : new OakTree(vines: $fromSapling && $random->nextBoundedInt(5) === 0),
-			TreeType::SPRUCE => $large ? new MegaSpruceTree(pine: $random->nextBoolean()) : new SpruceTree(pine: $random->nextBoolean(), vines: $fromSapling && $random->nextBoundedInt(5) === 0),
-			TreeType::JUNGLE => $large ? new MegaJungleTree() : new JungleTree(vines: $fromSapling && $random->nextBoundedInt(5) === 0),
+			null, TreeType::OAK => $random->nextBoundedInt(10) === 0 ? new BigOakTree() : new OakTree(vines: $fromSapling && $random->nextBoundedInt(20) === 0),
+			TreeType::SPRUCE => $large ? new MegaSpruceTree(pine: $random->nextBoolean()) : new SpruceTree(pine: !$fromSapling && $random->nextBoolean(), vines: $fromSapling && $random->nextBoundedInt(20) === 0),
+			TreeType::JUNGLE => $large ? new MegaJungleTree() : new JungleTree(vines: $fromSapling && $random->nextBoundedInt(20) === 0),
 			TreeType::ACACIA => new AcaciaTree(),
-			TreeType::DARK_OAK => new DarkOakTree(VanillaBlocks::DARK_OAK_LOG(), VanillaBlocks::DARK_OAK_LEAVES(), vines: $fromSapling && $random->nextBoundedInt(5) === 0),
+			TreeType::DARK_OAK => new DarkOakTree(VanillaBlocks::DARK_OAK_LOG(), VanillaBlocks::DARK_OAK_LEAVES(), vines: $fromSapling && $random->nextBoundedInt(20) === 0),
 			TreeType::PALE_OAK => new DarkOakTree(VanillaBlocks::PALE_OAK_LOG(), VanillaBlocks::PALE_OAK_LEAVES()),
 			TreeType::CHERRY => new CherryTree(),
 			TreeType::POPLAR => new PoplarTree(match($random->nextBoundedInt(3)){
@@ -46,7 +46,7 @@ final class TreeFactory{
 				1 => VanillaBlocks::ORANGE_POPLAR_LEAVES(),
 				default => VanillaBlocks::YELLOW_POPLAR_LEAVES()
 			}),
-			TreeType::MANGROVE => new MangroveTree(),
+			TreeType::MANGROVE => new MangroveTree(tall: $random->nextFloat() >= 0.15),
 			TreeType::BIRCH => new BirchTree(!$fromSapling && $random->nextBoundedInt(39) === 0),
 			TreeType::AZALEA => new AzaleaTree(),
 			TreeType::CRIMSON => new NetherTree(VanillaBlocks::CRIMSON_STEM(), VanillaBlocks::NETHER_WART_BLOCK(), VanillaBlocks::SHROOMLIGHT(), ($random->nextBoundedInt(9) + 4) * ($random->nextBoundedInt(12) === 0 ? 2 : 1), hasVines: true, huge: $random->nextFloat() < 0.06),

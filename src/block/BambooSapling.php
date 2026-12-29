@@ -57,6 +57,7 @@ final class BambooSapling extends Flowable{
 		$supportBlock = $block->getSide(Facing::DOWN);
 		return
 			$supportBlock->getTypeId() === BlockTypeIds::GRAVEL ||
+			$supportBlock->getTypeId() === BlockTypeIds::MUDDY_MANGROVE_ROOTS ||
 			$supportBlock instanceof MossBlock ||
 			$supportBlock->hasTypeTag(BlockTypeTags::DIRT) ||
 			$supportBlock->hasTypeTag(BlockTypeTags::MUD) ||
@@ -66,7 +67,11 @@ final class BambooSapling extends Flowable{
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
 		if($item instanceof Fertilizer || $item instanceof ItemBamboo){
 			if($this->grow($player)){
-				$item->pop();
+				if($item instanceof Fertilizer){
+					$item->applyToPlant($this);
+				}else{
+					$item->pop();
+				}
 				return true;
 			}
 		}

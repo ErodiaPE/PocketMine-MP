@@ -35,15 +35,17 @@ use pocketmine\world\ChunkManager;
 
 final class MangroveTree extends Tree{
 	private int $rootHeight = 1;
+	private bool $anchored = false;
 
-	public function __construct(){
+	public function __construct(private readonly bool $tall = true){
 		parent::__construct(VanillaBlocks::MANGROVE_LOG(), VanillaBlocks::MANGROVE_LEAVES(), 6);
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
-		$this->rootHeight = 5 + $random->nextBoundedInt(3);
-		$this->treeHeight = $this->rootHeight + 8 + $random->nextBoundedInt(6);
-		return parent::getBlockTransaction($world, $x, $y, $z, $random);
+		$this->rootHeight = $this->tall ? $random->nextRange(5, 7) : $random->nextRange(1, 3);
+		$this->treeHeight = $this->rootHeight + ($this->tall ? $random->nextRange(5, 13) : $random->nextRange(4, 7));
+		$transaction = parent::getBlockTransaction($world, $x, $y, $z, $random);
+		return $this->anchored ? $transaction : null;
 	}
 
 	protected function generateTrunkHeight(Random $random) : int{
@@ -62,25 +64,9 @@ final class MangroveTree extends Tree{
 		return $height < $this->rootHeight ? 0 : 1;
 	}
 
-	public function canPlaceObject(ChunkManager $world, int $x, int $y, int $z, Random $random) : bool{
-		if(!parent::canPlaceObject($world, $x, $y, $z, $random)){
-			return false;
-		}
-		foreach(Facing::HORIZONTAL as $facing){
-			[$dx, , $dz] = Facing::OFFSET[$facing];
-			for($step = 2; $step <= 5; ++$step){
-				for($yy = $y; $yy >= $y - 2; --$yy){
-					if($world->getBlockAt($x + $dx * $step, $yy, $z + $dz * $step)->isSolid()){
-						return true;
-					}
-				}
-			}
-		}
-		return false;
-	}
-
 	protected function placeTrunk(int $x, int $y, int $z, Random $random, int $trunkHeight, BlockTransaction $transaction) : void{
-		//the trunk stands on its roots, the ground is left untouched
+		// Only the roots actually placed in this transaction can anchor the trunk.
+		$this->anchored = false;
 		$transaction->addBlockAt($x, $y, $z, VanillaBlocks::AIR());
 		$this->placeRoot($transaction, $x, $y + $this->rootHeight - 1, $z);
 		for($yy = $this->rootHeight; $yy < $trunkHeight; ++$yy){
@@ -89,7 +75,7 @@ final class MangroveTree extends Tree{
 
 		foreach(Facing::HORIZONTAL as $facing){
 			[$dx, , $dz] = Facing::OFFSET[$facing];
-			$length = 3 + $random->nextBoundedInt(3);
+			$length = $this->tall ? $random->nextRange(3, 5) : $random->nextRange(2, 4);
 			$rootY = $y + $this->rootHeight - 1;
 			for($step = 1; $step <= $length; ++$step){
 				$rx = $x + $dx * $step;
@@ -97,17 +83,20 @@ final class MangroveTree extends Tree{
 				if(!$this->placeRoot($transaction, $rx, $rootY, $rz)){
 					break;
 				}
-				if($step === 2 || $step === $length){
+				if(($this->tall && $step === 2) || $step === $length){
 					for($yy = $rootY - 1; $yy >= $y - 2; --$yy){
 						if(!$this->placeRoot($transaction, $rx, $yy, $rz)){
+							if($transaction->fetchBlockAt($rx, $yy, $rz)->isSolid()){
+								$this->anchored = true;
+							}
 							break;
 						}
 					}
 				}
-				if($transaction->fetchBlockAt($rx, $rootY + 1, $rz)->getTypeId() === BlockTypeIds::AIR && $random->nextBoundedInt(4) === 0){
+				if($transaction->fetchBlockAt($rx, $rootY + 1, $rz)->getTypeId() === BlockTypeIds::AIR && $random->nextBoolean()){
 					$transaction->addBlockAt($rx, $rootY + 1, $rz, VanillaBlocks::MOSS_CARPET());
 				}
-				if($step > 1){
+				if($step > 1 && $rootY > $y){
 					--$rootY;
 				}
 			}
@@ -130,26 +119,55 @@ final class MangroveTree extends Tree{
 	}
 
 	protected function placeCanopy(int $x, int $y, int $z, Random $random, BlockTransaction $transaction) : void{
+		if(!$this->anchored){
+			return;
+		}
 		$top = $y + $this->treeHeight;
 		$direction = $random->nextBoundedInt(4);
-		for($branch = 0; $branch < 3; ++$branch){
-			$facing = Facing::HORIZONTAL[($direction + $branch) % 4];
+		$attachments = [[$x, $top, $z]];
+		for($by = $y + $this->rootHeight + 1; $by < $top; ++$by){
+			if(!$random->nextBoolean()){
+				continue;
+			}
+			$facing = Facing::HORIZONTAL[$direction];
+			$direction = ($direction + $random->nextRange(1, 3)) % 4;
 			[$dx, , $dz] = Facing::OFFSET[$facing];
-			$by = $y + $this->rootHeight + 2 + $branch * 2;
-			$length = 2 + $random->nextBoundedInt(2);
+			$length = $random->nextRange(1, $this->tall ? 4 : 3);
 			$log = VanillaBlocks::MANGROVE_LOG()->setAxis(Facing::axis($facing));
 			for($step = 1; $step <= $length; ++$step){
-				$this->addLog($transaction, $x + $dx * $step, $by + $step - 1, $z + $dz * $step, $log);
+				$bx = $x + $dx * $step;
+				$bz = $z + $dz * $step;
+				$this->addLog($transaction, $bx, $by + $step - 1, $bz, $log);
+				$attachments[] = [$bx, $by + $step - 1, $bz];
 			}
-			$this->placeCrown($transaction, $x + $dx * $length, $by + $length, $z + $dz * $length);
+			$attachments[] = [$x + $dx * $length, $by + $length, $z + $dz * $length];
+			++$by;
 		}
-		$this->placeCrown($transaction, $x, $top, $z);
+		foreach($attachments as [$cx, $cy, $cz]){
+			for($attempt = 0; $attempt < 70; ++$attempt){
+				$xx = $cx + $random->nextBoundedInt(3) - $random->nextBoundedInt(3);
+				$yy = $cy + $random->nextBoundedInt(2) - $random->nextBoundedInt(2);
+				$zz = $cz + $random->nextBoundedInt(3) - $random->nextBoundedInt(3);
+				if($transaction->fetchBlockAt($xx, $yy, $zz)->getTypeId() === BlockTypeIds::AIR){
+					$this->addLeaf($transaction, $xx, $yy, $zz);
+				}
+			}
+		}
+
+		$propagules = [];
 
 		foreach($transaction->getBlocks() as [$xx, $yy, $zz, $block]){
 			if($block->getTypeId() !== BlockTypeIds::MANGROVE_LEAVES){
 				continue;
 			}
-			if($transaction->fetchBlockAt($xx, $yy - 1, $zz)->getTypeId() === BlockTypeIds::AIR && $random->nextBoundedInt(18) === 0){
+			if(!isset($propagules[$xx][$yy][$zz]) && $random->nextFloat() < 0.14 &&
+				$transaction->fetchBlockAt($xx, $yy - 1, $zz)->getTypeId() === BlockTypeIds::AIR &&
+				$transaction->fetchBlockAt($xx, $yy - 2, $zz)->getTypeId() === BlockTypeIds::AIR){
+				for($dx = -1; $dx <= 1; ++$dx){
+					for($dz = -1; $dz <= 1; ++$dz){
+						$propagules[$xx + $dx][$yy][$zz + $dz] = true;
+					}
+				}
 				$transaction->addBlockAt($xx, $yy - 1, $zz, VanillaBlocks::MANGROVE_PROPAGULE()
 					->setHanging(true)
 					->setStage($random->nextBoundedInt(MangrovePropagule::MAX_STAGE + 1)));
@@ -158,11 +176,11 @@ final class MangroveTree extends Tree{
 				[$dx, , $dz] = Facing::OFFSET[$facing];
 				$vx = $xx + $dx;
 				$vz = $zz + $dz;
-				if($transaction->fetchBlockAt($vx, $yy, $vz)->getTypeId() !== BlockTypeIds::AIR || $random->nextBoundedInt(3) !== 0){
+				if($transaction->fetchBlockAt($vx, $yy, $vz)->getTypeId() !== BlockTypeIds::AIR || $random->nextFloat() >= 0.125){
 					continue;
 				}
 				$vine = VanillaBlocks::VINES()->setFace(Facing::opposite($facing), true);
-				$length = 2 + $random->nextBoundedInt(6);
+				$length = 5;
 				for($offset = 0; $offset < $length && $yy - $offset >= $y; ++$offset){
 					if($transaction->fetchBlockAt($vx, $yy - $offset, $vz)->getTypeId() !== BlockTypeIds::AIR){
 						break;
@@ -170,12 +188,6 @@ final class MangroveTree extends Tree{
 					$transaction->addBlockAt($vx, $yy - $offset, $vz, $vine);
 				}
 			}
-		}
-	}
-
-	private function placeCrown(BlockTransaction $transaction, int $x, int $y, int $z) : void{
-		foreach([-2 => 2, -1 => 3, 0 => 3, 1 => 2, 2 => 1] as $offset => $radius){
-			$this->placeLeafDisc($transaction, $x, $y + $offset, $z, $radius);
 		}
 	}
 }

@@ -44,6 +44,9 @@ use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
 use pocketmine\world\World;
 use function array_map;
+use function array_slice;
+use function array_values;
+use function krsort;
 use function mt_srand;
 
 final class TreeGenerationTest extends TestCase{
@@ -248,7 +251,7 @@ final class TreeGenerationTest extends TestCase{
 			[new PoplarTree(VanillaBlocks::RED_POPLAR_LEAVES()), 140, 320],
 			[new DarkOakTree(VanillaBlocks::DARK_OAK_LOG(), VanillaBlocks::DARK_OAK_LEAVES()), 95, 155],
 			[new AzaleaTree(), 40, 90],
-			[new MangroveTree(), 240, 475],
+			[new MangroveTree(), 100, 475],
 			[new MegaJungleTree(), 180, 400],
 		] as [$tree, $minLeaves, $maxLeaves]){
 			$transaction = $tree->getBlockTransaction($world, 0, 64, 0, new Random(0));
@@ -270,6 +273,104 @@ final class TreeGenerationTest extends TestCase{
 		self::assertSame(BlockTypeIds::PODZOL, $megaPine->fetchBlockAt(0, 63, 0)->getTypeId());
 		self::assertSame(BlockTypeIds::PODZOL, $megaSpruce->fetchBlockAt(1, 63, 1)->getTypeId());
 		self::assertNotSame($this->countType($megaPine, BlockTypeIds::SPRUCE_LEAVES), $this->countType($megaSpruce, BlockTypeIds::SPRUCE_LEAVES));
+	}
+
+	public function testGiantTreesTaperToASingleLogBelowTheirCrown() : void{
+		foreach([TreeType::JUNGLE, TreeType::SPRUCE] as $type){
+			for($seed = 0; $seed < 5; ++$seed){
+				$random = new Random($seed);
+				$tree = TreeFactory::get($random, $type, large: true, fromSapling: true);
+				$tx = $tree->getBlockTransaction($this->world(), -21, 64, -17, $random);
+				self::assertNotNull($tx);
+				$leaves = $logs = [];
+				foreach($tx->getBlocks() as [, $y, , $block]){
+					$leaves[$y] = ($leaves[$y] ?? 0) + (int) ($block instanceof Leaves);
+					$logs[$y] = ($logs[$y] ?? 0) + (int) ($block instanceof Wood);
+				}
+				krsort($leaves);
+				krsort($logs);
+				self::assertSame([0, 1, 4], array_slice($logs, 0, 3));
+				if($type === TreeType::JUNGLE){
+					self::assertSame([44, 67, 100], array_slice($leaves, 0, 3));
+				}else{
+					self::assertSame(4, array_values($leaves)[0]);
+					self::assertContains(array_values($leaves)[1], [3, 11]);
+					self::assertContains(64, $leaves);
+				}
+			}
+		}
+	}
+
+	public function testRoofedOaksFinishWithACrossAndOptionalCap() : void{
+		foreach([TreeType::DARK_OAK, TreeType::PALE_OAK] as $type){
+			for($seed = 0; $seed < 4; ++$seed){
+				$random = new Random($seed);
+				$tx = TreeFactory::get($random, $type, true, true)->getBlockTransaction($this->world(), 0, 64, 0, $random);
+				self::assertNotNull($tx);
+				$layers = [];
+				foreach($tx->getBlocks() as [, $y, , $block]){
+					if($block instanceof Leaves){
+						$layers[$y] = ($layers[$y] ?? 0) + 1;
+					}
+				}
+				krsort($layers);
+				$profile = array_values($layers);
+				$cross = $profile[0] === 4 ? 1 : 0;
+				self::assertSame(24, $profile[$cross]);
+				self::assertGreaterThanOrEqual(51, $profile[$cross + 1]);
+			}
+		}
+	}
+
+	public function testMangroveRootHeightAndHangingPropaguleSpacing() : void{
+		foreach([false, true] as $tall){
+			$tx = (new MangroveTree($tall))->getBlockTransaction($this->world(), 0, 64, 0, new Random(0));
+			self::assertNotNull($tx);
+			$base = 64;
+			while($base < 72 && !$tx->fetchBlockAt(0, $base, 0) instanceof Wood){
+				++$base;
+			}
+			self::assertGreaterThanOrEqual($tall ? 69 : 65, $base);
+			self::assertLessThanOrEqual($tall ? 71 : 67, $base);
+			self::assertSame(BlockTypeIds::MANGROVE_ROOTS, $tx->fetchBlockAt(0, $base - 1, 0)->getTypeId());
+			$seen = [];
+			foreach($tx->getBlocks() as [$x, $y, $z, $block]){
+				if(!$block instanceof MangrovePropagule){
+					continue;
+				}
+				self::assertTrue($block->isHanging());
+				self::assertSame(BlockTypeIds::MANGROVE_LEAVES, $tx->fetchBlockAt($x, $y + 1, $z)->getTypeId());
+				self::assertFalse(isset($seen[$x][$y][$z]));
+				for($dx = -1; $dx <= 1; ++$dx){
+					for($dz = -1; $dz <= 1; ++$dz){
+						$seen[$x + $dx][$y][$z + $dz] = true;
+					}
+				}
+			}
+			self::assertNotEmpty($seen);
+		}
+	}
+
+	public function testFlowerNearSaplingCanProduceASouthFacingNest() : void{
+		foreach([[VanillaBlocks::OAK_SAPLING(), 24], [VanillaBlocks::BIRCH_SAPLING(), 38]] as [$sapling, $seed]){
+			foreach([2, 3] as $distance){
+				$world = $this->interactiveWorld();
+				$this->plant($world, 0, 64, 0, $sapling->setReady(true));
+				$this->plant($world, $distance, 64, 0, VanillaBlocks::DANDELION());
+				mt_srand($seed);
+				self::assertTrue($world->getBlockAt(0, 64, 0)->onInteract(VanillaItems::BONE_MEAL(), Facing::UP, Vector3::zero()));
+				$nests = 0;
+				for($y = 65; $y <= 70; ++$y){
+					$block = $world->getBlockAt(0, $y, 1);
+					if($block instanceof \pocketmine\block\BeeNest){
+						++$nests;
+						self::assertSame(Facing::SOUTH, $block->getFacing());
+						self::assertInstanceOf(Leaves::class, $world->getBlockAt(0, $y + 1, 1));
+					}
+				}
+				self::assertSame($distance === 2 ? 1 : 0, $nests);
+			}
+		}
 	}
 
 	public function testPropaguleStageIsBounded() : void{

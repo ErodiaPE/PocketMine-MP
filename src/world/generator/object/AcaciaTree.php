@@ -30,6 +30,7 @@ use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
 use function abs;
+use function max;
 
 final class AcaciaTree extends Tree{
 	private const MIN_HEIGHT = 5;
@@ -55,14 +56,14 @@ final class AcaciaTree extends Tree{
 	}
 
 	protected function getClearanceRadius(int $height) : int{
-		return $height === 0 ? 0 : 2;
+		return $height === 0 ? 0 : ($height >= $this->treeHeight - 1 ? 2 : 1);
 	}
 
 	protected function placeTrunk(int $x, int $y, int $z, Random $random, int $trunkHeight, BlockTransaction $transaction) : void{
 		// The base dirt block
 		$transaction->addBlockAt($x, $y - 1, $z, VanillaBlocks::DIRT());
 
-		$firstBranchHeight = $trunkHeight - 1 - $random->nextRange(0, 3);
+		$firstBranchHeight = $trunkHeight - 2 - $random->nextRange(0, 3);
 
 		for($yy = 0; $yy <= $firstBranchHeight; ++$yy){
 			$this->addLog($transaction, $x, $y + $yy, $z, $this->trunkBlock);
@@ -76,7 +77,7 @@ final class AcaciaTree extends Tree{
 			new Vector3($x, $y + $firstBranchHeight, $z),
 			$mainBranchFacing,
 			$random->nextRange(1, 3),
-			$trunkHeight - $firstBranchHeight
+			$trunkHeight - 1 - $firstBranchHeight
 		);
 
 		$this->secondBranchTip = null;
@@ -85,7 +86,7 @@ final class AcaciaTree extends Tree{
 			$secondBranchLength = $random->nextRange(1, 3);
 			$this->secondBranchTip = $this->placeBranch(
 				$transaction,
-				new Vector3($x, $y + ($firstBranchHeight - $random->nextRange(0, 1)), $z),
+				new Vector3($x, $y + max(0, $firstBranchHeight - $random->nextRange(0, 1)), $z),
 				$secondBranchFacing,
 				$secondBranchLength,
 				$secondBranchLength //the secondary branch may not form a second trunk

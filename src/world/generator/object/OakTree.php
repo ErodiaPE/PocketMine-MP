@@ -35,7 +35,7 @@ class OakTree extends Tree{
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
-		$this->treeHeight = $random->nextBoundedInt(4) + 4;
+		$this->treeHeight = $random->nextBoundedInt(3) + 4;
 		return parent::getBlockTransaction($world, $x, $y, $z, $random);
 	}
 

@@ -29,6 +29,7 @@ use pocketmine\math\Facing;
 use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
+use function abs;
 
 /**
  * Dark oak and pale oak share the same 2x2 shape.
@@ -52,12 +53,12 @@ final class DarkOakTree extends Tree{
 	}
 
 	protected function getClearanceRadius(int $height) : int{
-		return $height === 0 ? 0 : 2;
+		return $height === 0 ? 0 : ($height >= $this->treeHeight - 1 ? 2 : 1);
 	}
 
 	protected function placeTrunk(int $x, int $y, int $z, Random $random, int $trunkHeight, BlockTransaction $transaction) : void{
 		[$dx, , $dz] = Facing::OFFSET[Facing::HORIZONTAL[$random->nextBoundedInt(4)]];
-		$bendHeight = $trunkHeight - 2 - $random->nextBoundedInt(2);
+		$bendHeight = $trunkHeight - $random->nextBoundedInt(4);
 		$bendSteps = $random->nextBoundedInt(3);
 		$this->crownX = $x;
 		$this->crownZ = $z;
@@ -82,22 +83,39 @@ final class DarkOakTree extends Tree{
 	}
 
 	protected function placeCanopy(int $x, int $y, int $z, Random $random, BlockTransaction $transaction) : void{
-		$x = $this->crownX;
-		$z = $this->crownZ;
+		$cx = $this->crownX;
+		$cz = $this->crownZ;
 		$top = $y + $this->treeHeight;
 
-		//short stubs hanging under the crown
-		for($i = $random->nextBoundedInt(3); $i >= 0; --$i){
-			[$dx, , $dz] = Facing::OFFSET[Facing::HORIZONTAL[$random->nextBoundedInt(4)]];
-			$bx = $x + ($dx > 0 ? 2 : ($dx < 0 ? -1 : $random->nextBoundedInt(2)));
-			$bz = $z + ($dz > 0 ? 2 : ($dz < 0 ? -1 : $random->nextBoundedInt(2)));
-			for($yy = $top - 2 - $random->nextBoundedInt(3); $yy <= $top - 1; ++$yy){
-				$this->addLog($transaction, $bx, $yy, $bz, $this->trunkBlock);
+		// Lower skirt, broad middle layer, then a 24-leaf cross with an optional cap.
+		for($dx = -3; $dx <= 4; ++$dx){
+			for($dz = -3; $dz <= 4; ++$dz){
+				if(abs($dx) < 3 || abs($dz) < 3){
+					$this->addLeaf($transaction, $cx + $dx, $top - 1, $cz + $dz);
+				}
+				if($dx >= -2 && $dx <= 3 && $dz >= -2 && $dz <= 3){
+					$this->addLeaf($transaction, $cx + $dx, $top - 2, $cz + $dz);
+				}
 			}
 		}
+		$this->placeLeafDisc($transaction, $cx, $top, $cz, 2, 2, strict: true);
+		if($random->nextBoolean()){
+			$this->placeLeafDisc($transaction, $cx, $top + 1, $cz, 0, 2);
+		}
 
-		$this->placeLeafDisc($transaction, $x, $top - 1, $z, 3, 2);
-		$this->placeLeafDisc($transaction, $x, $top, $z, 2, 2);
-		$this->placeLeafDisc($transaction, $x, $top - 2, $z, 3, 2);
+		// Each of the twelve positions around the original trunk can form a hanging limb.
+		for($dx = -1; $dx <= 2; ++$dx){
+			for($dz = -1; $dz <= 2; ++$dz){
+				if(($dx >= 0 && $dx <= 1 && $dz >= 0 && $dz <= 1) || $random->nextBoundedInt(3) !== 0){
+					continue;
+				}
+				$length = 2 + $random->nextBoundedInt(3);
+				for($i = 0; $i < $length; ++$i){
+					$this->addLog($transaction, $x + $dx, $top - 2 - $i, $z + $dz, $this->trunkBlock);
+				}
+				$this->placeLeafDisc($transaction, $cx + $dx, $top - 1, $cz + $dz, 1);
+				$this->placeLeafDisc($transaction, $cx + $dx, $top - 2, $cz + $dz, 2);
+			}
+		}
 	}
 }

@@ -30,6 +30,8 @@ use pocketmine\math\Facing;
 use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
+use function abs;
+use function max;
 
 /**
  * A tapered crown on a straight trunk with short lateral branches.
@@ -41,7 +43,7 @@ final class PoplarTree extends Tree{
 	}
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
-		$this->treeHeight = 9 + $random->nextBoundedInt(4);
+		$this->treeHeight = 8 + $random->nextBoundedInt(5);
 		return parent::getBlockTransaction($world, $x, $y, $z, $random);
 	}
 
@@ -50,25 +52,64 @@ final class PoplarTree extends Tree{
 	}
 
 	protected function placeCanopy(int $x, int $y, int $z, Random $random, BlockTransaction $transaction) : void{
-		$size = $random->nextBoundedInt(2);
-		foreach([1, 2, 3, 3, 3, 2, 1] as $layer => $radius){
-			$this->placeLeafDisc($transaction, $x, $y + $this->treeHeight - 6 + $layer, $z, $radius + $size);
+		$branchY = $y + $this->treeHeight - 6;
+		$directions = Facing::HORIZONTAL;
+		$branches = $random->nextRange(1, 4);
+		for($i = 0; $i < $branches; ++$i){
+			$j = $random->nextRange($i, 3);
+			[$directions[$i], $directions[$j]] = [$directions[$j], $directions[$i]];
+			$facing = $directions[$i];
+			[$dx, , $dz] = Facing::OFFSET[$facing];
+			$this->addLog($transaction, $x + $dx, $branchY, $z + $dz, VanillaBlocks::POPLAR_LOG()->setAxis(Facing::axis($facing)));
 		}
 
-		$branchY = $y + $this->treeHeight - 6;
-		$facings = Facing::HORIZONTAL;
-		$first = $random->nextBoundedInt(4);
-		for($b = 0; $b < 2 + $size; ++$b){
-			$facing = $facings[($first + $b) % 4];
+		// Alternate the shorter corners along one diagonal for the entire crown.
+		$height = $random->nextRange(5, 6);
+		$radius = match($random->nextBoundedInt(12)){
+			0, 1, 2, 3, 4 => 4,
+			5, 6, 7, 8, 9 => 5,
+			10 => 6,
+			default => 7
+		};
+		$diagonal = $random->nextBoolean();
+		for($layer = -1; $layer < $height; ++$layer){
+			$r = match($layer){
+				-1, $height - 1 => $radius - 2,
+				0, $height - 2, $height - 3 => $radius - 1,
+				default => $radius
+			};
+			$partial = $layer >= $height - 2;
+			$limit = $partial ? $r - 1 : $r;
+			$yy = $branchY + 1 + $layer;
+			for($dx = -$limit; $dx <= $limit; ++$dx){
+				for($dz = -$limit; $dz <= $limit; ++$dz){
+					$short = $dx * $dz !== 0 && ($dx * $dz > 0) === $diagonal;
+					$edge = $r + ($short ? 1 : ($partial ? -1 : 0));
+					$distance = abs($dx) + abs($dz);
+					if($distance > $edge || ($distance === $edge && $random->nextFloat() < 0.15)){
+						continue;
+					}
+					$this->addLeaf($transaction, $x + $dx, $yy, $z + $dz);
+				}
+			}
+		}
+
+		foreach(Facing::HORIZONTAL as $facing){
 			[$dx, , $dz] = Facing::OFFSET[$facing];
 			$log = VanillaBlocks::POPLAR_LOG()->setAxis(Facing::axis($facing));
-			$this->addLog($transaction, $x + $dx, $branchY, $z + $dz, $log);
-			if($size !== 0){
-				$this->addLog($transaction, $x + $dx, $branchY + 3, $z + $dz, $log);
+			for($step = 1; $step <= $radius - 4; ++$step){
+				$this->addLog($transaction, $x + $dx * $step, $branchY + $height - 3, $z + $dz * $step, $log);
 			}
-			$fungusY = $branchY - 1 - $random->nextBoundedInt(2);
-			if($transaction->fetchBlockAt($x + $dx, $fungusY, $z + $dz)->getTypeId() === BlockTypeIds::AIR){
-				$transaction->addBlockAt($x + $dx, $fungusY, $z + $dz, VanillaBlocks::SHELF_MUSHROOM()->setFacing($facing));
+		}
+
+		// Bedrock samples include bare trunks and trunks with one or two fungi.
+		for($i = $random->nextRange(0, 2); $i > 0; --$i){
+			$facing = $directions[$i - 1];
+			[$dx, , $dz] = Facing::OFFSET[$facing];
+			$yy = $y + 1 + $random->nextBoundedInt(max(1, $branchY - $y - 1));
+			if($transaction->fetchBlockAt($x + $dx, $yy, $z + $dz)->getTypeId() === BlockTypeIds::AIR){
+				$fungus = VanillaBlocks::SHELF_MUSHROOM()->setFacing($facing)->setAge($random->nextBoundedInt(2));
+				$transaction->addBlockAt($x + $dx, $yy, $z + $dz, $fungus);
 			}
 		}
 	}

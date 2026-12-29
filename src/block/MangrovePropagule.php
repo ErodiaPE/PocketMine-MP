@@ -85,7 +85,7 @@ class MangrovePropagule extends Flowable implements FlowingWaterloggable{
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
 		if($item instanceof Fertilizer && ($this->hanging ? $this->advance($player) : $this->growTree($player, mt_rand(1, 100) <= 45))){
-			$item->pop();
+			$item->applyToPlant($this);
 
 			return true;
 		}

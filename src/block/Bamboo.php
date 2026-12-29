@@ -139,6 +139,7 @@ class Bamboo extends Transparent{
 		return
 			$supportBlock->hasSameTypeId($this) ||
 			$supportBlock->getTypeId() === BlockTypeIds::GRAVEL ||
+			$supportBlock->getTypeId() === BlockTypeIds::MUDDY_MANGROVE_ROOTS ||
 			$supportBlock instanceof MossBlock ||
 			$supportBlock->hasTypeTag(BlockTypeTags::DIRT) ||
 			$supportBlock->hasTypeTag(BlockTypeTags::MUD) ||
@@ -158,7 +159,7 @@ class Bamboo extends Transparent{
 		if($item instanceof Fertilizer){
 			$top = $this->seekToTop();
 			if($top->grow(self::getMaxHeight($top->position->getFloorX(), $top->position->getFloorZ()), mt_rand(1, 2), $player)){
-				$item->pop();
+				$item->applyToPlant($top);
 				return true;
 			}
 		}elseif($item instanceof ItemBamboo){

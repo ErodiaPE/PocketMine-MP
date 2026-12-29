@@ -28,8 +28,10 @@ use pocketmine\math\Facing;
 use pocketmine\utils\Random;
 use pocketmine\world\BlockTransaction;
 use pocketmine\world\ChunkManager;
+use function abs;
 
 final class CherryTree extends Tree{
+	private int $branches = 1;
 
 	public function __construct(){
 		parent::__construct(VanillaBlocks::CHERRY_LOG(), VanillaBlocks::CHERRY_LEAVES(), 6);
@@ -37,11 +39,12 @@ final class CherryTree extends Tree{
 
 	public function getBlockTransaction(ChunkManager $world, int $x, int $y, int $z, Random $random) : ?BlockTransaction{
 		$this->treeHeight = 6 + $random->nextBoundedInt(3);
+		$this->branches = $random->nextRange(1, 3);
 		return parent::getBlockTransaction($world, $x, $y, $z, $random);
 	}
 
 	protected function generateTrunkHeight(Random $random) : int{
-		return $this->treeHeight;
+		return $this->treeHeight - ($this->branches === 1 ? 2 : 0);
 	}
 
 	protected function getClearanceRadius(int $height) : int{
@@ -50,19 +53,21 @@ final class CherryTree extends Tree{
 
 	protected function placeCanopy(int $x, int $y, int $z, Random $random, BlockTransaction $transaction) : void{
 		$direction = $random->nextBoundedInt(4);
-		$branches = 1 + $random->nextBoundedInt(3);
-		for($branch = 0; $branch < $branches; ++$branch){
-			$facing = Facing::HORIZONTAL[($direction + $branch) % 4];
+		$first = Facing::HORIZONTAL[$direction];
+		$directions = [$first, Facing::opposite($first), Facing::rotateY($first, $random->nextBoolean())];
+		for($branch = 0; $branch < $this->branches; ++$branch){
+			$facing = $directions[$branch];
 			[$dx, , $dz] = Facing::OFFSET[$facing];
 			$log = VanillaBlocks::CHERRY_LOG()->setAxis(Facing::axis($facing));
-			$by = $y + $this->treeHeight - 3 - $random->nextBoundedInt(2);
+			$by = $y + $this->treeHeight - 3 - ($this->branches === 1 ? 0 : $random->nextBoundedInt(2));
 			$length = 2 + $random->nextBoundedInt(3);
+			$bend = $random->nextRange(1, $length);
 			for($i = 1; $i <= $length; ++$i){
-				$this->addLog($transaction, $x + $dx * $i, $by + ($i >> 1), $z + $dz * $i, $log);
+				$this->addLog($transaction, $x + $dx * $i, $by + ($i > $bend ? 1 : 0), $z + $dz * $i, $log);
 			}
 			$tipX = $x + $dx * $length;
 			$tipZ = $z + $dz * $length;
-			$tipY = $by + ($length >> 1);
+			$tipY = $by + ($length > $bend ? 1 : 0);
 			$branchTop = $y + $this->treeHeight - $random->nextBoundedInt(2);
 			for($yy = $tipY + 1; $yy <= $branchTop; ++$yy){
 				$this->addLog($transaction, $tipX, $yy, $tipZ, $this->trunkBlock);
@@ -72,14 +77,22 @@ final class CherryTree extends Tree{
 	}
 
 	private function placeBlossom(BlockTransaction $transaction, int $x, int $y, int $z, Random $random) : void{
-		foreach([-2 => 2, -1 => 3, 0 => 3, 1 => 2, 2 => 1] as $yOff => $radius){
-			$this->placeLeafDisc($transaction, $x, $y + $yOff, $z, $radius);
-		}
-		for($i = 0; $i < 5; ++$i){
-			$xx = $x + $random->nextRange(-3, 3);
-			$zz = $z + $random->nextRange(-3, 3);
-			if($transaction->fetchBlockAt($xx, $y - 1, $zz)->getTypeId() === $this->leafBlock->getTypeId()){
-				$this->placeLeafDisc($transaction, $xx, $y - 3, $zz, 0);
+		// Five layers around each branch, with isolated pendants below the rim.
+		foreach([-2 => 3, -1 => 3, 0 => 3, 1 => 2, 2 => 1] as $dy => $radius){
+			for($dx = -$radius; $dx <= $radius; ++$dx){
+				for($dz = -$radius; $dz <= $radius; ++$dz){
+					$edge = abs($dx) === $radius || abs($dz) === $radius;
+					$corner = abs($dx) === $radius && abs($dz) === $radius;
+					if(($corner && ($dy === 1 || $random->nextBoundedInt(3) !== 0)) ||
+						($edge && $dy < 0 && $random->nextFloat() < ($dy === -2 ? 0.8 : 0.4))){
+						continue;
+					}
+					$this->addLeaf($transaction, $x + $dx, $y + $dy, $z + $dz);
+					if($dy === -2 && abs($dx) + abs($dz) >= 2 && $random->nextBoundedInt(5) === 0 &&
+						$transaction->fetchBlockAt($x + $dx, $y - 2, $z + $dz)->hasSameTypeId($this->leafBlock)){
+						$this->addLeaf($transaction, $x + $dx, $y - 3, $z + $dz);
+					}
+				}
 			}
 		}
 	}

@@ -34,6 +34,7 @@ use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
 use pocketmine\utils\Random;
+use pocketmine\world\BlockTransaction;
 use pocketmine\world\generator\object\BigOakTree;
 use pocketmine\world\generator\object\OakTree;
 use pocketmine\world\generator\object\TreeFactory;
@@ -75,7 +76,7 @@ class Sapling extends Flowable{
 			return false;
 		}
 		if(mt_rand(1, 100) > 45 || $this->advance($player, consumeIfBlocked: true)){
-			$item->pop();
+			$item->applyToPlant($this);
 
 			return true;
 		}
@@ -89,7 +90,7 @@ class Sapling extends Flowable{
 
 	public function onRandomTick() : void{
 		$world = $this->position->getWorld();
-		if($world->getFullLight($this->position->up()) >= 9 && mt_rand(1, 7) === 1){
+		if($this->canBeSupportedAt($this) && $world->getFullLight($this->position->up()) >= 9 && mt_rand(1, 7) === 1){
 			$this->advance(null);
 		}
 	}
@@ -151,12 +152,42 @@ class Sapling extends Flowable{
 			return $consumeIfBlocked;
 		}
 
+		if(($this->saplingType === SaplingType::OAK || $this->saplingType === SaplingType::BIRCH) && $random->nextBoundedInt(20) === 0){
+			$this->tryPlaceNest($transaction, $x, $y, $z);
+		}
+
 		$ev = new StructureGrowEvent($this, $transaction, $player);
 		$ev->call();
 		if(!$ev->isCancelled()){
 			return $transaction->apply();
 		}
 		return false;
+	}
+
+	/** A nest belongs to the growth transaction so cancellation also removes it. */
+	private function tryPlaceNest(BlockTransaction $transaction, int $x, int $y, int $z) : void{
+		$world = $this->position->getWorld();
+		$flower = false;
+		for($dx = -2; $dx <= 2; ++$dx){
+			for($dz = -2; $dz <= 2; ++$dz){
+				$nearby = $world->getBlockAt($x + $dx, $y, $z + $dz);
+				if($nearby instanceof Flower || $nearby->getTypeId() === BlockTypeIds::FLOWERING_AZALEA){
+					$flower = true;
+					break 2;
+				}
+			}
+		}
+		if(!$flower){
+			return;
+		}
+		for($yy = $y + 1; $yy < $y + 32 && $transaction->fetchBlockAt($x, $yy, $z) instanceof Wood; ++$yy){
+			if($transaction->fetchBlockAt($x, $yy + 1, $z + 1) instanceof Leaves &&
+				$transaction->fetchBlockAt($x, $yy, $z + 1)->getTypeId() === BlockTypeIds::AIR &&
+				$transaction->fetchBlockAt($x, $yy, $z + 2)->getTypeId() === BlockTypeIds::AIR){
+				$transaction->addBlockAt($x, $yy, $z + 1, VanillaBlocks::BEE_NEST()->setFacing(Facing::SOUTH));
+				return;
+			}
+		}
 	}
 
 	public function getFuelTime() : int{
