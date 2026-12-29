@@ -158,6 +158,28 @@ jobs:
       - name: Generate core permission doc for doc.pmmp.io
         run: php tools/generate-permission-doc.php rst
 
+      - name: Package complete Linux and Windows servers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PM_MAJOR: ${{ steps.get-pm-version.outputs.PM_MAJOR }}
+          TAG: ${{ steps.get-pm-version.outputs.TAG_NAME }}
+        run: |
+          set -euo pipefail
+          linux="PHP-$PHP_VERSION-Linux-x86_64-PM$PM_MAJOR.tar.gz"
+          windows="PHP-$PHP_VERSION-Windows-x64-PM$PM_MAJOR.zip"
+          gh release download "pm$PM_MAJOR-php-$PHP_VERSION-latest" -R ErodiaPE/PHP-Binaries -p "$linux" -p "$windows"
+          mkdir linux
+          tar -xzf "$linux" -C linux bin
+          linux/bin/php7/bin/php build/php/tests/verify-extensions.php
+          linux/bin/php7/bin/php PocketMine-MP.phar --version
+          files=(PocketMine-MP.phar build_info.json core-permissions.rst)
+          tar -czf "ErodiaPE-$TAG-Linux-x86_64.tar.gz" "${files[@]}" start.sh -C linux bin
+          unzip -tq "$windows"
+          unzip -Z1 "$windows" | tr '\\' '/' | grep -Fx 'bin/php/ext/php_worldgen.dll'
+          mv "$windows" "ErodiaPE-$TAG-Windows-x64.zip"
+          zip -q "ErodiaPE-$TAG-Windows-x64.zip" "${files[@]}" start.cmd start.ps1
+          sha256sum "${files[@]}" start.* ErodiaPE-*.tar.gz ErodiaPE-*.zip > SHA256SUMS
+
       - name: Upload release artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -167,12 +189,15 @@ jobs:
             ${{ github.workspace }}/start.*
             ${{ github.workspace }}/build_info.json
             ${{ github.workspace }}/core-permissions.rst
+            ${{ github.workspace }}/ErodiaPE-*.tar.gz
+            ${{ github.workspace }}/ErodiaPE-*.zip
+            ${{ github.workspace }}/SHA256SUMS
 
       - name: Create draft release
         uses: ncipollo/release-action@v1.21.0
         id: create-draft
         with:
-          artifacts: ${{ github.workspace }}/PocketMine-MP.phar,${{ github.workspace }}/start.*,${{ github.workspace }}/build_info.json,${{ github.workspace }}/core-permissions.rst
+          artifacts: ${{ github.workspace }}/PocketMine-MP.phar,${{ github.workspace }}/start.*,${{ github.workspace }}/build_info.json,${{ github.workspace }}/core-permissions.rst,${{ github.workspace }}/ErodiaPE-*.tar.gz,${{ github.workspace }}/ErodiaPE-*.zip,${{ github.workspace }}/SHA256SUMS
           commit: ${{ github.sha }}
           draft: true
           prerelease: ${{ steps.get-pm-version.outputs.PRERELEASE }}
