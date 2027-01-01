@@ -577,8 +577,8 @@ final class VanillaBlocksInputs extends RegistrySource{
 		self::register("concrete", fn(BID $id) => new Concrete($id, "Concrete", new Info(BreakInfo::pickaxe(1.8, ToolTier::WOOD))));
 		self::register("concrete_powder", fn(BID $id) => new ConcretePowder($id, "Concrete Powder", new Info(BreakInfo::shovel(0.5))));
 		$concreteShapeInfo = new Info(BreakInfo::pickaxe(1.8, ToolTier::WOOD, 0.36 * 5));
-		self::register("concrete_slab", fn(BID $id) => new ColoredSlab($id, "Concrete", $concreteShapeInfo));
-		self::register("concrete_stairs", fn(BID $id) => new ColoredStairs($id, "Concrete Stairs", $concreteShapeInfo));
+		self::register("concrete_slab", fn(BID $id) => new ConcreteSlab($id, "Concrete", $concreteShapeInfo));
+		self::register("concrete_stairs", fn(BID $id) => new ConcreteStairs($id, "Concrete Stairs", $concreteShapeInfo));
 
 		$woolInfo = static fn(float $resistance) => new Info(new class(0.8, ToolType::SHEARS, blastResistance: $resistance) extends BreakInfo{
 			public function getBreakTime(Item $item) : float{
@@ -1363,7 +1363,7 @@ final class VanillaBlocksInputs extends RegistrySource{
 		self::register("pale_hanging_moss", fn(BID $id) => new PaleHangingMoss($id, "Pale Hanging Moss", $floraShearsInfo));
 		self::register("pale_moss_block", fn(BID $id) => new MossBlock($id, "Pale Moss Block", $mossBlockInfo));
 		self::register("pale_moss_carpet", fn(BID $id) => new PaleMossCarpet($id, "Pale Moss Carpet", $mossCarpetInfo));
-		self::register("red_shrub", fn(BID $id) => new Flower($id, "Red Shrub", $floraInstantInfo));
+		self::register("red_shrub", fn(BID $id) => new RedShrub($id, "Red Shrub", $floraInstantInfo));
 		self::register("shelf_mushroom", fn(BID $id) => new ShelfMushroom($id, "Shelf Mushroom", new Info(BreakInfo::instant())));
 		self::register("short_dry_grass", fn(BID $id) => new ShortDryGrass($id, "Short Dry Grass", $floraShearsInfo));
 		self::register("tall_dry_grass", fn(BID $id) => new TallDryGrass($id, "Tall Dry Grass", $floraShearsInfo));

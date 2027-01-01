@@ -240,8 +240,8 @@ final class VanillaBlocks{
 	private static ChemistryTable $_mCOMPOUND_CREATOR;
 	private static Concrete $_mCONCRETE;
 	private static ConcretePowder $_mCONCRETE_POWDER;
-	private static ColoredSlab $_mCONCRETE_SLAB;
-	private static ColoredStairs $_mCONCRETE_STAIRS;
+	private static ConcreteSlab $_mCONCRETE_SLAB;
+	private static ConcreteStairs $_mCONCRETE_STAIRS;
 	private static ConduitBlock $_mCONDUIT;
 	private static ContinuousPotentSulfur $_mCONTINUOUS_POTENT_SULFUR;
 	private static Copper $_mCOPPER;
@@ -830,7 +830,7 @@ final class VanillaBlocks{
 	private static Slab $_mRED_SANDSTONE_SLAB;
 	private static Stair $_mRED_SANDSTONE_STAIRS;
 	private static Wall $_mRED_SANDSTONE_WALL;
-	private static Flower $_mRED_SHRUB;
+	private static RedShrub $_mRED_SHRUB;
 	private static Torch $_mRED_TORCH;
 	private static Flower $_mRED_TULIP;
 	private static Opaque $_mREINFORCED_DEEPSLATE;
@@ -1243,8 +1243,8 @@ final class VanillaBlocks{
 			"compound_creator" => fn(ChemistryTable $v) => self::$_mCOMPOUND_CREATOR = $v,
 			"concrete" => fn(Concrete $v) => self::$_mCONCRETE = $v,
 			"concrete_powder" => fn(ConcretePowder $v) => self::$_mCONCRETE_POWDER = $v,
-			"concrete_slab" => fn(ColoredSlab $v) => self::$_mCONCRETE_SLAB = $v,
-			"concrete_stairs" => fn(ColoredStairs $v) => self::$_mCONCRETE_STAIRS = $v,
+			"concrete_slab" => fn(ConcreteSlab $v) => self::$_mCONCRETE_SLAB = $v,
+			"concrete_stairs" => fn(ConcreteStairs $v) => self::$_mCONCRETE_STAIRS = $v,
 			"conduit" => fn(ConduitBlock $v) => self::$_mCONDUIT = $v,
 			"continuous_potent_sulfur" => fn(ContinuousPotentSulfur $v) => self::$_mCONTINUOUS_POTENT_SULFUR = $v,
 			"copper" => fn(Copper $v) => self::$_mCOPPER = $v,
@@ -1833,7 +1833,7 @@ final class VanillaBlocks{
 			"red_sandstone_slab" => fn(Slab $v) => self::$_mRED_SANDSTONE_SLAB = $v,
 			"red_sandstone_stairs" => fn(Stair $v) => self::$_mRED_SANDSTONE_STAIRS = $v,
 			"red_sandstone_wall" => fn(Wall $v) => self::$_mRED_SANDSTONE_WALL = $v,
-			"red_shrub" => fn(Flower $v) => self::$_mRED_SHRUB = $v,
+			"red_shrub" => fn(RedShrub $v) => self::$_mRED_SHRUB = $v,
 			"red_torch" => fn(Torch $v) => self::$_mRED_TORCH = $v,
 			"red_tulip" => fn(Flower $v) => self::$_mRED_TULIP = $v,
 			"reinforced_deepslate" => fn(Opaque $v) => self::$_mREINFORCED_DEEPSLATE = $v,
@@ -3051,12 +3051,12 @@ final class VanillaBlocks{
 		return clone self::$_mCONCRETE_POWDER;
 	}
 
-	public static function CONCRETE_SLAB() : ColoredSlab{
+	public static function CONCRETE_SLAB() : ConcreteSlab{
 		if(!isset(self::$_mCONCRETE_SLAB)){ self::init(); }
 		return clone self::$_mCONCRETE_SLAB;
 	}
 
-	public static function CONCRETE_STAIRS() : ColoredStairs{
+	public static function CONCRETE_STAIRS() : ConcreteStairs{
 		if(!isset(self::$_mCONCRETE_STAIRS)){ self::init(); }
 		return clone self::$_mCONCRETE_STAIRS;
 	}
@@ -6001,7 +6001,7 @@ final class VanillaBlocks{
 		return clone self::$_mRED_SANDSTONE_WALL;
 	}
 
-	public static function RED_SHRUB() : Flower{
+	public static function RED_SHRUB() : RedShrub{
 		if(!isset(self::$_mRED_SHRUB)){ self::init(); }
 		return clone self::$_mRED_SHRUB;
 	}

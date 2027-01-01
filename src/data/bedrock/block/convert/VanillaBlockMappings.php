@@ -580,14 +580,8 @@ final class VanillaBlockMappings{
 			["concrete", Blocks::CONCRETE_SLAB(), Blocks::CONCRETE_STAIRS()],
 			["wool", Blocks::WOOL_SLAB(), Blocks::WOOL_STAIRS()]
 		] as [$material, $slab, $stairs]){
-			$reg->mapFlattenedId(FlattenedIdModel::create($slab)
-				->idComponents(["minecraft:", $commonProperties->dyeColorIdInfix, "_" . $material . "_", $commonProperties->slabIdInfix, "slab"])
-				->properties([$commonProperties->slabPositionProperty])
-			);
-			$reg->mapFlattenedId(FlattenedIdModel::create($stairs)
-				->idComponents(["minecraft:", $commonProperties->dyeColorIdInfix, "_" . $material . "_stairs"])
-				->properties($commonProperties->stairProperties)
-			);
+			$reg->mapColoredSlab($slab, $material);
+			$reg->mapColoredStairs($stairs, $material);
 		}
 
 		$reg->mapFlattenedId(FlattenedIdModel::create(Blocks::GLAZED_TERRACOTTA())
