@@ -52,6 +52,14 @@ final class BlockTranslator{
 			throw new AssumptionFailedError(BlockTypeNames::INFO_UPDATE . " should always exist");
 	}
 
+	/**
+	 * @internal For the native chunk encoder. Unknown states must still go through internalIdToNetworkId().
+	 * @return array<int, int>
+	 */
+	public function getCachedNetworkIds() : array{
+		return $this->networkIdCache;
+	}
+
 	public function internalIdToNetworkId(int $internalStateId) : int{
 		if(isset($this->networkIdCache[$internalStateId])){
 			return $this->networkIdCache[$internalStateId];

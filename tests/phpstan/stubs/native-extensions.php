@@ -104,3 +104,10 @@ function erodia_worldgen_chunk(string $dimension, int $seed, bool $structures, i
  * @return array<int, array{int, string, non-empty-list<int>}>
  */
 function fastnoise_normal_terrain(array $noise, array $minima, array $maxima, int $lower, int $upper, int $waterY, int $air, int $bedrock, int $stone, int $water) : array{}
+
+/**
+ * @param array<int, int>    $blocks
+ * @param array<int, string> $biomes
+ * @return non-empty-list<string>|null
+ */
+function erodia_chunk_blobs_v1(string $terrain, int $minY, int $maxY, array $blocks, array $biomes) : ?array{}

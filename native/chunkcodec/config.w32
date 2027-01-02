@@ -1,0 +1,4 @@
+ARG_ENABLE("chunkcodec", "Enable Erodia terrain encoder", "no");
+if (PHP_CHUNKCODEC != "no") {
+    EXTENSION("chunkcodec", "chunkcodec.c", PHP_CHUNKCODEC_SHARED);
+}

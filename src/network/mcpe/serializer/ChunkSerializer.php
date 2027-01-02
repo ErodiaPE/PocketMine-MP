@@ -42,10 +42,12 @@ use pocketmine\world\format\io\FastChunkSerializer;
 use pocketmine\world\format\PalettedBlockArray;
 use pocketmine\world\format\SubChunk;
 use function count;
+use function erodia_chunk_blobs_v1;
 use function function_exists;
 use function implode;
 use function nbt_write;
 use function pack;
+use function strlen;
 use function unpack;
 use const NBT_FORMAT_NETWORK;
 
@@ -148,6 +150,18 @@ final class ChunkSerializer{
 	 */
 	public static function serializeBlobsFromTerrain(string $terrain, int $dimensionId, BlockTranslator $blockTranslator) : array{
 		[$minSubChunkIndex, $maxSubChunkIndex] = self::getDimensionChunkBounds($dimensionId);
+		//Tiny uniform snapshots were faster in PHP under sustained AsyncPool load.
+		if(strlen($terrain) >= 768 && function_exists('erodia_chunk_blobs_v1')){
+			$native = erodia_chunk_blobs_v1(
+				$terrain, $minSubChunkIndex, $maxSubChunkIndex,
+				$blockTranslator->getCachedNetworkIds(),
+				LegacyBiomeIdToStringIdMap::getInstance()->getLegacyToStringMap()
+			);
+			if($native !== null){
+				return $native;
+			}
+			//The PHP path populates a cold translator and handles nonstandard section layouts.
+		}
 		$reader = new ByteBufferReader($terrain);
 		Byte::readUnsigned($reader); //terrain flags
 		$sectionCount = Byte::readUnsigned($reader);
