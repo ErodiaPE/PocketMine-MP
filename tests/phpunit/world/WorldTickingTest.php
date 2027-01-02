@@ -36,6 +36,7 @@ use pocketmine\Server;
 use pocketmine\timings\Timings;
 use pocketmine\utils\ReversePriorityQueue;
 use pocketmine\world\format\Chunk;
+use function array_chunk;
 
 final class WorldTickingTest extends TestCase{
 
@@ -124,7 +125,7 @@ final class WorldTickingTest extends TestCase{
 				$world->broadcastEntityMovement([1 => $player], $packet, false);
 			}
 			$world->flushEntityMovements();
-			self::assertSame(\array_chunk($expected, 200), $sent->getArrayCopy());
+			self::assertSame(array_chunk($expected, 200), $sent->getArrayCopy());
 		}
 	}
 
