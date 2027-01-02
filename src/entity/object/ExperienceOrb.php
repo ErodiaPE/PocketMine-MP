@@ -84,8 +84,8 @@ class ExperienceOrb extends Entity{
 		return $result;
 	}
 
-	/** Ticker used for determining interval in which to look for new target players. */
-	protected int $lookForTargetTime = 0;
+	/** Ticks until the next search. Let new drops move briefly before the first pull. */
+	protected int $lookForTargetTime = 2;
 
 	/** Runtime entity ID of the player this XP orb is targeting. */
 	protected ?int $targetPlayerRuntimeId = null;
@@ -176,32 +176,58 @@ class ExperienceOrb extends Entity{
 		$this->targetPlayerRuntimeId = $player !== null ? $player->getId() : null;
 	}
 
+	private function canFollow(Human $human) : bool{
+		return $human->isAlive() && !$human->isFlaggedForDespawn() &&
+			!($human instanceof Player && $human->isSpectator()) && $human->getXpManager()->canAttractXpOrbs();
+	}
+
+	private function findTarget() : ?Human{
+		$world = $this->getWorld();
+		$nearest = $world->getNearestEntity($this->location, self::MAX_TARGET_DISTANCE, Human::class);
+		if($nearest === null || $this->canFollow($nearest)){
+			return $nearest;
+		}
+
+		// A spectator or NPC with attraction disabled must not block a nearby farmer.
+		$best = null;
+		$distance = self::MAX_TARGET_DISTANCE ** 2;
+		$r = self::MAX_TARGET_DISTANCE;
+		foreach($world->getNearbyEntities($this->boundingBox->expandedCopy($r, $r, $r), $this) as $candidate){
+			if(!$candidate instanceof Human){
+				continue;
+			}
+			$d = $candidate->location->distanceSquared($this->location);
+			if($d < $distance && $this->canFollow($candidate)){
+				$best = $candidate;
+				$distance = $d;
+			}
+		}
+		return $best;
+	}
+
 	protected function entityBaseTick(int $tickDiff = 1) : bool{
 		$hasUpdate = parent::entityBaseTick($tickDiff);
 
-		$this->despawnDelay -= $tickDiff;
-		if($this->despawnDelay <= 0){
-			$this->flagForDespawn();
+		if($this->isFlaggedForDespawn() || !$this->isAlive()){
 			return true;
+		}
+		if($this->despawnDelay !== self::NEVER_DESPAWN){
+			$this->despawnDelay -= $tickDiff;
+			if($this->despawnDelay <= 0){
+				$this->flagForDespawn();
+				return true;
+			}
 		}
 
 		$currentTarget = $this->getTargetPlayer();
-		if($currentTarget !== null && (!$currentTarget->isAlive() || !$currentTarget->getXpManager()->canAttractXpOrbs() || $currentTarget->location->distanceSquared($this->location) > self::MAX_TARGET_DISTANCE ** 2)){
+		if($currentTarget !== null && (!$this->canFollow($currentTarget) || $currentTarget->location->distanceSquared($this->location) > self::MAX_TARGET_DISTANCE ** 2)){
 			$currentTarget = null;
 		}
 
-		if($this->lookForTargetTime >= 20){
-			if($currentTarget === null){
-				$newTarget = $this->getWorld()->getNearestEntity($this->location, self::MAX_TARGET_DISTANCE, Human::class);
-
-				if($newTarget instanceof Human && !($newTarget instanceof Player && $newTarget->isSpectator()) && $newTarget->getXpManager()->canAttractXpOrbs()){
-					$currentTarget = $newTarget;
-				}
-			}
-
-			$this->lookForTargetTime = 0;
-		}else{
-			$this->lookForTargetTime += $tickDiff;
+		$this->lookForTargetTime -= $tickDiff;
+		if($currentTarget === null && $this->lookForTargetTime <= 0){
+			$currentTarget = $this->findTarget();
+			$this->lookForTargetTime = 20;
 		}
 
 		$this->setTargetPlayer($currentTarget);
@@ -211,7 +237,7 @@ class ExperienceOrb extends Entity{
 
 			$distance = $vector->lengthSquared();
 			if($distance < 1){
-				$this->motion = $this->motion->addVector($vector->normalize()->multiply(0.2 * (1 - sqrt($distance)) ** 2));
+				$this->motion = $this->motion->addVector($vector->normalize()->multiply(0.28 * (1 - sqrt($distance)) ** 2));
 			}
 
 			if($currentTarget->getXpManager()->canPickupXp() && $this->boundingBox->intersectsWith($currentTarget->getBoundingBox())){

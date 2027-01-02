@@ -66,6 +66,25 @@ final class MendingTest extends TestCase{
 		self::assertSame($remainingXp, $manager->getCurrentTotalXp());
 	}
 
+	public function testBundleRepairsSeveralItemsAndCreditsRemainder() : void{
+		$human = MendingTestHuman::create();
+		$sword = VanillaItems::DIAMOND_SWORD()->setDamage(10);
+		$shield = VanillaItems::SHIELD()->setDamage(20);
+		foreach([$sword, $shield] as $item){
+			$item->addEnchantment(new EnchantmentInstance(VanillaEnchantments::MENDING(), 1));
+		}
+		$human->getInventory()->setItemInHand($sword);
+		$human->getOffHandInventory()->setItemInHand($shield);
+		$manager = $human->getXpManager();
+		$manager->onPickupXp(50);
+		self::assertSame(35, $manager->getCurrentTotalXp());
+		self::assertTrue($human->getInventory()->getItemInHand()->equalsExact($sword->setDamage(0)));
+		self::assertTrue($human->getOffHandInventory()->getItemInHand()->equalsExact($shield->setDamage(0)));
+		self::assertFalse($manager->canPickupXp());
+		$manager->tick();
+		self::assertTrue($manager->canPickupXp());
+	}
+
 	public function testMendingRepairsShieldInOffHand() : void{
 		$human = MendingTestHuman::create();
 		$shield = VanillaItems::SHIELD();

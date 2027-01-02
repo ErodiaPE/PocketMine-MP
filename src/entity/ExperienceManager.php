@@ -258,9 +258,19 @@ class ExperienceManager{
 			}
 		}
 
-		if(count($damaged) > 0){
+		// A bundled drop may cover multiple pieces. Visit each slot at most once.
+		while($xpValue > 0 && count($damaged) > 0){
 			$slot = array_rand($damaged);
-			$repairItem = $damaged[$slot];
+			unset($damaged[$slot]);
+			// A listener reacting to the previous repair may have replaced this item.
+			$repairItem = match($slot){
+				$mainHandIndex => $this->entity->getInventory()->getItemInHand(),
+				$offHandIndex => $this->entity->getOffHandInventory()->getItem(0),
+				default => $this->entity->getArmorInventory()->getItem($slot)
+			};
+			if(!$repairItem instanceof Durable || $repairItem->getDamage() <= 0 || !$repairItem->hasEnchantment(VanillaEnchantments::MENDING())){
+				continue;
+			}
 			$repairAmount = min($repairItem->getDamage(), $xpValue * 2);
 			$repairItem->setDamage($repairItem->getDamage() - $repairAmount);
 			$xpValue -= intdiv($repairAmount, 2);
@@ -275,7 +285,7 @@ class ExperienceManager{
 		}
 
 		$this->addXp($xpValue); //this will still get fired even if the value is 0 due to mending, to play sounds
-		$this->resetXpCooldown();
+		$this->resetXpCooldown(1);
 	}
 
 	/**

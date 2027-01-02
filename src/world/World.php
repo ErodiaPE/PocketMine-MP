@@ -166,6 +166,7 @@ use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_pop;
+use function array_shift;
 use function array_sum;
 use function array_values;
 use function assert;
@@ -229,6 +230,10 @@ class World implements ChunkManager{
 
 	private const BLOCK_CACHE_SIZE_CAP = 16384;
 
+	private const XP_CACHE_SIZE = 8;
+	private const XP_MERGE_RADIUS = 1.5;
+	private const XP_BUNDLE_LIMIT = 50;
+
 	/** Max. main thread time spent every tick on starting chunk population tasks */
 	private const CHUNK_POPULATION_ORDER_BUDGET_NS = 15_000_000;
 
@@ -246,6 +251,10 @@ class World implements ChunkManager{
 	 * @phpstan-var array<int, Entity>
 	 */
 	private array $entities = [];
+
+	/** @var array<int, int> Recent XP entity IDs only. Never retain entities or scan crowded chunks on each kill. */
+	private array $recentXpOrbs = [];
+
 	/**
 	 * @var int[] entity runtime ID => chunkHash
 	 * @phpstan-var array<int, ChunkPosHash>
@@ -2956,20 +2965,51 @@ class World implements ChunkManager{
 	}
 
 	/**
-	 * Drops XP orbs into the world for the specified amount, splitting the amount into several orbs if necessary.
+	 * Drops XP and returns the affected orbs. A fresh, untargeted orb may receive the entire drop.
+	 * For large drops keep vanilla denominations until the remainder fits in one bundle.
 	 *
 	 * @return ExperienceOrb[]
 	 * @phpstan-return list<ExperienceOrb>
 	 */
 	public function dropExperience(Vector3 $pos, int $amount) : array{
-		$orbs = [];
+		if($amount <= 0){
+			return [];
+		}
 
-		foreach(ExperienceOrb::splitIntoOrbSizes($amount) as $split){
+		if($amount < self::XP_BUNDLE_LIMIT){
+			foreach($this->recentXpOrbs as $index => $id){
+				$orb = $this->getEntity($id);
+				if(!$orb instanceof ExperienceOrb || $orb->isClosed() || $orb->isFlaggedForDespawn() || !$orb->isAlive() ||
+					$orb->hasTargetPlayer() || $orb->ticksLived > 10 || $orb->getXpValue() <= 0 ||
+					$orb->getDespawnDelay() !== ExperienceOrb::DEFAULT_DESPAWN_DELAY - $orb->ticksLived){
+					unset($this->recentXpOrbs[$index]);
+					continue;
+				}
+				if($orb->getXpValue() <= self::XP_BUNDLE_LIMIT - $amount && $orb->getPosition()->distanceSquared($pos) <= self::XP_MERGE_RADIUS ** 2){
+					$orb->setXpValue($orb->getXpValue() + $amount);
+					if($orb->getXpValue() === self::XP_BUNDLE_LIMIT){
+						unset($this->recentXpOrbs[$index]);
+					}
+					return [$orb];
+				}
+			}
+		}
+
+		$orbs = [];
+		while($amount > 0){
+			$split = $amount <= self::XP_BUNDLE_LIMIT ? $amount : ExperienceOrb::getMaxOrbSize($amount);
+			$amount -= $split;
 			$orb = new ExperienceOrb(Location::fromObject($pos, $this, Utils::getRandomFloat() * 360, 0), $split);
 
 			$orb->setMotion(new Vector3((Utils::getRandomFloat() * 0.2 - 0.1) * 2, Utils::getRandomFloat() * 0.4, (Utils::getRandomFloat() * 0.2 - 0.1) * 2));
 			$orb->spawnToAll();
 
+			if($split < self::XP_BUNDLE_LIMIT){
+				if(count($this->recentXpOrbs) >= self::XP_CACHE_SIZE){
+					array_shift($this->recentXpOrbs);
+				}
+				$this->recentXpOrbs[] = $orb->getId();
+			}
 			$orbs[] = $orb;
 		}
 
