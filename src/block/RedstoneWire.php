@@ -36,6 +36,8 @@ use pocketmine\item\VanillaItems;
 use pocketmine\math\Axis;
 use pocketmine\math\Facing;
 use pocketmine\utils\AssumptionFailedError;
+use pocketmine\world\World;
+use function array_pop;
 use function intdiv;
 use function max;
 
@@ -100,25 +102,98 @@ class RedstoneWire extends Flowable implements AnalogRedstoneSignalEmitter{
 		$changed = $this->recalculateConnections();
 		$power = RedstonePower::getInput($this);
 		if($power < 14){
-			$blockedAbove = RedstonePower::isConductor($this->getSide(Facing::UP));
-			foreach(Facing::HORIZONTAL as $face){
-				$side = $this->getSide($face);
-				if(!$blockedAbove){
-					$above = $side->getSide(Facing::UP);
-					if($above instanceof self && $side->getSupportType(Facing::UP)->hasEdgeSupport()){
-						$power = max($power, $above->getOutputSignalStrength() - 1);
+			foreach($this->getDiagonalSources() as $wire){
+				$power = max($power, $wire->getOutputSignalStrength() - 1);
+			}
+		}
+		if($power < $this->signalStrength){
+			$this->lowerNetwork();
+		}elseif($changed || $power !== $this->signalStrength){
+			$this->position->getWorld()->setBlock($this->position, $this->setOutputSignalStrength($power));
+		}
+	}
+
+	/**
+	 * Returns the wires one block up or down which can power this one.
+	 * @return RedstoneWire[]
+	 * @phpstan-return list<RedstoneWire>
+	 */
+	private function getDiagonalSources() : array{
+		$wires = [];
+		$blockedAbove = RedstonePower::isConductor($this->getSide(Facing::UP));
+		foreach(Facing::HORIZONTAL as $face){
+			$side = $this->getSide($face);
+			if(!$blockedAbove){
+				$above = $side->getSide(Facing::UP);
+				if($above instanceof self && $side->getSupportType(Facing::UP)->hasEdgeSupport()){
+					$wires[] = $above;
+				}
+			}
+			if(!RedstonePower::isConductor($side)){
+				$below = $side->getSide(Facing::DOWN);
+				if($below instanceof self){
+					$wires[] = $below;
+				}
+			}
+		}
+		return $wires;
+	}
+
+	/**
+	 * Gives their final strength to this wire and to all the wires it may have been powering. On their own, they would
+	 * keep powering each other and fade one level at a time, updating everything around them at each step.
+	 */
+	private function lowerNetwork() : void{
+		$hash = static fn(Block $block) => World::blockHash($block->position->getFloorX(), $block->position->getFloorY(), $block->position->getFloorZ());
+
+		$network = [$hash($this) => $this];
+		$receivers = [];
+		$buckets = [];
+		for($pending = [$this]; ($wire = array_pop($pending)) !== null;){
+			$wireHash = $hash($wire);
+			$sources = $wire->getDiagonalSources();
+			$power = 0;
+			foreach(Facing::ALL as $face){
+				$side = $wire->getSide($face);
+				if(!$side instanceof self){
+					$power = max($power, RedstonePower::getInputFrom($wire, $face));
+				}elseif(Facing::axis($face) !== Axis::Y){
+					$sources[] = $side;
+				}
+			}
+			foreach($sources as $source){
+				$sourceHash = $hash($source);
+				$receivers[$sourceHash][] = $wireHash;
+				if(!isset($network[$sourceHash])){
+					if($source->signalStrength < $wire->signalStrength){
+						$network[$sourceHash] = $source;
+						$pending[] = $source;
+					}else{
+						$power = max($power, $source->signalStrength - 1);
 					}
 				}
-				if(!RedstonePower::isConductor($side)){
-					$below = $side->getSide(Facing::DOWN);
-					if($below instanceof self){
-						$power = max($power, $below->getOutputSignalStrength() - 1);
+			}
+			$buckets[$power][] = $wireHash;
+		}
+
+		$strengths = [];
+		for($power = 15; $power > 0; --$power){
+			foreach($buckets[$power] ?? [] as $wireHash){
+				if(!isset($strengths[$wireHash])){
+					$strengths[$wireHash] = $power;
+					foreach($receivers[$wireHash] ?? [] as $receiver){
+						$buckets[$power - 1][] = $receiver;
 					}
 				}
 			}
 		}
-		if($changed || $power !== $this->signalStrength){
-			$this->position->getWorld()->setBlock($this->position, $this->setOutputSignalStrength($power));
+
+		$world = $this->position->getWorld();
+		foreach($network as $wireHash => $wire){
+			$power = $strengths[$wireHash] ?? 0;
+			if($wire === $this || $power !== $wire->signalStrength){
+				$world->setBlock($wire->position, $wire->setOutputSignalStrength($power));
+			}
 		}
 	}
 

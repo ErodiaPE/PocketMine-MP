@@ -108,6 +108,7 @@ final class RedstonePowerTest extends TestCase{
 		$this->putBlock(VanillaBlocks::REDSTONE_WIRE()->setOutputSignalStrength(9), 1, 64, 0);
 		$this->putBlock(VanillaBlocks::STONE(), -1, 64, 0);
 		$this->putBlock(VanillaBlocks::REDSTONE_WIRE()->setOutputSignalStrength(7), -1, 65, 0);
+		$this->putBlock(VanillaBlocks::TARGET()->setOutputSignalStrength(7), -2, 65, 0);
 		$this->refreshWireAndAssertStrength(8);
 		$center = $this->getBlock(0, 64, 0);
 		self::assertInstanceOf(RedstoneWire::class, $center);
