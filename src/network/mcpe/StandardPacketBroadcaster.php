@@ -25,7 +25,7 @@ namespace pocketmine\network\mcpe;
 
 use pmmp\encoding\ByteBufferWriter;
 use pocketmine\event\server\DataPacketSendEvent;
-use pocketmine\network\mcpe\protocol\serializer\PacketBatch;
+use pocketmine\network\mcpe\serializer\PacketBatchEncoder;
 use pocketmine\Server;
 use pocketmine\timings\Timings;
 use function array_key_first;
@@ -94,9 +94,7 @@ final class StandardPacketBroadcaster implements PacketBroadcaster{
 			$threshold = $compressor->getCompressionThreshold();
 			if(count($compressorTargets) > 1 && $threshold !== null && $totalLength >= $threshold){
 				//do not prepare shared batch unless we're sure it will be compressed
-				$stream = new ByteBufferWriter();
-				PacketBatch::encodeRaw($stream, $packetBuffers);
-				$batchBuffer = $stream->getData();
+				$batchBuffer = PacketBatchEncoder::encodeRaw($packetBuffers);
 
 				$batch = $this->server->prepareBatch($batchBuffer, $compressor, timings: Timings::$playerNetworkSendCompressBroadcast);
 				if(function_exists('packetbatch_encode')){

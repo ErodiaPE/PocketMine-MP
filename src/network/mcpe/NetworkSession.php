@@ -111,6 +111,7 @@ use pocketmine\network\mcpe\protocol\types\PlayerPermissions;
 use pocketmine\network\mcpe\protocol\types\SCTPRecoveryProfile;
 use pocketmine\network\mcpe\protocol\UpdateAbilitiesPacket;
 use pocketmine\network\mcpe\protocol\UpdateAdventureSettingsPacket;
+use pocketmine\network\mcpe\serializer\PacketBatchEncoder;
 use pocketmine\network\NetworkSessionManager;
 use pocketmine\network\PacketHandlingException;
 use pocketmine\network\TransportIdentityException;
@@ -793,13 +794,10 @@ class NetworkSession{
 					$syncMode = false;
 				}
 
-				$stream = new ByteBufferWriter();
-				PacketBatch::encodeRaw($stream, $this->sendBuffer);
+				$batch = PacketBatchEncoder::encodeRaw($this->sendBuffer);
 
 				if($this->enableCompression){
-					$batch = $this->server->prepareBatch($stream->getData(), $this->compressor, $syncMode, Timings::$playerNetworkSendCompressSessionBuffer);
-				}else{
-					$batch = $stream->getData();
+					$batch = $this->server->prepareBatch($batch, $this->compressor, $syncMode, Timings::$playerNetworkSendCompressSessionBuffer);
 				}
 				$this->sendBuffer = [];
 				$this->measuredSendBufferPackets = 0;
@@ -1646,10 +1644,9 @@ class NetworkSession{
 		}
 		$blobs = $this->clientChunkBlobs->resolve($hitHashes, $missHashes);
 		if(count($blobs) > 0){
-			$stream = new ByteBufferWriter();
-			PacketBatch::encodePackets($stream, [ClientCacheMissResponsePacket::create($blobs)]);
+			$buffer = PacketBatchEncoder::encodeSingle(ClientCacheMissResponsePacket::create($blobs));
 			//like chunks, these are too big to be compressed on the main thread
-			$batch = $this->server->prepareBatch($stream->getData(), $this->compressor, false, Timings::$playerNetworkSendCompress);
+			$batch = $this->server->prepareBatch($buffer, $this->compressor, false, Timings::$playerNetworkSendCompress);
 			if(is_string($batch)){
 				$this->queueCompressed($batch);
 			}else{

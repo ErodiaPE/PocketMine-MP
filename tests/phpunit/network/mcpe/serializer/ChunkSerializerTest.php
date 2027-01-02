@@ -80,6 +80,18 @@ final class ChunkSerializerTest extends TestCase{
 		$this->assertIdenticalBatch(self::makeChunk());
 	}
 
+	public function testDirectAndBulkPalettes() : void{
+		$chunk = self::makeChunk();
+		foreach([16, 17, 64] as $section => $size){
+			$biomes = new PalettedBlockArray(0);
+			for($i = 1; $i < $size; ++$i){
+				$biomes->set($i & 15, $i >> 4, 0, $i);
+			}
+			$chunk->setSubChunk($section, new SubChunk(Block::EMPTY_STATE_ID, [], $biomes));
+		}
+		$this->assertIdenticalBatch($chunk);
+	}
+
 	public function testUnorderedAndSparseSubChunks() : void{
 		$reversed = new class([], true) extends Chunk{
 			public function getSubChunks() : array{

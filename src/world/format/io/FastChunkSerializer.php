@@ -48,10 +48,16 @@ final class FastChunkSerializer{
 	}
 
 	private static function serializePalettedArray(ByteBufferWriter $stream, PalettedBlockArray $array) : void{
+		$bits = $array->getBitsPerBlock();
+		if($bits === 0){
+			//No words, one native-endian palette entry preceded by its big-endian byte length.
+			$stream->writeByteArray(pack("CNL", 0, 4, $array->get(0, 0, 0)));
+			return;
+		}
 		$wordArray = $array->getWordArray();
 		$palette = $array->getPalette();
 
-		Byte::writeUnsigned($stream, $array->getBitsPerBlock());
+		Byte::writeUnsigned($stream, $bits);
 		$stream->writeByteArray($wordArray);
 		$serialPalette = pack("L*", ...$palette);
 		BE::writeUnsignedInt($stream, strlen($serialPalette));

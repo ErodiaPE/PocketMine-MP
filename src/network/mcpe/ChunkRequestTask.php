@@ -23,23 +23,21 @@ declare(strict_types=1);
 
 namespace pocketmine\network\mcpe;
 
-use pmmp\encoding\ByteBufferWriter;
 use pocketmine\network\mcpe\cache\ClientChunkBlobs;
 use pocketmine\network\mcpe\compression\CompressBatchPromise;
 use pocketmine\network\mcpe\compression\Compressor;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\protocol\LevelChunkPacket;
-use pocketmine\network\mcpe\protocol\serializer\PacketBatch;
 use pocketmine\network\mcpe\protocol\types\ChunkPosition;
 use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use pocketmine\network\mcpe\serializer\ChunkSerializer;
+use pocketmine\network\mcpe\serializer\PacketBatchEncoder;
 use pocketmine\scheduler\AsyncTask;
 use pocketmine\thread\NonThreadSafeValue;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\FastChunkSerializer;
 use function chr;
 use function count;
-use function implode;
 
 class ChunkRequestTask extends AsyncTask{
 	private const TLS_KEY_PROMISE = "promise";
@@ -73,23 +71,22 @@ class ChunkRequestTask extends AsyncTask{
 		$dimensionId = $this->dimensionId;
 
 		$converter = TypeConverter::getInstance();
-		$blobs = ChunkSerializer::serializeBlobsFromTerrain($this->chunk, $dimensionId, $converter->getBlockTranslator());
-		$subCount = count($blobs) - 1;
-		$payload = ChunkSerializer::serializeUncachedData($this->tiles);
-
+		$translator = $converter->getBlockTranslator();
 		$hashes = [];
 		$blobsByHash = [];
 		if($this->clientCache){
+			$blobs = ChunkSerializer::serializeBlobsFromTerrain($this->chunk, $dimensionId, $translator);
+			$subCount = count($blobs) - 1;
+			$payload = ChunkSerializer::serializeUncachedData($this->tiles);
 			foreach($blobs as $blob){
 				$hashes[] = $hash = ClientChunkBlobs::hashBlob($blob);
 				$blobsByHash[$hash] = $blob;
 			}
 		}else{
-			$payload = implode("", $blobs) . $payload;
+			[$subCount, $payload] = ChunkSerializer::serializeFullChunkFromTerrain($this->chunk, $dimensionId, $translator, $this->tiles);
 		}
 
-		$stream = new ByteBufferWriter();
-		PacketBatch::encodePackets($stream, [LevelChunkPacket::create(
+		$batch = PacketBatchEncoder::encodeSingle(LevelChunkPacket::create(
 			new ChunkPosition($this->chunkX, $this->chunkZ),
 			$dimensionId,
 			$subCount,
@@ -98,10 +95,11 @@ class ChunkRequestTask extends AsyncTask{
 			$hashes,
 			$payload,
 			false //vanilla only sets this when the chunk's biomes were changed by the Script API
-		)]);
+		));
+		unset($payload);
 
 		$compressor = $this->compressor->deserialize();
-		$packet = chr($compressor->getNetworkType()->value) . $compressor->compress($stream->getData());
+		$packet = chr($compressor->getNetworkType()->value) . $compressor->compress($batch);
 		$this->setResult($this->clientCache ? ClientChunkBlobs::encode($packet, $blobsByHash) : $packet);
 	}
 

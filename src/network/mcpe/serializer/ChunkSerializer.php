@@ -27,6 +27,7 @@ use pmmp\encoding\BE;
 use pmmp\encoding\Byte;
 use pmmp\encoding\ByteBufferReader;
 use pmmp\encoding\ByteBufferWriter;
+use pmmp\encoding\LE;
 use pmmp\encoding\VarInt;
 use pocketmine\block\tile\Spawnable;
 use pocketmine\data\bedrock\BiomeIds;
@@ -44,6 +45,7 @@ use function count;
 use function function_exists;
 use function implode;
 use function nbt_write;
+use function pack;
 use function unpack;
 use const NBT_FORMAT_NETWORK;
 
@@ -124,7 +126,9 @@ final class ChunkSerializer{
 	 */
 	public static function serializeFullChunkFromTerrain(string $terrain, int $dimensionId, BlockTranslator $blockTranslator, string $tiles) : array{
 		$blobs = self::serializeBlobsFromTerrain($terrain, $dimensionId, $blockTranslator);
-		return [count($blobs) - 1, implode("", $blobs) . self::serializeUncachedData($tiles)];
+		$count = count($blobs) - 1;
+		$blobs[] = self::serializeUncachedData($tiles);
+		return [$count, implode("", $blobs)];
 	}
 
 	/**
@@ -152,6 +156,8 @@ final class ChunkSerializer{
 		$biomes = new ByteBufferWriter();
 		$biomeIdMap = LegacyBiomeIdToStringIdMap::getInstance();
 		$pendingEmpty = 0;
+		//FastChunkSerializer writes palette entries in native byte order.
+		$littleEndian = pack("L", 1) === "\x01\x00\x00\x00";
 
 		for($y = Chunk::MIN_SUBCHUNK_INDEX; $y <= $maxSubChunkIndex; ++$y){
 			if($sectionCount !== Chunk::MAX_SUBCHUNKS || Byte::readSigned($reader) !== $y){
@@ -179,7 +185,7 @@ final class ChunkSerializer{
 			//The biome palette follows the block layers even in empty subchunks.
 			for($layer = 0; $layer <= $layerCount; ++$layer){
 				$bits = Byte::readUnsigned($reader);
-				$wordSize = PalettedBlockArray::getExpectedWordArraySize($bits);
+				$wordSize = $bits === 0 ? 0 : PalettedBlockArray::getExpectedWordArraySize($bits);
 				if(!$inBounds){
 					$reader->setOffset($reader->getOffset() + $wordSize);
 					$paletteSize = BE::readUnsignedInt($reader);
@@ -196,6 +202,20 @@ final class ChunkSerializer{
 				$paletteSize = BE::readUnsignedInt($reader);
 				if($bits !== 0){
 					VarInt::writeSignedInt($stream, $paletteSize >> 2);
+				}
+				//Read small palettes directly. Bulk unpacking is cheaper for large palettes.
+				if($littleEndian && $paletteSize <= 64 && ($paletteSize & 3) === 0){
+					if($isBiome){
+						for($i = 0; $i < $paletteSize; $i += 4){
+							$id = LE::readUnsignedInt($reader);
+							VarInt::writeSignedInt($stream, $biomeIdMap->legacyToString($id) !== null ? $id : BiomeIds::OCEAN);
+						}
+					}else{
+						for($i = 0; $i < $paletteSize; $i += 4){
+							VarInt::writeSignedInt($stream, $blockTranslator->internalIdToNetworkId(LE::readUnsignedInt($reader)));
+						}
+					}
+					continue;
 				}
 				/** @var int[] $palette */
 				$palette = unpack("L*", $reader->readByteArray($paletteSize));
@@ -296,8 +316,12 @@ final class ChunkSerializer{
 	}
 
 	public static function serializeTiles(Chunk $chunk) : string{
+		$tiles = $chunk->getTiles();
+		if($tiles === []){
+			return "";
+		}
 		$stream = new ByteBufferWriter();
-		foreach($chunk->getTiles() as $tile){
+		foreach($tiles as $tile){
 			if($tile instanceof Spawnable){
 				$stream->writeByteArray($tile->getSerializedSpawnCompound()->getEncodedNbt());
 			}
