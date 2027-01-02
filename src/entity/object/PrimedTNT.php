@@ -48,7 +48,7 @@ class PrimedTNT extends Entity implements Explosive{
 	protected int $fuse;
 	protected bool $worksUnderwater = false;
 
-	protected function getInitialSizeInfo() : EntitySizeInfo{ return new EntitySizeInfo(0.98, 0.98); }
+	protected function getInitialSizeInfo() : EntitySizeInfo{ return new EntitySizeInfo(0.98, 0.98, 0.49); }
 
 	protected function getInitialDragMultiplier() : float{ return 0.02; }
 
@@ -105,7 +105,7 @@ class PrimedTNT extends Entity implements Explosive{
 
 		if(!$this->isFlaggedForDespawn()){
 			$this->fuse -= $tickDiff;
-			$this->networkPropertiesDirty = true;
+			$this->getNetworkProperties()->setInt(EntityMetadataProperties::FUSE_LENGTH, $this->fuse); //the only property which changes every tick
 
 			if($this->fuse <= 0){
 				$this->flagForDespawn();
@@ -139,6 +139,10 @@ class PrimedTNT extends Entity implements Explosive{
 		$properties->setGenericFlag(EntityMetadataFlags::IGNITED, true);
 		$properties->setInt(EntityMetadataProperties::VARIANT, $this->worksUnderwater ? 1 : 0);
 		$properties->setInt(EntityMetadataProperties::FUSE_LENGTH, $this->fuse);
+	}
+
+	protected function broadcastMotion() : void{
+		//like in vanilla, positions are enough. Explosions push primed TNT around in large numbers.
 	}
 
 	public function getOffsetPosition(Vector3 $vector3) : Vector3{

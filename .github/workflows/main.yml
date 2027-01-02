@@ -132,6 +132,7 @@ jobs:
         run: |
           mkdir -p /tmp/pm-exts
           (cd native/chunkcodec && phpize && ./configure --enable-chunkcodec && make -j4 && sudo make install)
+          (cd native/blast && phpize && ./configure --enable-blast && make -j4 && sudo make install)
           build_ext() {
             local url="$1" dir="$2" ref="${3:-}" cfg="${4:-}"
             git clone --depth=1 ${ref:+--branch "$ref"} "$url" "/tmp/pm-exts/$dir"
@@ -158,6 +159,7 @@ jobs:
             -d extension=chunklight.so \
             -d extension=fastnoise.so \
             -d extension=chunkcodec.so \
+            -d extension=blast.so \
             -d extension=packetbatch.so \
             -d extension=encoding.so \
             -d extension=libdeflate.so \
@@ -166,6 +168,8 @@ jobs:
             -d extension=crypto.so \
             ./vendor/bin/phpunit --bootstrap vendor/autoload.php --fail-on-warning --fail-on-skipped \
               native/chunkcodec/NativeChunkCodecTest.php \
+              native/blast/NativeBlastTest.php \
+              tests/phpunit/world/ExplosionTest.php \
               tests/phpunit/network/mcpe/serializer/ChunkSerializerTest.php \
               tests/phpunit/network/mcpe/NativePacketBatchTest.php \
               tests/phpunit/network/mcpe/SpawnResponseCompatibilityTest.php \

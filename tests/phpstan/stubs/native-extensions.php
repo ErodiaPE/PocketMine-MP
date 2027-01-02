@@ -111,3 +111,19 @@ function fastnoise_normal_terrain(array $noise, array $minima, array $maxima, in
  * @return non-empty-list<string>|null
  */
 function erodia_chunk_blobs_v1(string $terrain, int $minY, int $maxY, array $blocks, array $biomes) : ?array{}
+
+/**
+ * @param array<int, float>                                                                                           $blastResistance
+ * @param callable(int, int, int) : (array{0: int, 1: string, 2: list<int>, 3?: int, 4?: string, 5?: list<int>}|null) $sectionLoader
+ * @return list<int>
+ */
+function blast_rays(float $x, float $y, float $z, float $radius, int $minY, int $maxY, int $air, bool $includeAir, array $blastResistance, callable $sectionLoader) : array{}
+
+/**
+ * @param list<float>                                                                                                 $boxes
+ * @param array<int, int>                                                                                             $collisionInfo
+ * @param callable(int, int, int) : (array{0: int, 1: string, 2: list<int>, 3?: int, 4?: string, 5?: list<int>}|null) $sectionLoader
+ * @param callable(int, int, int) : list<array{float, float, float, float, float, float}>                             $shapeLoader
+ * @return list<float>
+ */
+function blast_exposure(float $x, float $y, float $z, int $minY, int $maxY, array $boxes, array $collisionInfo, callable $sectionLoader, callable $shapeLoader) : array{}

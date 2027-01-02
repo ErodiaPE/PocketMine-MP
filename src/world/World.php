@@ -114,7 +114,9 @@ use pocketmine\network\mcpe\protocol\SetTimePacket;
 use pocketmine\network\mcpe\protocol\types\BlockPosition;
 use pocketmine\network\mcpe\protocol\types\BoolGameRule;
 use pocketmine\network\mcpe\protocol\types\LevelEvent;
+use pocketmine\network\mcpe\protocol\types\UpdateSubChunkBlocksPacketEntry;
 use pocketmine\network\mcpe\protocol\UpdateBlockPacket;
+use pocketmine\network\mcpe\protocol\UpdateSubChunkBlocksPacket;
 use pocketmine\player\Player;
 use pocketmine\promise\Promise;
 use pocketmine\promise\PromiseResolver;
@@ -1354,6 +1356,8 @@ class World implements ChunkManager{
 
 		$this->timings->neighbourBlockUpdates->startTiming();
 		//Normal updates
+		$hasUpdateHandlers = BlockUpdateEvent::hasHandlers();
+		$entityCells = [];
 		while($this->neighbourBlockUpdateQueue->count() > 0){
 			$index = $this->neighbourBlockUpdateQueue->dequeue();
 			$changes = $this->neighbourBlockUpdateQueueIndex[$index];
@@ -1363,17 +1367,27 @@ class World implements ChunkManager{
 				continue;
 			}
 
-			$block = $this->getBlockAt($x, $y, $z);
+			$subChunk = $this->getChunk($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE)?->getSubChunk($y >> SubChunk::COORD_BIT_SIZE);
+			//explosions leave thousands of these
+			$isAir = !$hasUpdateHandlers && $subChunk !== null &&
+				$subChunk->getBlockStateId($x & SubChunk::COORD_MASK, $y & SubChunk::COORD_MASK, $z & SubChunk::COORD_MASK) === Block::EMPTY_STATE_ID &&
+				$subChunk->getExtraBlockStateId($x & SubChunk::COORD_MASK, $y & SubChunk::COORD_MASK, $z & SubChunk::COORD_MASK) === Block::EMPTY_STATE_ID;
+			$block = $isAir ? null : $this->getBlockAt($x, $y, $z);
 
-			if(BlockUpdateEvent::hasHandlers()){
+			if($hasUpdateHandlers && $block !== null){
 				$ev = new BlockUpdateEvent($block);
 				$ev->call();
 				if($ev->isCancelled()){
 					continue;
 				}
 			}
-			foreach($this->getNearbyEntities(AxisAlignedBB::one()->offset($x, $y, $z)) as $entity){
-				$entity->onNearbyBlockChange();
+			foreach($this->getEntitiesInCell($x, $y, $z, $entityCells) as $entity){
+				if(!$entity->isClosed()){
+					$entity->onNearbyBlockChange();
+				}
+			}
+			if($block === null){
+				continue;
 			}
 			$block->onNearbyBlockChange();
 			if($block->canBeWaterlogged() && !isset($this->scheduledWaterUpdateQueueIndex[$index]) && ($water = $this->getWaterloggingAt($x, $y, $z)) !== null){
@@ -1432,7 +1446,7 @@ class World implements ChunkManager{
 							$p->onChunkChanged($chunkX, $chunkZ, $chunk);
 						}
 					}else{
-						foreach($this->createBlockUpdatePackets($blocks) as $packet){
+						foreach($this->createGroupedBlockUpdatePackets($blocks) as $packet){
 							$this->broadcastPacketToPlayersUsingChunk($chunkX, $chunkZ, $packet);
 						}
 					}
@@ -1487,6 +1501,49 @@ class World implements ChunkManager{
 
 	public function setSleepTicks(int $ticks) : void{
 		$this->sleepTicks = $ticks;
+	}
+
+	/**
+	 * Groups the plain updates of each subchunk in one packet. Tiles and waterlogged blocks need more than that.
+	 *
+	 * @param Vector3[] $blocks positions in the same chunk
+	 * @phpstan-param array<int, Vector3> $blocks
+	 *
+	 * @return ClientboundPacket[]
+	 * @phpstan-return list<ClientboundPacket>
+	 */
+	private function createGroupedBlockUpdatePackets(array $blocks) : array{
+		if(count($blocks) < 4){
+			return $this->createBlockUpdatePackets($blocks);
+		}
+		$blockTranslator = TypeConverter::getInstance()->getBlockTranslator();
+		$groups = [];
+		$others = [];
+		foreach($blocks as $hash => $pos){
+			$x = $pos->getFloorX();
+			$y = $pos->getFloorY();
+			$z = $pos->getFloorZ();
+			$stateId = $this->getBlockStateIdAt($x, $y, $z);
+			if(
+				$stateId === null || isset($this->changedExtraBlocks[World::chunkHash($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE)][$hash]) ||
+				($stateId !== Block::EMPTY_STATE_ID && (
+					($this->blockStateRegistry->collisionInfo[$stateId] ?? null) !== RuntimeBlockStateRegistry::COLLISION_CUBE ||
+					$this->getTileAt($x, $y, $z) !== null || $this->getBlockAt($x, $y, $z)->canBeWaterlogged()
+				))
+			){
+				$others[$hash] = $pos;
+				continue;
+			}
+			$groups[$y >> SubChunk::COORD_BIT_SIZE][] = UpdateSubChunkBlocksPacketEntry::simple(new BlockPosition($x, $y, $z), $blockTranslator->internalIdToNetworkId($stateId));
+		}
+		$packets = $others === [] ? [] : $this->createBlockUpdatePackets($others);
+		foreach($groups as $entries){
+			$first = $entries[0]->getBlockPosition();
+			$packets[] = UpdateSubChunkBlocksPacket::create(new BlockPosition(
+				$first->getX() & ~SubChunk::COORD_MASK, $first->getY() & ~SubChunk::COORD_MASK, $first->getZ() & ~SubChunk::COORD_MASK
+			), $entries, []);
+		}
+		return $packets;
 	}
 
 	/**
@@ -2121,6 +2178,43 @@ class World implements ChunkManager{
 		}
 	}
 
+	/**
+	 * Returns the entities touching a block. Each chunk is only searched once, since a large explosion updates thousands
+	 * of blocks among hundreds of entities. Entities which appear or move during the updates are ticked anyway.
+	 *
+	 * @param Entity[][][] $cells
+	 * @phpstan-param array<int, array<int, list<Entity>>> $cells
+	 *
+	 * @return Entity[]
+	 * @phpstan-return list<Entity>
+	 */
+	private function getEntitiesInCell(int $x, int $y, int $z, array &$cells) : array{
+		$chunkX = $x >> Chunk::COORD_BIT_SIZE;
+		$chunkZ = $z >> Chunk::COORD_BIT_SIZE;
+		$chunkHash = World::chunkHash($chunkX, $chunkZ);
+		if(!isset($cells[$chunkHash])){
+			$cells[$chunkHash] = [];
+			$startX = $chunkX << Chunk::COORD_BIT_SIZE;
+			$startZ = $chunkZ << Chunk::COORD_BIT_SIZE;
+			$chunkBB = new AxisAlignedBB($startX, $this->minY, $startZ, $startX + Chunk::EDGE_LENGTH, $this->maxY, $startZ + Chunk::EDGE_LENGTH);
+			foreach($this->getNearbyEntities($chunkBB) as $entity){
+				$bb = $entity->boundingBox;
+				//same epsilon as AxisAlignedBB::intersectsWith()
+				$maxX = min($startX + Chunk::EDGE_LENGTH, (int) ceil($bb->maxX - 0.00001));
+				$maxY = min($this->maxY, (int) ceil($bb->maxY - 0.00001));
+				$maxZ = min($startZ + Chunk::EDGE_LENGTH, (int) ceil($bb->maxZ - 0.00001));
+				for($cellX = max($startX, (int) floor($bb->minX + 0.00001)); $cellX < $maxX; ++$cellX){
+					for($cellZ = max($startZ, (int) floor($bb->minZ + 0.00001)); $cellZ < $maxZ; ++$cellZ){
+						for($cellY = max($this->minY, (int) floor($bb->minY + 0.00001)); $cellY < $maxY; ++$cellY){
+							$cells[$chunkHash][World::chunkBlockHash($cellX, $cellY, $cellZ)][] = $entity;
+						}
+					}
+				}
+			}
+		}
+		return $cells[$chunkHash][World::chunkBlockHash($x, $y, $z)] ?? [];
+	}
+
 	/** Strongly powered cubes and wires stepping up or down can affect receivers two blocks away. */
 	private function notifyIndirectRedstoneUpdate(int $x, int $y, int $z) : void{
 		foreach(Facing::OFFSET as $face => [$dx, $dy, $dz]){
@@ -2340,6 +2434,33 @@ class World implements ChunkManager{
 		return $boxes;
 	}
 
+	/** Whether no block of these sections can have a shape of its own, so that a cell doesn't depend on its neighbours. */
+	private function hasOnlyFullCubes(int $minX, int $minY, int $minZ, int $maxX, int $maxY, int $maxZ) : bool{
+		$partialCollision = $this->blockStateRegistry->partialCollision;
+		$startY = max($minY, $this->minY) >> SubChunk::COORD_BIT_SIZE;
+		$endY = min($maxY, $this->maxY - 1) >> SubChunk::COORD_BIT_SIZE;
+		for($x = $minX >> Chunk::COORD_BIT_SIZE, $endX = $maxX >> Chunk::COORD_BIT_SIZE; $x <= $endX; ++$x){
+			for($z = $minZ >> Chunk::COORD_BIT_SIZE, $endZ = $maxZ >> Chunk::COORD_BIT_SIZE; $z <= $endZ; ++$z){
+				$hash = morton2d_encode($x, $z);
+				// Direct section replacements do not invalidate cached collision shapes.
+				if(isset($this->blockCollisionBoxCache[$hash])){
+					return false;
+				}
+				$chunk = $this->chunks[$hash] ?? null;
+				if($chunk === null){
+					continue;
+				}
+				for($y = $startY; $y <= $endY; ++$y){
+					$subChunk = $chunk->getSubChunk($y);
+					if($subChunk::class !== SubChunk::class || $subChunk->hasPartialCollision($partialCollision)){
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	}
+
 	/**
 	 * Check the complete one-block margin for shapes extending into the query, even across section boundaries.
 	 * Limit this extra work to small movement queries (at most eight sections).
@@ -2414,6 +2535,7 @@ class World implements ChunkManager{
 			return [];
 		}
 
+		$cubesOnly = $this->hasOnlyFullCubes($minX - 1, $minY - 1, $minZ - 1, $maxX + 1, $maxY + 1, $maxZ + 1);
 		for($z = $minZ; $z <= $maxZ; ++$z){
 			$chunkZ = $z >> Chunk::COORD_BIT_SIZE;
 			$relZ = $z & SubChunk::COORD_MASK;
@@ -2431,6 +2553,9 @@ class World implements ChunkManager{
 							}
 							continue;
 						}
+					}
+					if($cubesOnly){
+						continue;
 					}
 					$relativeBlockHash = morton3d_encode($x, $y, $z);
 

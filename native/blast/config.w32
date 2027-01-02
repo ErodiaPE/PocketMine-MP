@@ -1,0 +1,4 @@
+ARG_ENABLE("blast", "Enable native explosions", "no");
+if (PHP_BLAST != "no") {
+    EXTENSION("blast", "blast.c", PHP_BLAST_SHARED);
+}

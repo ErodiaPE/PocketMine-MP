@@ -43,6 +43,9 @@ class SubChunk{
 	private int $stateCheckId = -1;
 	private bool $stateCheckResult = false;
 
+	private int $collisionCheckRevision = -1;
+	private bool $collisionCheckResult = false;
+
 	/**
 	 * SubChunk constructor.
 	 *
@@ -190,6 +193,27 @@ class SubChunk{
 		$this->stateCheckRevision = $this->blockRevision;
 		$this->stateCheckId = $statesId;
 		return $this->stateCheckResult = $result;
+	}
+
+	/**
+	 * Returns whether the palette of the first layer contains blocks which are neither empty nor full cubes.
+	 * @internal
+	 *
+	 * @param true[] $partialCollision
+	 * @phpstan-param array<int, true> $partialCollision
+	 */
+	public function hasPartialCollision(array $partialCollision) : bool{
+		if($this->collisionCheckRevision !== $this->blockRevision || $this->blockLayersExposed){
+			$this->collisionCheckRevision = $this->blockRevision;
+			$this->collisionCheckResult = isset($partialCollision[$this->emptyBlockId]);
+			foreach(isset($this->blockLayers[0]) ? $this->blockLayers[0]->getPalette() : [] as $state){
+				if(isset($partialCollision[$state])){
+					$this->collisionCheckResult = true;
+					break;
+				}
+			}
+		}
+		return $this->collisionCheckResult;
 	}
 
 	public function getHighestBlockAt(int $x, int $z) : ?int{

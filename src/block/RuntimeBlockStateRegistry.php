@@ -90,6 +90,13 @@ class RuntimeBlockStateRegistry{
 	public array $collisionInfo = [];
 
 	/**
+	 * Map of state ID -> true for blocks which are neither empty nor full cubes
+	 * @var true[]
+	 * @phpstan-var array<int, true>
+	 */
+	public array $partialCollision = [];
+
+	/**
 	 * Map of state ID -> true for blocks which may trigger entity-inside collision callbacks
 	 * @var true[]
 	 * @phpstan-var array<int, true>
@@ -213,6 +220,9 @@ class RuntimeBlockStateRegistry{
 			}
 
 			$this->collisionInfo[$index] = self::calculateCollisionInfo($block);
+			if($this->collisionInfo[$index] !== self::COLLISION_NONE && $this->collisionInfo[$index] !== self::COLLISION_CUBE){
+				$this->partialCollision[$index] = true;
+			}
 			if($block instanceof RedstoneSignalEmitter){
 				$this->redstoneEmitters[$index] = true;
 			}
