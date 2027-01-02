@@ -80,7 +80,8 @@ final class StandardPacketBroadcaster implements PacketBroadcaster{
 			$writer->clear(); //memory reuse let's gooooo
 			$buffer = NetworkSession::encodePacketTimed($writer, $packet);
 			//varint length prefix + packet buffer
-			$totalLength += (((int) log(strlen($buffer), 128)) + 1) + strlen($buffer);
+			$length = strlen($buffer);
+			$totalLength += $length + ($length < 128 ? 1 : ((int) log($length, 128)) + 1);
 			$packetBuffers[] = $buffer;
 		}
 

@@ -111,4 +111,25 @@ final class EmptyCollisionTest extends TestCase{
 		$world->clearCache(true);
 		self::assertSame([], $world->getBlockCollisionBoxes($query));
 	}
+
+	public function testGroundProbeSeesReplacementDuringBlockLookup() : void{
+		$world = $this->getMockBuilder(World::class)->disableOriginalConstructor()->onlyMethods(["getBlockAt"])->getMock();
+		$chunk = new Chunk([], true);
+		foreach(["minY" => -64, "maxY" => 320, "blockStateRegistry" => RuntimeBlockStateRegistry::getInstance(), "chunks" => [0 => $chunk]] as $name => $value){
+			(new \ReflectionProperty(World::class, $name))->setValue($world, $value);
+		}
+		$query = new AxisAlignedBB(4.5, 5.2, 6.3, 5.5, 5.8, 6.8);
+		self::assertSame([], $world->getCollisionBlocks($query));
+		$stone = VanillaBlocks::STONE();
+		$chunk->setBlockStateId(4, 5, 6, $stone->getStateId());
+		$world->method("getBlockAt")->willReturnCallback(static function(int $x) use ($chunk, $stone){
+			if($x === 4){
+				$chunk->setSubChunk(0, null);
+				$chunk->setBlockStateId(5, 5, 6, $stone->getStateId());
+			}
+			return $stone;
+		});
+		self::assertSame([$stone, $stone], $world->getCollisionBlocks($query));
+		self::assertSame([$stone], $world->getCollisionBlocks($query, true));
+	}
 }

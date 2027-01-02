@@ -114,6 +114,18 @@ final class WorldTickingTest extends TestCase{
 		self::assertSame([[$packets[0]], [$packets[1], $packets[2]], [$packets[3]]], $sent->getArrayCopy());
 		$world->flushEntityMovements();
 		self::assertCount(3, $sent);
+
+		foreach([200, 201, 401] as $size){
+			$sent->exchangeArray([]);
+			$expected = [];
+			for($i = 0; $i < $size; ++$i){
+				$packet = SetTimePacket::create($i);
+				$expected[] = $packet;
+				$world->broadcastEntityMovement([1 => $player], $packet, false);
+			}
+			$world->flushEntityMovements();
+			self::assertSame(\array_chunk($expected, 200), $sent->getArrayCopy());
+		}
 	}
 
 	public function testNewRandomTickedBlocksAreFoundInTime() : void{

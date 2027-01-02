@@ -27,7 +27,9 @@ use PHPUnit\Framework\TestCase;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Location;
 use pocketmine\entity\object\ItemEntity;
+use pocketmine\math\AxisAlignedBB;
 use pocketmine\player\Player;
+use function count;
 
 final class PlayerCollisionIndexTest extends TestCase{
 
@@ -41,6 +43,36 @@ final class PlayerCollisionIndexTest extends TestCase{
 		(new \ReflectionProperty(Entity::class, "id"))->setValue($entity, $id);
 		(new \ReflectionProperty(Entity::class, "location"))->setValue($entity, new Location(0, 64, 0, $world, 0, 0));
 		return $entity;
+	}
+
+	public function testNearbyEntitiesMatchIntersectionAndExclusion() : void{
+		$world = (new \ReflectionClass(World::class))->newInstanceWithoutConstructor();
+		$items = [];
+		$query = new AxisAlignedBB(0, 64, 0, 1, 65, 1);
+		foreach([0.0, 0.5, 0.99999, 0.999991, 0.999989, 1.0, -1.0] as $offset){
+			foreach([[$offset, 64, 0], [0, 64 + $offset, 0], [0, 64, $offset]] as [$x, $y, $z]){
+				$item = self::entity(ItemEntity::class, $world, count($items) + 1);
+				$item->boundingBox = new AxisAlignedBB($x, $y, $z, $x + 1, $y + 1, $z + 1);
+				$world->addEntity($item);
+				$items[] = $item;
+			}
+		}
+		try{
+			foreach([null, $items[0]] as $exclude){
+				$expected = [];
+				foreach($items as $item){
+					if($item !== $exclude && $item->boundingBox->intersectsWith($query)){
+						$expected[] = $item;
+					}
+				}
+				self::assertSame($expected, $world->getNearbyEntities($query, $exclude));
+			}
+		}finally{
+			foreach($items as $item){
+				$world->removeEntity($item);
+				(new \ReflectionProperty(Entity::class, "closed"))->setValue($item, true);
+			}
+		}
 	}
 
 	public function testIndexFollowsEntities() : void{

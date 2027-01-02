@@ -1053,6 +1053,10 @@ class World implements ChunkManager{
 		$this->entityMovements = [];
 		foreach($movements as [$viewers, $packets]){
 			//stay below the default async compression threshold, so that other packets don't have to wait for a worker
+			if(count($packets) <= 200){
+				NetworkBroadcastUtils::broadcastPackets($viewers, $packets);
+				continue;
+			}
 			foreach(array_chunk($packets, 200) as $group){
 				NetworkBroadcastUtils::broadcastPackets($viewers, $group);
 			}
@@ -1817,6 +1821,9 @@ class World implements ChunkManager{
 				}
 			}
 		}
+		if($this->randomTickSubChunks[$chunkHash] === []){
+			return;
+		}
 		$tickedBlocks = $this->getGameRules()->getInt(GameRule::RANDOM_TICK_SPEED);
 		foreach($this->randomTickSubChunks[$chunkHash] as $Y){
 			$subChunk = $chunk->getSubChunk($Y);
@@ -2210,6 +2217,27 @@ class World implements ChunkManager{
 
 		$collides = [];
 		$collisionInfo = $this->blockStateRegistry->collisionInfo;
+		// A typical ground probe fits in a single section. Reuse it until a block callback can replace it.
+		$section = null;
+		if(
+			($origMinX >> Chunk::COORD_BIT_SIZE) === ($origMaxX >> Chunk::COORD_BIT_SIZE) &&
+			($origMinZ >> Chunk::COORD_BIT_SIZE) === ($origMaxZ >> Chunk::COORD_BIT_SIZE) &&
+			($minY >> SubChunk::COORD_BIT_SIZE) === ($maxY >> SubChunk::COORD_BIT_SIZE)
+		){
+			$chunk = $this->chunks[World::chunkHash($origMinX >> Chunk::COORD_BIT_SIZE, $origMinZ >> Chunk::COORD_BIT_SIZE)] ?? null;
+			if($chunk === null){
+				return [];
+			}
+			if($chunk::class === Chunk::class){
+				$candidate = $chunk->getSubChunk($minY >> SubChunk::COORD_BIT_SIZE);
+				if($candidate::class === SubChunk::class){
+					if($candidate->isEmptyFast() && $collisionInfo[$candidate->getEmptyBlockId()] === RuntimeBlockStateRegistry::COLLISION_NONE){
+						return [];
+					}
+					$section = $candidate;
+				}
+			}
+		}
 
 		for($z = $origMinZ; $z <= $origMaxZ; ++$z){
 			$zOverflow = $z === $origMinZ || $z === $origMaxZ;
@@ -2223,26 +2251,18 @@ class World implements ChunkManager{
 				$zxOverflow = $zOverflow || $x === $origMinX || $x === $origMaxX;
 				$relX = $x & SubChunk::COORD_MASK;
 				for($y = $minY; $y <= $maxY; ++$y){
-					$stateCollisionInfo = $collisionInfo[$chunk->getSubChunk($y >> SubChunk::COORD_BIT_SIZE)->getBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ)];
+					$stateCollisionInfo = $collisionInfo[($section ?? $chunk->getSubChunk($y >> SubChunk::COORD_BIT_SIZE))->getBlockStateId($relX, $y & SubChunk::COORD_MASK, $relZ)];
 					if($stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_NONE){
 						continue;
 					}
 					$overflow = $zxOverflow || $y === $origMinY || $y === $origMaxY;
-					if($overflow){
-						if($stateCollisionInfo !== RuntimeBlockStateRegistry::COLLISION_MAY_OVERFLOW){
-							continue;
-						}
-						$block = $this->getBlockAt($x, $y, $z);
-						if(!$block->collidesWithBB($bb)){
-							continue;
-						}
-					}elseif($stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_CUBE){
-						$block = $this->getBlockAt($x, $y, $z);
-					}else{
-						$block = $this->getBlockAt($x, $y, $z);
-						if(!$block->collidesWithBB($bb)){
-							continue;
-						}
+					if($overflow && $stateCollisionInfo !== RuntimeBlockStateRegistry::COLLISION_MAY_OVERFLOW){
+						continue;
+					}
+					$section = null;
+					$block = $this->getBlockAt($x, $y, $z);
+					if($stateCollisionInfo !== RuntimeBlockStateRegistry::COLLISION_CUBE && !$block->collidesWithBB($bb)){
+						continue;
 					}
 					if($targetFirst){
 						return [$block];
@@ -3325,6 +3345,13 @@ class World implements ChunkManager{
 	 */
 	public function getNearbyEntities(AxisAlignedBB $bb, ?Entity $entity = null) : array{
 		$nearby = [];
+		// Match AxisAlignedBB::intersectsWith(), including the order of subtraction at the epsilon boundary.
+		$left = $bb->minX;
+		$bottom = $bb->minY;
+		$back = $bb->minZ;
+		$right = $bb->maxX;
+		$top = $bb->maxY;
+		$front = $bb->maxZ;
 
 		$minX = ((int) floor($bb->minX - 2)) >> Chunk::COORD_BIT_SIZE;
 		$maxX = ((int) floor($bb->maxX + 2)) >> Chunk::COORD_BIT_SIZE;
@@ -3334,7 +3361,15 @@ class World implements ChunkManager{
 		for($x = $minX; $x <= $maxX; ++$x){
 			for($z = $minZ; $z <= $maxZ; ++$z){
 				foreach($this->getChunkEntities($x, $z) as $ent){
-					if($ent !== $entity && $ent->boundingBox->intersectsWith($bb)){
+					if($ent === $entity){
+						continue;
+					}
+					$box = $ent->boundingBox;
+					if(
+						$right - $box->minX > 0.00001 && $box->maxX - $left > 0.00001 &&
+						$top - $box->minY > 0.00001 && $box->maxY - $bottom > 0.00001 &&
+						$front - $box->minZ > 0.00001 && $box->maxZ - $back > 0.00001
+					){
 						$nearby[] = $ent;
 					}
 				}
